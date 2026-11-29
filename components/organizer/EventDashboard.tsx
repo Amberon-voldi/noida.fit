@@ -104,6 +104,23 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
     }
   }
 
+  // Waiving a ticket takes a second, deliberate tap.
+  const [confirmGift, setConfirmGift] = useState<number | null>(null);
+  async function makeGift(seatNumber: number): Promise<void> {
+    if (confirmGift !== seatNumber) { setConfirmGift(seatNumber); window.setTimeout(() => setConfirmGift(current => current === seatNumber ? null : current), 4000); return; }
+    setConfirmGift(null); setPaying(seatNumber); setPayError(null);
+    try {
+      const response = await fetch(`/api/organizer/events/${encodeURIComponent(event.id)}/payments`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seatNumber, gift: true }) });
+      const data = await response.json().catch(() => null) as { gift?: boolean; error?: string } | null;
+      if (!response.ok || !data?.gift) { setPayError({ seat: seatNumber, message: data?.error || "It didn’t save. Try again." }); return; }
+      router.refresh();
+    } catch {
+      setPayError({ seat: seatNumber, message: "Nothing was saved. Check the connection and try again." });
+    } finally {
+      setPaying(null);
+    }
+  }
+
   // On a phone the tab row scrolls sideways: keep the open tab in view, including a deep-linked one.
   useEffect(() => { document.getElementById(`tab-${tab}`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [tab]);
 
@@ -262,6 +279,13 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
                   aria-label={paid ? `${attendee.displayName} has paid. Mark as still due` : `Mark ${attendee.displayName} as paid`} title={paid ? "Paid. Tap to mark as still due" : "Tap once they’ve paid"}
                   className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-bold disabled:opacity-60 ${paid ? "bg-velocity text-slate-950" : "border border-velocity text-velocity hover:bg-velocity/10"}`}>
                   {paying === seat ? <LoaderCircle size={13} className="animate-spin" aria-hidden="true" /> : paid && <Check size={13} aria-hidden="true" />}{paid ? "Paid" : "Mark paid"}
+                </button>;
+              })()}
+              {attendee.ticket && !attendee.ticket.online && !attendee.ticket.paid && attendee.seatNumber !== undefined && (() => {
+                const seat = attendee.seatNumber;
+                return <button type="button" onClick={() => makeGift(seat)} disabled={paying !== null} aria-label={`Waive ${attendee.displayName}’s ticket and make it a gift`}
+                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-bold disabled:opacity-60 ${confirmGift === seat ? "bg-velocity/20 text-velocity ring-1 ring-velocity" : "border border-border-strong text-text-secondary hover:text-white"}`}>
+                  <Gift size={13} aria-hidden="true" />{confirmGift === seat ? "Tap again to gift" : "Make gift"}
                 </button>;
               })()}
               {attendee.checkInStatus === "checked_in"

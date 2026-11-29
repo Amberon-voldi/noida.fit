@@ -405,6 +405,24 @@ export async function setTicketPaid(operator: Pick<AuthUser, "id" | "labels">, e
   return { seatNumber, paid };
 }
 
+/**
+ * An event's organizer waives a ticket still due: it becomes a free gifted spot (Gift (at the desk) on the guest
+ * list), keeping its seat and any check-in. Never a ticket paid online or already paid.
+ */
+export async function setTicketGift(operator: Pick<AuthUser, "id" | "labels">, eventId: string, seatNumber: number): Promise<{ seatNumber: number; gift: true }> {
+  const event = await getEvent(eventId, false);
+  if (!(await managesEvent(operator, { organizerIds: organizerIdsOf(event), communitySlug: event.communitySlug }))) {
+    throw new HttpError(403, "ORGANIZER_REQUIRED", "Only this session’s organizers or an administrator can update its tickets");
+  }
+  const [row] = await listAppwriteDocuments<TicketRow>(collections.rsvps, [Query.equal("eventId", event.$id), Query.equal("seatNumber", seatNumber), Query.limit(1)]);
+  if (!row || row.status !== "confirmed") throw new HttpError(404, "TICKET_NOT_FOUND", "No ticket holds that spot");
+  if (row.paymentStatus === "gift") return { seatNumber, gift: true };
+  if (!row.amount) throw new HttpError(409, "TICKET_FREE", "This spot is already free");
+  if (isPaidOnline(row.paymentRef) || row.paymentStatus === "paid") throw new HttpError(409, "TICKET_PAID", "This ticket is paid, so it can’t be made a gift. Refund it first.");
+  await updateAppwriteDocument(collections.rsvps, row.$id, { amount: null, paymentStatus: "gift", paymentRef: `gift:${DESK_GIFT}` });
+  return { seatNumber, gift: true };
+}
+
 /** Still waiting on its WhatsApp payment link: a confirmed spot booked to pay later, not yet paid. */
 const awaitingWhatsappPayment = (row: TicketRow) => row.status === "confirmed" && Boolean(row.amount) && row.paymentStatus !== "paid" ? whatsappContactOf(row.paymentRef) : undefined;
 

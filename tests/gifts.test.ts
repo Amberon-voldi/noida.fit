@@ -469,3 +469,16 @@ test("a link made with a number that already has a spot opens that guest's pass"
   const other = await create({ allowGuests: true, label: "Kabir", phone: "9000000001" });
   assert.deepEqual((await gifts.getGiftView(other.id))?.passes, [], "nothing to open until that guest claims");
 });
+
+test("an organizer waives a ticket still due as a gift, keeping its spot; paid tickets stay paid", async () => {
+  reset();
+  const due = await participation.reserveTicket("owes", "paid", 29900, { name: "Owes", phone: "9000000031" });
+  const result = await participation.setTicketGift(organizerUser, "paid", due.seatNumber);
+  assert.deepEqual(result, { seatNumber: due.seatNumber, gift: true });
+  assert.deepEqual({ status: ticket("owes")!.status, amount: ticket("owes")!.amount ?? null, paid: ticket("owes")!.paymentStatus, ref: ticket("owes")!.paymentRef, seat: ticket("owes")!.seatNumber }, { status: "confirmed", amount: null, paid: "gift", ref: "gift:desk", seat: due.seatNumber });
+  assert.deepEqual(await participation.setTicketGift(organizerUser, "paid", due.seatNumber), result, "again is a no-op");
+  const paid = await participation.reserveTicket("payer", "paid", 29900, { name: "Payer", phone: "9000000032" });
+  await participation.setTicketPaid(organizerUser, "paid", paid.seatNumber, true);
+  await rejects(participation.setTicketGift(organizerUser, "paid", paid.seatNumber), "TICKET_PAID");
+  await rejects(participation.setTicketGift({ id: "someone-else", labels: [] }, "paid", paid.seatNumber), "ORGANIZER_REQUIRED");
+});
