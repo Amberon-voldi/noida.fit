@@ -11,7 +11,7 @@ import { HttpError } from "@/lib/http";
 import { ticketHoldEndsAt } from "@/lib/pricing";
 import { giftGuests, giftLinkLabels } from "@/lib/services/gifts";
 import { allClubOrganizers, organizerIdsOf, runsEvent } from "@/lib/services/organizers";
-import { eventWindow, isAdminUser, isGuestHolder, isPaidOnline, whatsappContactOf } from "@/lib/services/participation";
+import { DESK_GIFT, eventWindow, isAdminUser, isGuestHolder, isPaidOnline, whatsappContactOf } from "@/lib/services/participation";
 import type { AuthUser } from "@/lib/auth";
 import type { Event } from "@/types/event";
 import type { OrganizerAttendee, OrganizerEventSummary, CheckInWindowState } from "@/types/organizer";
@@ -108,7 +108,7 @@ export async function getOrganizerEventSummaries(
     const attendees: OrganizerAttendee[] = confirmed.filter(rsvp => rsvp.eventId === event.id).map(rsvp => {
       const checkin = checkinByKey.get(`${event.id}:${rsvp.userId}`);
       const giftLinkId = rsvp.paymentStatus === "gift" && rsvp.paymentRef?.startsWith("gift:") ? rsvp.paymentRef.slice(5) : undefined;
-      const giftLabel = giftLinkId ? giftLabels.get(giftLinkId) : undefined;
+      const giftLabel = giftLinkId === DESK_GIFT ? "at the desk" : giftLinkId ? giftLabels.get(giftLinkId) : undefined;
       const guest = isGuestHolder(rsvp.userId) ? guests.get(rsvp.userId) : undefined;
       const whatsapp = rsvp.amount ? whatsappContactOf(rsvp.paymentRef) : undefined;
       return {

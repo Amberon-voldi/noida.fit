@@ -289,13 +289,24 @@ test("a session taking late sign-ups stays bookable until its end, and the desk 
   const walkIn = await memberQr("walk-in", "NF-00000000000000B1");
   await rejects(participation.checkInParticipant(organizerUser, "paid", walkIn, { register: true, collected: 29900 }), "RSVP_REQUIRED");
   assert.equal(ticket("walk-in"), undefined);
+  // ...but the desk can always let them in free, as the organizer's gift.
+  await assert.rejects(participation.checkInParticipant(organizerUser, "paid", walkIn), (error: { code?: string; details?: { gift?: boolean; price?: number } }) => error.code === "RSVP_REQUIRED" && error.details?.gift === true && error.details?.price === 0);
+  const giftWalkIn = await memberQr("gift-walk-in", "NF-00000000000000B9");
+  const gifted = await participation.checkInParticipant(organizerUser, "paid", giftWalkIn, { register: true, gift: true });
+  assert.deepEqual({ registered: gifted.registered, gifted: gifted.gifted, again: gifted.alreadyCheckedIn }, { registered: true, gifted: true, again: false });
+  assert.deepEqual({ status: ticket("gift-walk-in")!.status, paid: ticket("gift-walk-in")!.paymentStatus, ref: ticket("gift-walk-in")!.paymentRef, amount: ticket("gift-walk-in")!.amount }, { status: "confirmed", paid: "gift", ref: "gift:desk", amount: undefined });
+  assert.ok(rows.has(`checkins/${participation.checkInDocumentId("paid", "gift-walk-in")}`));
+  await rejects(participation.checkInParticipant({ id: "someone-else", labels: [] }, "paid", walkIn, { register: true, gift: true }), "ORGANIZER_REQUIRED");
+  assert.equal(ticket("walk-in"), undefined, "only the session's organizers can gift a spot at the desk");
+  // Free the gifted seat again: the capacity checks below count on it.
+  rows.delete(`rsvps/${participation.rsvpDocumentId("paid", "gift-walk-in")}`);
 
   // On: booking stays open after the start.
   lateSignup(true);
   assert.equal((await participation.reserveTicket("late-member", "paid", 29900, contact)).status, "confirmed");
   // A walk-in scanned at the desk: not registered, with the price to collect.
   await assert.rejects(participation.checkInParticipant(organizerUser, "paid", walkIn), (error: { code?: string; status?: number; details?: { price?: number }; message?: string }) =>
-    error.code === "NOT_REGISTERED" && error.status === 403 && error.details?.price === 29900 && /walk-in hasn’t signed up for this session\. Collect ₹299/.test(error.message ?? ""));
+    error.code === "NOT_REGISTERED" && error.status === 403 && error.details?.price === 29900 && /isn’t on the guest list\. Collect ₹299 to register them, or let them in free as a gift\./.test(error.message ?? ""));
   assert.equal(ticket("walk-in"), undefined, "nothing is booked until the desk registers them");
   // Registering a paid walk-in needs the full price in hand.
   await rejects(participation.checkInParticipant(organizerUser, "paid", walkIn, { register: true }), "PRICE_CHANGED");

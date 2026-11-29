@@ -13,10 +13,10 @@ export interface OperatorEvent { id: string; title: string; checkInWindow: Check
 type Outcome = "checked-in" | "already" | "not-on-list" | "unpaid" | "expired" | "error";
 type CheckInCode = ReturnType<typeof checkInCodeFromQr>;
 /** What the desk sends: the scanned code, and what it did in hand (registered a walk-in, collected a payment). */
-type Submission = CheckInCode & { register?: true; collected?: number };
+type Submission = CheckInCode & { register?: true; gift?: true; collected?: number };
 /** A one-tap next step on a result: collect a due payment, or register a walk-in, and check them in. */
 interface DeskAction { label: string; submission: Submission }
-interface ScanResult { id: number; outcome: Outcome; title: string; detail: string; at: string; action?: DeskAction }
+interface ScanResult { id: number; outcome: Outcome; title: string; detail: string; at: string; action?: DeskAction; /** A second choice beside the action, e.g. register free as a gift. */ alt?: DeskAction }
 
 /** A result stays up this long, then the desk shows it's ready: a past person's name never stands in for the next. */
 const RESULT_SHOWN_MS = 6_000;
@@ -35,15 +35,18 @@ const outcomeStyle: Record<Outcome, { box: string; text: string; label: string; 
 };
 
 /** Maps the server's stable error codes to what the person at the desk should do next. */
-function failure(code: string | undefined, message: string, details: { amountDue?: number; price?: number } | undefined, scanned: CheckInCode): Pick<ScanResult, "outcome" | "title" | "detail" | "action"> {
+function failure(code: string | undefined, message: string, details: { amountDue?: number; price?: number; gift?: boolean } | undefined, scanned: CheckInCode): Pick<ScanResult, "outcome" | "title" | "detail" | "action" | "alt"> {
+  const gift: DeskAction | undefined = details?.gift ? { label: "Register as gift & check in", submission: { ...scanned, register: true, gift: true } } : undefined;
   switch (code) {
-    case "RSVP_REQUIRED": return { outcome: "not-on-list", title: "Not on the RSVP list", detail: message };
-    // A walk-in on a session that takes late sign-ups: register them here, collecting the price first if it has one.
+    // Not on the guest list: let them in free as a gift (any session), or, on a session taking late sign-ups,
+    // register them paid in hand.
+    case "RSVP_REQUIRED": return { outcome: "not-on-list", title: "Not on the guest list", detail: message, ...(gift ? { action: gift } : {}) };
     case "NOT_REGISTERED": {
       const price = details?.price ?? 0;
-      return { outcome: "not-on-list", title: "Not registered", detail: message, action: price > 0
+      const register: DeskAction = price > 0
         ? { label: `Collected ${formatInr(price)} · Register & check in`, submission: { ...scanned, register: true, collected: price } }
-        : { label: "Register & check in", submission: { ...scanned, register: true } } };
+        : { label: "Register & check in", submission: { ...scanned, register: true } };
+      return { outcome: "not-on-list", title: "Not on the guest list", detail: message, action: register, ...(gift && price > 0 ? { alt: gift } : {}) };
     }
     // Their ticket is unpaid: take it in hand and check them in with one tap.
     case "PAYMENT_DUE": return { outcome: "unpaid", title: "Not paid yet", detail: message, ...(details?.amountDue ? { action: { label: `Collected ${formatInr(details.amountDue)} · Check in`, submission: { ...scanned, collected: details.amountDue } } } : {}) };
@@ -56,9 +59,9 @@ function failure(code: string | undefined, message: string, details: { amountDue
 }
 
 /** The one tap after collecting a payment or deciding to register a walk-in. */
-function DeskActionButton({ action, disabled, onRun }: { action: DeskAction; disabled: boolean; onRun: (action: DeskAction) => void }) {
+function DeskActionButton({ action, disabled, onRun, secondary = false }: { action: DeskAction; disabled: boolean; onRun: (action: DeskAction) => void; secondary?: boolean }) {
   return <button type="button" onClick={() => onRun(action)} disabled={disabled}
-    className="mt-3 inline-flex min-h-11 items-center justify-center rounded-full bg-velocity px-4 text-sm font-bold text-slate-950 disabled:opacity-60">{action.label}</button>;
+    className={`mt-3 inline-flex min-h-11 items-center justify-center rounded-full px-4 text-sm font-bold disabled:opacity-60 ${secondary ? "border border-white/40 text-white" : "bg-velocity text-slate-950"}`}>{action.label}</button>;
 }
 
 /** One event's attendance desk. The scanner stays on so a queue moves without extra taps. */
@@ -114,7 +117,7 @@ export function OrganizerCheckInForm({ event }: { event: OperatorEvent }) {
     try {
       const response = await fetch("/api/check-in/organizer", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ eventId: event.id, ...submission }) });
       if (response.status === 401) { router.push(`/login?callbackUrl=/organizer/events/${encodeURIComponent(event.id)}`); return; }
-      const data = await response.json().catch(() => null) as { checkedIn?: boolean; displayName?: string; checkedInAt?: string; alreadyCheckedIn?: boolean; guest?: boolean; registered?: boolean; collected?: number; error?: string; code?: string; details?: { amountDue?: number; price?: number } } | null;
+      const data = await response.json().catch(() => null) as { checkedIn?: boolean; displayName?: string; checkedInAt?: string; alreadyCheckedIn?: boolean; guest?: boolean; registered?: boolean; gifted?: boolean; collected?: number; error?: string; code?: string; details?: { amountDue?: number; price?: number } } | null;
       if (!response.ok || !data?.checkedIn || !data.displayName) {
         const scanned: CheckInCode = "guestPass" in submission ? { guestPass: submission.guestPass } : { token: submission.token };
         push(failure(data?.code, data?.error || "Participant check-in could not be completed. Try again.", data?.details, scanned));
@@ -123,7 +126,7 @@ export function OrganizerCheckInForm({ event }: { event: OperatorEvent }) {
       const paidHere = data.collected ? ` ${formatInr(data.collected)} collected.` : "";
       push(data.alreadyCheckedIn
         ? { outcome: "already", title: data.displayName, detail: `Already checked in at ${data.checkedInAt ? timeFormatter.format(new Date(data.checkedInAt)) : "an earlier scan"}.` }
-        : { outcome: "checked-in", title: data.displayName, detail: data.registered ? `Registered and checked in.${paidHere}` : data.guest ? `Checked in with their guest pass.${paidHere}` : `Checked in.${paidHere || " Attendance is on their .fit ID."}` });
+        : { outcome: "checked-in", title: data.displayName, detail: data.gifted ? "Registered as a gift and checked in." : data.registered ? `Registered and checked in.${paidHere}` : data.guest ? `Checked in with their guest pass.${paidHere}` : `Checked in.${paidHere || " Attendance is on their .fit ID."}` });
       setInput("");
       if (!data.alreadyCheckedIn) setAdded(current => ({ base: event.checkedIn, count: (current.base === event.checkedIn ? current.count : 0) + 1 }));
       window.clearTimeout(refreshTimer.current);
@@ -140,7 +143,10 @@ export function OrganizerCheckInForm({ event }: { event: OperatorEvent }) {
       {large && <p className={`text-xs font-semibold uppercase tracking-widest ${style.text}`}>{style.label} · {timeFormatter.format(new Date(current.at))}</p>}
       <p className={`break-words font-bold ${large ? "mt-0.5 text-2xl" : "text-lg"} ${style.text}`}>{current.title}</p>
       <p className={`mt-1 text-sm ${large ? "text-white/85" : "text-text-secondary"}`}>{current.detail}</p>
-      {current.action && <DeskActionButton action={current.action} disabled={pending} onRun={runAction} />}
+      {(current.action || current.alt) && <div className="flex flex-wrap gap-2">
+        {current.action && <DeskActionButton action={current.action} disabled={pending} onRun={runAction} />}
+        {current.alt && <DeskActionButton action={current.alt} disabled={pending} onRun={runAction} secondary />}
+      </div>}
     </div>
   </div>;
   // Replaces the last result the instant a QR is read, so the person in front of the desk never sees someone else's.

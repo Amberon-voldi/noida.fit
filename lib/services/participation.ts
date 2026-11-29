@@ -54,10 +54,13 @@ export const followInputSchema = z.object({ communityId: documentIdSchema }).str
 /** What the desk collected in hand (paise): the ticket's full price, to settle a spot still due or a walk-in's. */
 export const collectedSchema = z.number().int().min(1).max(MAX_TICKET_RUPEES * 100);
 /** `register`: the scanned member hasn't signed up and the session takes late sign-ups: give them a spot. */
-export const checkInInputSchema = z.object({ eventId: documentIdSchema, token: z.string().trim().min(20).max(2048), register: z.literal(true).optional(), collected: collectedSchema.optional() }).strict();
+export const checkInInputSchema = z.object({ eventId: documentIdSchema, token: z.string().trim().min(20).max(2048), register: z.literal(true).optional(), gift: z.literal(true).optional(), collected: collectedSchema.optional() }).strict();
 
 /** What the desk did besides scanning: registered a walk-in, and/or took their payment in hand. */
-export interface DeskAction { register?: boolean; collected?: number }
+/** The gift link id a spot gifted at the check-in desk carries ("gift:desk"), so the guest list shows it as a gift. */
+export const DESK_GIFT = "desk";
+
+export interface DeskAction { register?: boolean; collected?: number; /** Register a walk-in free, as a gift from the organizer. */ gift?: boolean }
 
 function idFor(...parts: string[]): string {
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 36);
@@ -786,9 +789,17 @@ async function collectAtDesk(ticket: RSVP, collected: number): Promise<RSVP> {
   return { ...ticket, paymentStatus: "paid" };
 }
 
-/** A walk-in the desk registers, on a session that takes late sign-ups: a confirmed spot, paid in hand when it has a price. */
-async function registerAtDesk(operator: Pick<AuthUser, "id">, event: AppwriteDocument<EventRecord>, userId: string, collected: number | undefined, closesAt: number): Promise<RSVP> {
+/**
+ * A walk-in the desk registers: a confirmed spot, paid in hand when it has a price (sessions taking late
+ * sign-ups), or free as the organizer's gift (any session: a gifted spot on the guest list, "Gift (at the desk)").
+ */
+async function registerAtDesk(operator: Pick<AuthUser, "id">, event: AppwriteDocument<EventRecord>, userId: string, collected: number | undefined, closesAt: number, gift = false): Promise<RSVP> {
   const pricing = eventPricing(event);
+  if (gift) {
+    const rsvp = await allocateSeat(event, event.$id, userId, { status: "confirmed", paymentStatus: "gift", paymentRef: `gift:${DESK_GIFT}` }, closesAt);
+    if (rsvp?.status !== "confirmed") throw new HttpError(409, "RETRY_REQUIRED", "Their spot changed a moment ago. Scan them again.");
+    return rsvp;
+  }
   const fields = pricing.kind === "paid"
     ? { status: "confirmed" as const, amount: pricing.amount, paymentStatus: "paid" as const, paymentRef: `desk:${operator.id}` }
     : { status: "confirmed" as const };
@@ -837,13 +848,15 @@ export async function checkInParticipant(organizer: Pick<AuthUser, "id" | "label
   if (rsvp?.status === "pending") throw new HttpError(403, "PAYMENT_PENDING", `${displayName} hasn’t finished paying for a ticket, so they aren’t confirmed yet`);
   let ticket = rsvp?.status === "confirmed" ? rsvp : null;
   if (!ticket) {
-    if (!allowsLateSignup(event)) throw new HttpError(403, "RSVP_REQUIRED", `${displayName} is not on the RSVP list for this event`);
-    // A walk-in, on a session that takes late sign-ups: the desk can register them on the spot.
-    if (!desk.register) {
+    // Anyone not on the list can be let in free as the organizer's gift; a session taking late sign-ups can also
+    // register them paid in hand.
+    const late = allowsLateSignup(event);
+    if (!desk.register || (!desk.gift && !late)) {
       const pricing = eventPricing(event);
-      throw new HttpError(403, "NOT_REGISTERED", `${displayName} hasn’t signed up for this session.${pricing.kind === "paid" ? ` Collect ${pricing.label}, then register them here.` : " Register them here to check them in."}`, undefined, { price: pricing.kind === "paid" ? pricing.amount : 0 });
+      const paid = late && pricing.kind === "paid";
+      throw new HttpError(403, late ? "NOT_REGISTERED" : "RSVP_REQUIRED", `${displayName} isn’t on the guest list.${paid ? ` Collect ${pricing.label} to register them, or let them in free as a gift.` : " Register them free as a gift to check them in."}`, undefined, { price: paid ? pricing.amount : 0, gift: true });
     }
-    ticket = await registerAtDesk(organizer, event, userId, desk.collected, window.closesAt);
+    ticket = await registerAtDesk(organizer, event, userId, desk.collected, window.closesAt, desk.gift === true);
   } else if (desk.collected !== undefined && ticket.amount && ticket.paymentStatus !== "paid") {
     ticket = await collectAtDesk(ticket, desk.collected);
   }
@@ -852,7 +865,7 @@ export async function checkInParticipant(organizer: Pick<AuthUser, "id" | "label
     eventId: event.$id, userId, timestamp: new Date().toISOString(), verificationMethod: "organizer_qr",
   }, userId));
   await ensureVerifiedParticipation(userId, event, checkin, true);
-  return { eventId: event.$id, displayName, checkedInAt: checkin.timestamp, alreadyCheckedIn: false, ...(desk.register ? { registered: true } : {}), ...(desk.collected !== undefined ? { collected: desk.collected } : {}) };
+  return { eventId: event.$id, displayName, checkedInAt: checkin.timestamp, alreadyCheckedIn: false, ...(desk.register ? { registered: true } : {}), ...(desk.gift ? { gifted: true } : {}), ...(desk.collected !== undefined ? { collected: desk.collected } : {}) };
 }
 
 /**
