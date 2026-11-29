@@ -406,6 +406,22 @@ export async function setTicketPaid(operator: Pick<AuthUser, "id" | "labels">, e
 }
 
 /**
+ * Records attendance an admin vouches for (they were at the desk, but no scan was saved): a check-in with
+ * verificationMethod "admin", at the given time, and the session on their .fit ID. Needs a confirmed spot.
+ * Idempotent: an existing check-in is kept as it is.
+ */
+export async function adminCheckIn(eventId: string, userId: string, at?: string): Promise<CheckIn> {
+  documentIdSchema.parse(userId);
+  const event = await getEvent(eventId, false);
+  const ticket = await getUserRsvp(event.$id, userId);
+  if (ticket?.status !== "confirmed") throw new HttpError(409, "RSVP_REQUIRED", "They need a confirmed spot before they can be checked in");
+  const timestamp = at && Number.isFinite(Date.parse(at)) ? new Date(at).toISOString() : new Date().toISOString();
+  const checkin = checkinDto(await createOnce<Row<CheckIn>>(collections.checkins, checkInDocumentId(event.$id, userId), { eventId: event.$id, userId, timestamp, verificationMethod: "admin" }, userId));
+  await ensureVerifiedParticipation(userId, event, checkin, true);
+  return checkin;
+}
+
+/**
  * An event's organizer waives a ticket still due: it becomes a free gifted spot (Gift (at the desk) on the guest
  * list), keeping its seat and any check-in. Never a ticket paid online or already paid.
  */
