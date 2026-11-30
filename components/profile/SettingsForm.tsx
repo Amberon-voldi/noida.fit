@@ -2,17 +2,20 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { ProfileSettings } from "@/types/user";
+import type { ProfileSettings, PublicDisplayPrefs } from "@/types/user";
 import { profileSettingsSchema, USERNAME_PATTERN } from "@/components/auth/validation";
 
 interface SettingsFormProps {
   settings: ProfileSettings;
+  /** Optional public displays, saved to account prefs with the rest of the form. Both off by default. */
+  display?: PublicDisplayPrefs;
   className?: string;
 }
 
-export function SettingsForm({ settings, className = "" }: SettingsFormProps) {
+export function SettingsForm({ settings, display: initialDisplay = { showGoing: false, showLeaderboard: false }, className = "" }: SettingsFormProps) {
   const router = useRouter();
   const [form, setForm] = useState<ProfileSettings>(settings);
+  const [display, setDisplay] = useState<PublicDisplayPrefs>(initialDisplay);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -32,14 +35,15 @@ export function SettingsForm({ settings, className = "" }: SettingsFormProps) {
       const response = await fetch("/api/profile", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(parsed.data),
+        body: JSON.stringify({ ...parsed.data, showGoing: display.showGoing, showLeaderboard: display.showLeaderboard }),
       });
-      const data = await response.json() as { error?: string; settings?: ProfileSettings };
+      const data = await response.json() as { error?: string; settings?: ProfileSettings; display?: PublicDisplayPrefs };
       if (!response.ok || !data.settings) {
         setError(response.status === 401 ? "Your session expired. Sign in again to save changes." : data.error || "Unable to save settings.");
         return;
       }
       setForm(data.settings);
+      if (data.display) setDisplay(data.display);
       setMessage("Settings saved.");
       router.refresh();
     } catch {
@@ -72,6 +76,14 @@ export function SettingsForm({ settings, className = "" }: SettingsFormProps) {
           <label className="settings-switch"><span>Share communities I follow</span><input type="checkbox" role="switch" checked={form.showCommunities} disabled={form.visibility !== "public"} onChange={(e) => setForm({ ...form, showCommunities: e.target.checked })} /></label>
         </div>
         <p className="settings-hint">Nothing is shared while your profile is private, even if these are switched on.</p>
+      </fieldset>
+      <fieldset disabled={saving} className="settings-group">
+        <legend>Show me around</legend>
+        <div className="divide-y divide-border-subtle">
+          <label className="settings-switch"><span>Show my first name and initial on events I’m going to</span><input type="checkbox" role="switch" checked={display.showGoing} onChange={(e) => setDisplay({ ...display, showGoing: e.target.checked })} /></label>
+          <label className="settings-switch"><span>Show me on leaderboards</span><input type="checkbox" role="switch" checked={display.showLeaderboard} onChange={(e) => setDisplay({ ...display, showLeaderboard: e.target.checked })} /></label>
+        </div>
+        <p className="settings-hint">Off unless you switch them on, and separate from your profile’s visibility. Others see only your first name and last initial, like “Riya S.”, never your username, email or full history.</p>
       </fieldset>
       <fieldset disabled={saving} className="settings-group">
         <legend>Preferences</legend>
