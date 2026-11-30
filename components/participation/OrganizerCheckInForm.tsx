@@ -35,7 +35,13 @@ const outcomeStyle: Record<Outcome, { box: string; text: string; label: string; 
 };
 
 /** Maps the server's stable error codes to what the person at the desk should do next. */
-function failure(code: string | undefined, message: string, details: { amountDue?: number; price?: number; gift?: boolean } | undefined, scanned: CheckInCode): Pick<ScanResult, "outcome" | "title" | "detail" | "action" | "alt"> {
+function failure(code: string | undefined, message: string, details: { amountDue?: number; price?: number; gift?: boolean; name?: string } | undefined, scanned: CheckInCode): Pick<ScanResult, "outcome" | "title" | "detail" | "action" | "alt"> {
+  const result = failureFor(code, message, details, scanned);
+  // Results that wait for a tap name the person they're for, so an action is never taken for the wrong one.
+  return details?.name && (result.action || result.alt) ? { ...result, title: `${details.name} · ${result.title}` } : result;
+}
+
+function failureFor(code: string | undefined, message: string, details: { amountDue?: number; price?: number; gift?: boolean; name?: string } | undefined, scanned: CheckInCode): Pick<ScanResult, "outcome" | "title" | "detail" | "action" | "alt"> {
   const gift: DeskAction | undefined = details?.gift ? { label: "Register as gift & check in", submission: { ...scanned, register: true, gift: true } } : undefined;
   switch (code) {
     // Not on the guest list: let them in free as a gift (any session), or, on a session taking late sign-ups,

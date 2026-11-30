@@ -89,6 +89,24 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
     }
   }
 
+  /** Checks in a member from the guest list (no QR to scan), by their spot. Takes a second tap. */
+  const [confirmCheckIn, setConfirmCheckIn] = useState<number | null>(null);
+  async function checkInSeat(seatNumber: number): Promise<void> {
+    const key = `seat:${seatNumber}`;
+    if (confirmCheckIn !== seatNumber) { setConfirmCheckIn(seatNumber); window.setTimeout(() => setConfirmCheckIn(current => current === seatNumber ? null : current), 4000); return; }
+    setConfirmCheckIn(null); setChecking(key); setCheckError(null);
+    try {
+      const response = await fetch(`/api/organizer/events/${encodeURIComponent(event.id)}/checkin`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seatNumber }) });
+      const data = await response.json().catch(() => null) as { checkedIn?: boolean; error?: string } | null;
+      if (!response.ok || !data?.checkedIn) { setCheckError({ pass: key, message: data?.error || "Check-in didn’t go through. Try again." }); return; }
+      router.refresh();
+    } catch {
+      setCheckError({ pass: key, message: "Nothing was recorded. Check the connection and try again." });
+    } finally {
+      setChecking(null);
+    }
+  }
+
   /** Marks a guest's ticket paid (e.g. through the WhatsApp link) or back to still due, by its spot. */
   async function setPaid(seatNumber: number, paid: boolean): Promise<void> {
     setPaying(seatNumber); setPayError(null);
@@ -292,10 +310,14 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
                 ? <span className="rounded-full bg-velocity/15 px-2.5 py-1 text-xs font-semibold text-velocity">In{attendee.checkedInAt ? ` · ${timeFormatter.format(new Date(attendee.checkedInAt))}` : ""}</span>
                 : attendee.guest && summary.checkInWindow === "open"
                   ? <button type="button" onClick={() => checkInGuest(attendee.guest!.pass)} disabled={checking !== null} aria-label={`Check in ${attendee.displayName}`} className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-velocity px-3 text-xs font-bold text-slate-950 disabled:opacity-60">{checking === attendee.guest.pass && <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />}Check in</button>
-                  : <span className="rounded-full border border-border-subtle px-2.5 py-1 text-xs text-text-secondary">Not yet</span>}
+                  : !attendee.guest && attendee.seatNumber !== undefined && summary.checkInWindow === "open"
+                    ? <button type="button" onClick={() => checkInSeat(attendee.seatNumber!)} disabled={checking !== null} aria-label={`Check in ${attendee.displayName} without a QR`}
+                      className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-bold disabled:opacity-60 ${confirmCheckIn === attendee.seatNumber ? "bg-velocity text-slate-950" : "border border-velocity text-velocity hover:bg-velocity/10"}`}>
+                      {checking === `seat:${attendee.seatNumber}` && <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />}{confirmCheckIn === attendee.seatNumber ? "Tap again to check in" : "Check in"}</button>
+                    : <span className="rounded-full border border-border-subtle px-2.5 py-1 text-xs text-text-secondary">Not yet</span>}
             </span>
           </div>
-          {checkError && checkError.pass === attendee.guest?.pass && <p role="alert" className="mt-1 text-xs text-rose-200">{checkError.message}</p>}
+          {checkError && (checkError.pass === attendee.guest?.pass || checkError.pass === `seat:${attendee.seatNumber}`) && <p role="alert" className="mt-1 text-xs text-rose-200">{checkError.message}</p>}
           {payError && payError.seat === attendee.seatNumber && <p role="alert" className="mt-1 text-xs text-rose-200">{payError.message}</p>}
         </li>)}
       </ul> : <p className="mt-3 rounded-xl border border-dashed border-border-strong p-5 text-sm text-text-secondary">{summary.confirmedRsvps ? "No guests match." : "No one is going yet. Share the session, or invite people with a gift link."}</p>}

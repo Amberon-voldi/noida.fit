@@ -524,3 +524,20 @@ test("a free event confirms a leftover unpaid hold instead of leaving it pending
   assert.equal(ticket("held")!.status, "confirmed");
   assert.equal(ticket("held")!.amount ?? null, null);
 });
+
+test("organizers check in a member from the guest list by their spot, with the desk's rules", async () => {
+  reset({ capacity: 4 });
+  const paid = await participation.reserveTicket("no-signal", "paid", 29900, { name: "No signal", phone: "9000000051" });
+  await participation.setTicketPaid(organizerUser, "paid", paid.seatNumber, true);
+  const due = await participation.reserveTicket("still-due", "paid", 29900, { name: "Still due", phone: "9000000052" });
+  const record = rows.get("events/paid")!;
+  const start = Date.now() - 10 * 60_000;
+  Object.assign(record, { startsAt: new Date(start).toISOString(), endsAt: new Date(start + 60 * 60_000).toISOString() });
+  await rejects(participation.checkInBySeat({ id: "someone-else", labels: [] }, "paid", paid.seatNumber), "ORGANIZER_REQUIRED");
+  const result = await participation.checkInBySeat(organizerUser, "paid", paid.seatNumber);
+  assert.equal(result.alreadyCheckedIn, false);
+  assert.equal(rows.get(`checkins/${participation.checkInDocumentId("paid", "no-signal")}`)!.verificationMethod, "organizer_manual");
+  assert.equal((await participation.checkInBySeat(organizerUser, "paid", paid.seatNumber)).alreadyCheckedIn, true, "a second tap keeps the first check-in");
+  await rejects(participation.checkInBySeat(organizerUser, "paid", due.seatNumber), "PAYMENT_DUE");
+  await rejects(participation.checkInBySeat(organizerUser, "paid", 99), "TICKET_NOT_FOUND");
+});

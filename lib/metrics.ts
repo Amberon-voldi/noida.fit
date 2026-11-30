@@ -105,6 +105,21 @@ export async function readMetrics(kind: MetricKind, days = 30): Promise<Map<stri
   return totals;
 }
 
+/**
+ * True the first time `key` is claimed (a one-time marker in the dedupe table, pruned after two days), false
+ * after. Without the metrics tables, always true: the caller then just does its work, as before.
+ */
+export async function claimOnce(key: string): Promise<boolean> {
+  const { databases } = getAdminServices();
+  const { databaseId } = getAppwriteDatabaseConfig();
+  try {
+    await databases.createDocument({ databaseId, collectionId: SEEN_COLLECTION, documentId: docId("o", key), data: { date: istDate() }, permissions: [] });
+    return true;
+  } catch (error) {
+    return code(error) !== 409;
+  }
+}
+
 /** One page's totals over the last `days` days (IST), or null when the metrics tables aren't set up. */
 export async function readPageMetrics(kind: MetricKind, target: string, days = 30): Promise<MetricTotals | null> {
   const { databases } = getAdminServices();

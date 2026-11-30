@@ -348,6 +348,9 @@ export async function holdTicket(userId: string, eventId: string, expectedAmount
       const { amount, paymentRef } = await price();
       Object.assign(changes, { amount, paymentRef: paymentRef as string | undefined });
     }
+    // Re-read just before writing: a payment that confirmed this hold a moment ago wins over a new price.
+    const latest = await getAppwriteDocument<TicketRow>(collections.rsvps, id);
+    if (latest && (latest.status === "confirmed" || latest.paymentStatus === "paid")) return held(latest);
     try {
       await updateAppwriteDocument(collections.rsvps, id, changes);
       return held({ ...existing, ...changes });
@@ -413,6 +416,28 @@ export async function setTicketPaid(operator: Pick<AuthUser, "id" | "labels">, e
   if (isPaidOnline(row.paymentRef)) throw new HttpError(409, "PAID_ONLINE", "This ticket was paid online through PayU, so its payment can’t be changed here");
   if ((row.paymentStatus === "paid") !== paid) await updateAppwriteDocument(collections.rsvps, row.$id, { paymentStatus: paid ? "paid" : "pending" });
   return { seatNumber, paid };
+}
+
+/**
+ * Checks in a member from the guest list, by their spot, for someone who can't show a QR (no signal, flat
+ * phone). The desk's rules: this event's organizers or an admin, inside the check-in window, a confirmed spot
+ * that's paid (or free/gifted). verificationMethod "organizer_manual". A second tap returns the first check-in.
+ */
+export async function checkInBySeat(operator: Pick<AuthUser, "id" | "labels">, eventId: string, seatNumber: number) {
+  const event = await getOperatedEvent(operator, eventId);
+  const window = validateCheckInEvent(event);
+  const [row] = await listAppwriteDocuments<TicketRow>(collections.rsvps, [Query.equal("eventId", event.$id), Query.equal("seatNumber", seatNumber), Query.limit(1)]);
+  if (!row || row.status !== "confirmed") throw new HttpError(404, "TICKET_NOT_FOUND", "No confirmed spot has that number");
+  const id = checkInDocumentId(event.$id, row.userId);
+  const existing = await getAppwriteDocument<Row<CheckIn>>(collections.checkins, id);
+  if (existing) return { eventId: event.$id, checkedInAt: existing.timestamp, alreadyCheckedIn: true };
+  if (event.status !== "published") throw new HttpError(409, "EVENT_UNAVAILABLE", "This event is not available for new check-ins");
+  const now = Date.now();
+  if (now < window.opensAt || now >= window.closesAt) throw new HttpError(409, "CHECKIN_CLOSED", "Check-in is outside the event window");
+  requirePaid(rsvpDto(row), "They");
+  const checkin = checkinDto(await createOnce<Row<CheckIn>>(collections.checkins, id, { eventId: event.$id, userId: row.userId, timestamp: new Date().toISOString(), verificationMethod: "organizer_manual" }, row.userId));
+  if (!isGuestHolder(row.userId)) await ensureVerifiedParticipation(row.userId, event, checkin, true);
+  return { eventId: event.$id, checkedInAt: checkin.timestamp, alreadyCheckedIn: false };
 }
 
 /**
@@ -486,7 +511,20 @@ export async function updateWhatsappNumber(userId: string, phone: string): Promi
  * too, settling it finds no hold and flags it for refund. `claimed` is false when the member already
  * had a spot of their own: the gift is left for someone else.
  */
-export async function claimGiftTicket(userId: string, eventId: string, giftRef: string): Promise<{ rsvp: RSVP; claimed: boolean }> {
+export async function claimGiftTicket(userId: string, eventId: string, giftRef: string, spots?: number): Promise<{ rsvp: RSVP; claimed: boolean }> {
+  const result = await claimGiftSeat(userId, eventId, giftRef);
+  if (!result.claimed || spots === undefined) return result;
+  // Two claims can pass the link's count at once: the one past its spots gives its seat back.
+  const claims = await listAppwriteDocuments<TicketRow>(collections.rsvps, [Query.equal("eventId", eventId), Query.equal("paymentRef", giftRef)]);
+  const confirmed = claims.filter(row => row.status === "confirmed").sort((a, b) => String(a.$createdAt).localeCompare(String(b.$createdAt)) || a.$id.localeCompare(b.$id));
+  if (confirmed.findIndex(row => row.userId === userId) >= spots) {
+    await deleteIfPresent(collections.rsvps, rsvpDocumentId(eventId, userId));
+    throw new HttpError(409, "GIFT_USED", spots === 1 ? "This gift has already been claimed." : "Every spot on this gift has been claimed.");
+  }
+  return result;
+}
+
+async function claimGiftSeat(userId: string, eventId: string, giftRef: string): Promise<{ rsvp: RSVP; claimed: boolean }> {
   documentIdSchema.parse(userId);
   const event = await getEvent(eventId);
   const closes = signupClosesAt(event);
@@ -544,14 +582,21 @@ async function allocateSeat(event: EventRecord, eventId: string, userId: string,
       return getUserRsvp(eventId, userId);
     }
   };
+  /** The capacity read above can be stale (an organizer lowered it meanwhile): a seat past the new limit is given back. */
+  const withinCapacity = async (rsvp: RSVP): Promise<RSVP> => {
+    const latest = await getAppwriteDocument<EventRecord>(collections.events, eventId).catch(() => null);
+    if (!latest || typeof latest.capacity !== "number" || rsvp.seatNumber <= latest.capacity || rsvp.userId !== userId) return rsvp;
+    await deleteIfPresent(collections.rsvps, rsvpDocumentId(eventId, userId));
+    throw new HttpError(409, "EVENT_FULL", "This event is currently full");
+  };
   for (const seatNumber of free) {
     const rsvp = await claim(seatNumber);
-    if (rsvp) return rsvp;
+    if (rsvp) return withinCapacity(rsvp);
   }
   for (const hold of lapsed) {
     if (!(await releaseLapsedHold(hold.$id))) continue;
     const rsvp = await claim(hold.seatNumber);
-    if (rsvp) return rsvp;
+    if (rsvp) return withinCapacity(rsvp);
   }
   throw new HttpError(409, "EVENT_FULL", "This event is currently full");
 }
@@ -820,7 +865,7 @@ async function getOperatedEvent(operator: Pick<AuthUser, "id" | "labels">, event
  */
 function requirePaid(rsvp: Pick<RSVP, "amount" | "paymentStatus">, who: string): void {
   if (rsvp.amount && rsvp.paymentStatus !== "paid") {
-    throw new HttpError(402, "PAYMENT_DUE", `${who} hasn’t paid ${formatInr(rsvp.amount)} for this session yet. Collect it, then tap Collected to check them in.`, undefined, { amountDue: rsvp.amount });
+    throw new HttpError(402, "PAYMENT_DUE", `${who} hasn’t paid ${formatInr(rsvp.amount)} for this session yet. Collect it, then tap Collected to check them in.`, undefined, { amountDue: rsvp.amount, name: who });
   }
 }
 
@@ -895,7 +940,7 @@ export async function checkInParticipant(organizer: Pick<AuthUser, "id" | "label
   if (rsvp?.status === "pending") {
     // A seat held while they paid online, never confirmed: take the price in hand, or let them in as a gift.
     if (!desk.register || (!desk.gift && desk.collected === undefined)) {
-      throw new HttpError(403, "PAYMENT_PENDING", `${displayName} started paying online but it didn’t go through.${rsvp.amount ? ` Collect ${formatInr(rsvp.amount)} to confirm their spot, or` : ""} let them in free as a gift.`, undefined, { price: rsvp.amount ?? 0, gift: true });
+      throw new HttpError(403, "PAYMENT_PENDING", `${displayName} started paying online but it didn’t go through.${rsvp.amount ? ` Collect ${formatInr(rsvp.amount)} to confirm their spot, or` : ""} let them in free as a gift.`, undefined, { price: rsvp.amount ?? 0, gift: true, name: displayName });
     }
     ticket = await confirmHoldAtDesk(organizer, event.$id, userId, desk.gift === true ? undefined : desk.collected);
     Object.assign(did, desk.gift ? { registered: true, gifted: true } : { registered: true, collected: desk.collected });
@@ -907,7 +952,7 @@ export async function checkInParticipant(organizer: Pick<AuthUser, "id" | "label
     if (!desk.register || (!desk.gift && !late)) {
       const pricing = eventPricing(event);
       const paid = late && pricing.kind === "paid";
-      throw new HttpError(403, late ? "NOT_REGISTERED" : "RSVP_REQUIRED", `${displayName} isn’t on the guest list.${paid ? ` Collect ${pricing.label} to register them, or let them in free as a gift.` : " Register them free as a gift to check them in."}`, undefined, { price: paid ? pricing.amount : 0, gift: true });
+      throw new HttpError(403, late ? "NOT_REGISTERED" : "RSVP_REQUIRED", `${displayName} isn’t on the guest list.${paid ? ` Collect ${pricing.label} to register them, or let them in free as a gift.` : " Register them free as a gift to check them in."}`, undefined, { price: paid ? pricing.amount : 0, gift: true, name: displayName });
     }
     ticket = await registerAtDesk(organizer, event, userId, desk.collected, window.closesAt, desk.gift === true);
     Object.assign(did, desk.gift ? { registered: true, gifted: true } : { registered: true, collected: eventPricing(event).kind === "paid" ? desk.collected : undefined });

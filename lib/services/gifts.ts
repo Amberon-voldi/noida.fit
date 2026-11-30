@@ -302,7 +302,7 @@ export async function claimGift(user: Pick<AuthUser, "id">, linkId: string): Pro
     const claimed = tickets.filter(ticket => ticket.status === "confirmed" && ticket.paymentRef === ref).length;
     if (claimed >= row.spots) throw new HttpError(409, "GIFT_USED", row.spots === 1 ? "This gift has already been claimed." : "Every spot on this gift has been claimed.");
   }
-  const { rsvp, claimed } = await claimGiftTicket(user.id, row.eventId, ref);
+  const { rsvp, claimed } = await claimGiftTicket(user.id, row.eventId, ref, mine?.paymentRef === ref ? undefined : row.spots);
   if (!claimed) throw new HttpError(409, "ALREADY_GOING", "You already have a spot at this event, so the gift is still free for someone else.");
   return { eventSlug: (await getTicketEvent(row.eventId)).slug, seatNumber: rsvp.seatNumber };
 }
@@ -339,7 +339,7 @@ export async function claimGiftAsGuest(linkId: string, input: unknown): Promise<
   // The pass first: a seat with no pass would be a guest nobody can name or check in.
   await withGuestTable(table => createAppwriteDocument<GuestRow>(table, { eventId: row.eventId, linkId, name: guestPassName(row, phone, claimed), phone, createdAt: new Date().toISOString() }, passId));
   try {
-    const { rsvp, claimed: fresh } = await claimGiftTicket(holder, row.eventId, ref);
+    const { rsvp, claimed: fresh } = await claimGiftTicket(holder, row.eventId, ref, row.spots);
     if (!fresh) throw alreadyGoing();
     return { passId, seatNumber: rsvp.seatNumber };
   } catch (error) {

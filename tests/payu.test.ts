@@ -160,7 +160,7 @@ test("only a payment PayU reports as captured marks the ticket paid, exactly onc
   transactions.set(fields.txnid, captured(fields));
   assert.deepEqual(await payments.settlePayuTransaction(fields.txnid), { outcome: "paid", eventId: "paid" });
   assert.deepEqual(await payments.settlePayuTransaction(fields.txnid), { outcome: "paid", eventId: "paid" }, "the redirect and the webhook both settle");
-  assert.equal(writes.length, 1);
+  assert.equal(writes.filter(write => write.collection === "rsvps").length, 1, "the ticket is written once");
   assert.deepEqual({ status: ticketRow("paid")!.status, paymentStatus: ticketRow("paid")!.paymentStatus, paymentRef: ticketRow("paid")!.paymentRef }, { status: "confirmed", paymentStatus: "paid", paymentRef: `payu:${fields.txnid}:403993715531` });
   const rsvp = await participation.getUserRsvp("paid", member.id);
   assert.equal(rsvp?.paymentStatus, "paid");

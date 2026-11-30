@@ -10,6 +10,7 @@ import { sendSpotConfirmedEmail, sendTicketPaidEmail } from "@/lib/services/book
 import { after } from "next/server";
 import { couponIdOf } from "@/lib/coupons";
 import { tierIdOf } from "@/lib/ticket-tiers";
+import { claimOnce } from "@/lib/metrics";
 import { confirmTicketPayment, documentIdSchema, getTicketEvent, getUserRsvp, holdTicket, reserveTicket, type RSVP } from "@/lib/services/participation";
 
 /** `amount` (paise) is the price the member confirmed: the page price for a new ticket, the issued price for a held one. */
@@ -98,7 +99,8 @@ export async function settlePayuTransaction(txnid: string): Promise<{ outcome: P
     const before = await getUserRsvp(eventId, userId).catch(() => null);
     const ticket = await confirmTicketPayment(eventId, userId, transaction.amount, `payu:${txnid}:${mihpayid}`, transaction.tags);
     // The ticket email goes once, when this payment first confirms it (the return page and webhook both settle).
-    if (before?.paymentStatus !== "paid") emailAfterResponse(() => sendTicketPaidEmail(userId, ticket));
+    // The return page and the webhook can settle at the same moment: a one-time marker lets only one send it.
+    if (before?.paymentStatus !== "paid") emailAfterResponse(async () => { if (await claimOnce(`ticket-email:${eventId}:${userId}`)) await sendTicketPaidEmail(userId, ticket); });
     return { outcome: "paid", eventId };
   } catch (error) {
     // 404/409: the money arrived but no ticket can take it. Anything else is transient; let the caller retry.
