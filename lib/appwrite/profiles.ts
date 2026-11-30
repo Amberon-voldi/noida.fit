@@ -13,7 +13,8 @@ import {
 } from "@/lib/appwrite/database";
 import { getAdminServices, getAppwriteDatabaseConfig } from "@/lib/appwrite/server";
 import { getAccountParticipation, type AccountParticipation } from "@/lib/participation";
-import { getCommunities } from "@/lib/data";
+import { getCommunities, getEvents } from "@/lib/data";
+import { computeBadges, earnedBadges, type EarnedBadge } from "@/lib/achievements";
 import type { FitnessProfile, ProfileSettings } from "@/types/user";
 import { profileSettingsSchema, usernameSchema } from "@/components/auth/validation";
 
@@ -254,7 +255,8 @@ export async function getProfileByUserId(userId: string): Promise<FitnessProfile
   return profile ? toFitnessProfile(profile, await getAccountParticipation(userId)) : null;
 }
 
-export const getPublicProfileByUsername = cache(async (username: string): Promise<FitnessProfile | null> => {
+/** One read of a public profile and the records it may show, shared by the page and its badges. */
+const loadPublicProfile = cache(async (username: string): Promise<{ profile: FitnessProfile; participation: AccountParticipation } | null> => {
   const clean = username.replace(/^@/, "").trim().toLowerCase();
   if (!isValidUsername(clean)) return null;
   const profile = await findProfileByUsername(clean);
@@ -264,8 +266,19 @@ export const getPublicProfileByUsername = cache(async (username: string): Promis
     ? await getAccountParticipation(profile.userId) : empty;
   const communities = profile.showCommunities ? await getCommunities() : [];
   const ids = new Set(participation.memberships.filter((item) => item.status === "active").map((item) => item.communityId));
-  return toFitnessProfile(profile, participation, true, communities.filter((item) => ids.has(item.id)).map((item) => item.slug));
+  return { profile: toFitnessProfile(profile, participation, true, communities.filter((item) => ids.has(item.id)).map((item) => item.slug)), participation };
 });
+
+export const getPublicProfileByUsername = cache(async (username: string): Promise<FitnessProfile | null> => {
+  return (await loadPublicProfile(username))?.profile ?? null;
+});
+
+/** Earned badges for a public .fit ID, only when its owner shares their activity; otherwise none. */
+export async function getPublicBadgesByUsername(username: string): Promise<EarnedBadge[]> {
+  const loaded = await loadPublicProfile(username);
+  if (!loaded || !loaded.profile.showActivity) return [];
+  return earnedBadges(computeBadges(loaded.participation.participations, await getEvents()));
+}
 
 export async function updateProfileForUser(
   user: Models.User<Models.Preferences>,
