@@ -22,6 +22,7 @@ const FOOTER_COLUMNS = [
       { label: "Communities", href: "/communities" },
       { label: "Events", href: "/events" },
       { label: "Places", href: "/places" },
+      { label: "Leaderboard", href: "/leaderboard" },
       { label: "Stories", href: "/stories" },
       { label: "For Organizers", href: "/for-organizers" },
       { label: "About", href: "/about" },
