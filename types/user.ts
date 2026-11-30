@@ -32,3 +32,14 @@ export interface ProfileSettings {
   showCommunities: boolean;
   notifications: boolean;
 }
+
+/**
+ * Optional public displays, kept in the member's private account prefs (not the profile row). Both
+ * default off. Wherever they apply, a member is shown only as first name + last initial.
+ */
+export interface PublicDisplayPrefs {
+  /** "Show my first name and initial on events I'm going to." */
+  showGoing: boolean;
+  /** "Show me on leaderboards." */
+  showLeaderboard: boolean;
+}

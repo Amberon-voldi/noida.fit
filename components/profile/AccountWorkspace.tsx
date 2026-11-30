@@ -1,6 +1,9 @@
 import Link from "next/link";
-import { ArrowUpRight, Bookmark, CalendarDays, ChevronRight, Clock3, Footprints, Link2, LockKeyhole, Mail, MapPin, ShieldCheck, SlidersHorizontal, UsersRound } from "lucide-react";
-import type { FitnessProfile, ProfileSettings } from "@/types/user";
+import { ArrowUpRight, Bookmark, Trophy, CalendarDays, ChevronRight, Clock3, Footprints, Link2, LockKeyhole, Mail, MapPin, ShieldCheck, SlidersHorizontal, UsersRound } from "lucide-react";
+import type { FitnessProfile, ProfileSettings, PublicDisplayPrefs } from "@/types/user";
+import type { Achievements } from "@/lib/achievements";
+import { BadgeGrid } from "@/components/gamification/BadgeGrid";
+import { StreakNudge } from "@/components/gamification/StreakNudge";
 import type { Event } from "@/types/event";
 import type { Community } from "@/types/community";
 import type { Place } from "@/types/place";
@@ -25,6 +28,10 @@ import "./account-workspace.css";
 export interface AccountWorkspaceProps {
   profile: FitnessProfile;
   settings: ProfileSettings;
+  /** Optional public displays from account prefs (showGoing, showLeaderboard). */
+  display?: PublicDisplayPrefs;
+  /** Badges and the streak nudge (lib/achievements.ts). */
+  achievements?: Achievements;
   email: string;
   /** The mobile number saved on the account (prefs), for the member to change or remove. */
   phone?: string;
@@ -44,7 +51,7 @@ function DateChip({ value }: { value: string }) {
 }
 
 /** Server-rendered private workspace; data loading and authorization stay in the route. */
-export function AccountWorkspace({ profile, settings, email, phone, hasPassword = true, canOrganize, participation, events, upcomingEvents, communities, places }: AccountWorkspaceProps) {
+export function AccountWorkspace({ profile, settings, display, achievements, email, phone, hasPassword = true, canOrganize, participation, events, upcomingEvents, communities, places }: AccountWorkspaceProps) {
   const { rsvps, history } = accountRecords(participation, events, upcomingEvents);
   const communitiesById = new Map(communities.map(community => [community.id, community]));
   const eventsById = new Map(events.map(event => [event.id, event]));
@@ -107,11 +114,18 @@ export function AccountWorkspace({ profile, settings, email, phone, hasPassword 
 
     <section id="passport" className="member-block member-passport" aria-labelledby="passport-heading">
       <div className="member-heading-row"><h2 id="passport-heading" className="member-heading">Movement passport</h2><span className="member-private-label"><LockKeyhole size={12} aria-hidden="true" />Private</span></div>
+      {achievements && <StreakNudge nudge={achievements.nudge} />}
       <ActivitySummary stats={profile.stats} />
       {history.length ? <ParticipationPassport entries={history.slice(0, 3)} /> : <div className="member-passport-empty"><span><Footprints size={22} aria-hidden="true" /></span><div><h3>Your story starts with showing up.</h3><p>Your first organizer-verified check-in will appear here. Saving or RSVPing does not add attendance.</p></div><Link href="/events" className="member-text-action">Find a session</Link></div>}
       <MobileAccountSection sectionId="activity" headingId="participation" title={`All participation records (${history.length})`} description="Full history with each record’s verification status.">{history.length ? <ParticipationPassport entries={history} variant="history" /> : <p className="text-sm text-text-secondary">No participation recorded yet.</p>}</MobileAccountSection>
       <p className="member-caption">Only organizer-verified records count toward totals. Week streaks run Monday–Sunday in India; last week’s streak stays while this week is in progress.</p>
     </section>
+
+    {achievements && <section id="badges" className="member-block" aria-labelledby="badges-heading">
+      <div className="member-heading-row"><h2 id="badges-heading" className="member-heading">Badges</h2><span className="gamify-count"><strong>{achievements.badges.filter(badge => badge.earned).length}</strong> of {achievements.badges.length} earned</span></div>
+      <BadgeGrid badges={achievements.badges} storageKey={`noidafit:badges-seen:${profile.cardNumber}`} />
+      <p className="member-caption">Badges come only from organizer-verified check-ins. <Link href="/leaderboard" className="member-text-action"><Trophy size={14} aria-hidden="true" />This month’s leaderboard</Link></p>
+    </section>}
 
     <section className="member-block member-settings" aria-labelledby="account-controls-heading">
       <h2 id="account-controls-heading" className="member-heading">Account</h2>
@@ -120,7 +134,7 @@ export function AccountWorkspace({ profile, settings, email, phone, hasPassword 
           <dl className="member-account-details"><div><dt><Mail size={14} aria-hidden="true" />Account email · private</dt><dd>{email}</dd></div><div><dt>Member since</dt><dd>{accountDate(profile.joinedAt)}</dd></div></dl>
           <PhoneSettings phone={phone} />
           <PasswordSettings hasPassword={hasPassword} />
-          <SettingsForm settings={settings} className="account-settings-form" />
+          <SettingsForm settings={settings} display={display} className="account-settings-form" />
         </MobileAccountSection>
         <MobileAccountSection headingId="integrations" title="Connected services" description="Availability and setup information."><div className="account-service-grid">{integrations.map(integration => <div key={integration.id} className="account-service-card"><div className="account-service-icon"><Link2 size={16} aria-hidden="true" /></div><div><h3 className="text-sm font-semibold text-white">{integration.name}</h3><p className="mt-1 text-sm leading-relaxed text-text-secondary">{integration.message}</p></div></div>)}</div></MobileAccountSection>
         {canOrganize && <Link href="/organizer" className="member-account-row" aria-label="Organizer tools"><ShieldCheck size={18} aria-hidden="true" /><span>Organizer tools</span><ChevronRight size={18} aria-hidden="true" /></Link>}

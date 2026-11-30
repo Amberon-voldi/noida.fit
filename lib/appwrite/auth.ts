@@ -7,6 +7,7 @@ import { APPWRITE_SESSION_COOKIE } from "@/lib/appwrite/config";
 import { getAdminServices, getGuestServices, getSessionServices } from "@/lib/appwrite/server";
 import { assertUsernameAvailable, ensureProfileForUser } from "@/lib/appwrite/profiles";
 import { normalizeIndianMobile } from "@/lib/phone";
+import type { PublicDisplayPrefs } from "@/types/user";
 
 export function sessionCookieOptions(expire: string) {
   return {
@@ -141,6 +142,32 @@ export async function setPaymentPhone(sessionSecret: string, phone: string | nul
   if (phone) next[PAYMENT_PHONE_PREF] = phone;
   else delete next[PAYMENT_PHONE_PREF];
   await account.updatePrefs({ prefs: next });
+}
+
+/** Account prefs keys for the optional public displays. Other features read `prefs.showGoing` directly. */
+export const SHOW_GOING_PREF = "showGoing";
+export const SHOW_LEADERBOARD_PREF = "showLeaderboard";
+
+/** The member's public display choices. Anything but an explicit `true` is off. */
+export function publicDisplayPrefs(prefs: unknown): PublicDisplayPrefs {
+  const values = typeof prefs === "object" && prefs !== null ? prefs as Record<string, unknown> : {};
+  return { showGoing: values[SHOW_GOING_PREF] === true, showLeaderboard: values[SHOW_LEADERBOARD_PREF] === true };
+}
+
+/**
+ * Saves the member's public display choices, as the member. Prefs are replaced whole, so the stored ones
+ * (consent times, payment phone) are kept. Returns the saved choices. Throws on failure.
+ */
+export async function setPublicDisplayPrefs(sessionSecret: string, updates: Partial<PublicDisplayPrefs>): Promise<PublicDisplayPrefs> {
+  const { account } = getSessionServices(sessionSecret);
+  const prefs = await account.getPrefs();
+  const next: Record<string, unknown> = { ...prefs };
+  if (updates.showGoing !== undefined) next[SHOW_GOING_PREF] = updates.showGoing;
+  if (updates.showLeaderboard !== undefined) next[SHOW_LEADERBOARD_PREF] = updates.showLeaderboard;
+  const saved = publicDisplayPrefs(next);
+  const current = publicDisplayPrefs(prefs);
+  if (saved.showGoing !== current.showGoing || saved.showLeaderboard !== current.showLeaderboard) await account.updatePrefs({ prefs: next });
+  return saved;
 }
 
 /**

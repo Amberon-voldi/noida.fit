@@ -129,7 +129,7 @@ function getCollectionSpecs(): CollectionSpec[] {
     key: "participations",
     name: "Participations",
     attributes: [string("userId", 36), string("eventId", 36, false), string("activityId", 40), string("title", 200), datetime("occurredAt"), string("source", 32), string("status", 20)],
-    indexes: [uniqueIndex("participations_user_event", ["userId", "eventId"]), keyIndex("participations_user", ["userId"]), keyIndex("participations_activity", ["activityId"])],
+    indexes: [uniqueIndex("participations_user_event", ["userId", "eventId"]), keyIndex("participations_user", ["userId"]), keyIndex("participations_activity", ["activityId"]), keyIndex("participations_status_occurred", ["status", "occurredAt"])],
   },
   ];
 }

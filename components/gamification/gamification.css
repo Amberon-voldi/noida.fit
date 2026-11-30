@@ -1,0 +1,72 @@
+/* Badges, streak nudge and leaderboards. Mobile first; lime marks what is earned or live. */
+.gamify-card { border: 1px solid var(--border-subtle); border-radius: 20px; background: color-mix(in srgb, var(--surface) 85%, transparent); padding: 16px; }
+.gamify-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 12px; }
+.gamify-count { color: var(--text-secondary); font-family: var(--font-geist-mono), monospace; font-size: 12px; }
+.gamify-count strong { color: var(--accent-velocity); font-weight: 650; }
+
+/* Badge grid */
+.badge-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+@media (min-width: 380px) { .badge-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 768px) { .badge-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; } }
+.badge-tile { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 6px; border: 1px solid var(--border-subtle); border-radius: 16px; padding: 14px 8px 12px; text-align: center; background: var(--surface); }
+.badge-tile.is-earned { border-color: color-mix(in srgb, var(--accent-velocity) 38%, var(--border-subtle)); background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--accent-velocity) 13%, transparent), transparent 70%), var(--surface); }
+.badge-medal { display: grid; width: 46px; height: 46px; flex-shrink: 0; place-items: center; border-radius: 50%; background: var(--surface-elevated); font-size: 24px; line-height: 1; }
+.badge-tile.is-earned .badge-medal { background: color-mix(in srgb, var(--accent-velocity) 16%, var(--surface-elevated)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent-velocity) 60%, transparent); }
+.badge-tile.is-locked .badge-medal { filter: grayscale(1); opacity: .45; }
+.badge-name { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; color: var(--foreground); font-size: 13px; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; }
+.badge-tile.is-locked .badge-name { color: var(--text-secondary); }
+.badge-detail { color: var(--text-secondary); font-size: 11px; line-height: 1.4; }
+.badge-tile.is-earned .badge-detail { color: var(--accent-velocity); font-family: var(--font-geist-mono), monospace; font-size: 10.5px; letter-spacing: .02em; }
+.badge-new { position: absolute; top: 8px; right: 8px; display: none; border-radius: 999px; padding: 1px 6px; background: var(--accent-velocity); color: #0b1203; font-size: 9px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.badge-tile[data-fresh] .badge-new { display: inline-block; }
+.badge-progress { display: flex; width: 100%; align-items: center; gap: 6px; margin-top: auto; padding: 0 2px; }
+.badge-progress-track { position: relative; height: 4px; flex: 1; overflow: hidden; border-radius: 999px; background: var(--surface-hover); }
+.badge-progress-track > span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: color-mix(in srgb, var(--accent-velocity) 70%, var(--text-secondary)); }
+.badge-progress-count { color: var(--text-secondary); font-family: var(--font-geist-mono), monospace; font-size: 10px; }
+
+/* Public .fit ID: earned badges only */
+.earned-badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.earned-badge { display: inline-flex; min-width: 0; align-items: center; gap: 10px; border: 1px solid color-mix(in srgb, var(--accent-velocity) 30%, var(--border-subtle)); border-radius: 999px; padding: 4px 14px 4px 4px; background: var(--surface); }
+.earned-badge .badge-medal { width: 34px; height: 34px; font-size: 18px; background: color-mix(in srgb, var(--accent-velocity) 14%, var(--surface-elevated)); }
+.earned-badge-copy { display: flex; min-width: 0; flex-direction: column; line-height: 1.2; }
+.earned-badge-name { color: var(--foreground); font-size: 13px; font-weight: 700; }
+.earned-badge time { color: var(--text-secondary); font-family: var(--font-geist-mono), monospace; font-size: 10px; }
+
+/* Streak nudge */
+.streak-nudge { display: flex; min-width: 0; gap: 12px; margin-bottom: 12px; border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; background: var(--surface); }
+.streak-nudge.is-keep { border-color: color-mix(in srgb, var(--accent-energy) 45%, var(--border-subtle)); background: radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, var(--accent-energy) 12%, transparent), transparent 70%), var(--surface); }
+.streak-nudge.is-start { border-color: color-mix(in srgb, var(--accent-velocity) 32%, var(--border-subtle)); }
+.streak-nudge.is-safe { align-items: center; padding: 12px 16px; }
+.streak-nudge-icon { display: grid; width: 36px; height: 36px; flex-shrink: 0; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--accent-velocity) 14%, transparent); color: var(--accent-velocity); }
+.streak-nudge.is-keep .streak-nudge-icon { background: color-mix(in srgb, var(--accent-energy) 16%, transparent); color: var(--accent-energy); }
+.streak-nudge-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: flex-start; }
+.streak-nudge-title { margin: 0; color: var(--foreground); font-size: 16px; font-weight: 750; line-height: 1.3; letter-spacing: -.015em; }
+.streak-nudge.is-safe .streak-nudge-title { font-size: 14px; }
+.streak-nudge-text { margin: 2px 0 0; color: var(--text-secondary); font-size: 13px; line-height: 1.45; }
+.streak-nudge-events { display: grid; width: 100%; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.streak-nudge-event { position: relative; display: flex; min-height: 44px; flex-direction: column; gap: 1px; border: 1px solid var(--border-subtle); border-radius: 14px; padding: 10px 38px 10px 12px; background: var(--background); transition: border-color var(--motion-fast), background-color var(--motion-fast); }
+.streak-nudge-event:hover { border-color: var(--border-strong); background: var(--surface-elevated); }
+.streak-nudge-event:focus-visible { outline: 2px solid var(--accent-velocity-glow); outline-offset: 2px; }
+.streak-nudge-when { color: var(--accent-velocity); font-family: var(--font-geist-mono), monospace; font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+.streak-nudge-name { color: var(--foreground); font-size: 14px; font-weight: 650; line-height: 1.3; }
+.streak-nudge-meta { color: var(--text-secondary); font-size: 12px; }
+.streak-nudge-arrow { position: absolute; top: 50%; right: 12px; color: var(--text-secondary); transform: translateY(-50%); }
+
+/* Leaderboards */
+.board-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.board-row { display: grid; min-height: 52px; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 12px; border-top: 1px solid var(--border-subtle); padding: 8px 2px; }
+.board-row:first-child { border-top: 0; }
+.board-rank { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 10px; background: var(--surface-elevated); color: var(--text-secondary); font-family: var(--font-geist-mono), monospace; font-size: 13px; font-weight: 700; }
+.board-rank.is-top { background: color-mix(in srgb, var(--accent-velocity) 15%, var(--surface-elevated)); color: var(--accent-velocity); }
+.board-rank.is-1 { background: var(--accent-velocity); color: #0b1203; }
+.board-name { min-width: 0; overflow: hidden; color: var(--foreground); font-size: 15px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.board-link { display: block; min-height: 44px; line-height: 44px; }
+.board-link:hover { color: var(--accent-velocity-glow); }
+.board-count { color: var(--text-secondary); font-family: var(--font-geist-mono), monospace; font-size: 12px; white-space: nowrap; }
+.board-empty { display: flex; align-items: flex-start; gap: 10px; border: 1px dashed var(--border-strong); border-radius: 14px; padding: 14px; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+.board-empty svg { flex-shrink: 0; margin-top: 1px; }
+.board-empty p { margin: 0; }
+.leaderboard-grid { display: grid; gap: 16px; }
+@media (min-width: 900px) { .leaderboard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.leaderboard-note { margin-top: 12px; color: var(--text-secondary); font-size: 12px; line-height: 1.55; }
+.fitness-id-badges { margin-top: 28px; padding-bottom: 24px; border-bottom: 1px solid var(--border-subtle); }

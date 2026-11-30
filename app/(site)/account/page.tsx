@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCurrentAppwriteUser } from "@/lib/appwrite/server";
-import { savedPaymentPhone } from "@/lib/appwrite/auth";
+import { publicDisplayPrefs, savedPaymentPhone } from "@/lib/appwrite/auth";
+import { getAchievements } from "@/lib/achievements";
 import { ensureProfileForUser, profileSettings, toFitnessProfile } from "@/lib/appwrite/profiles";
 import { getAccountParticipation } from "@/lib/participation";
 import { getCommunities, getEvents, getOrganizerEvents, getPlaces, getUpcomingEvents } from "@/lib/data";
@@ -21,9 +22,12 @@ export default async function AccountPage() {
     ensureProfileForUser(user), getAccountParticipation(user.$id), getEvents(), getUpcomingEvents(), getCommunities(), getPlaces(), getOrganizerEvents(user.$id),
     organizerClubs({ id: user.$id, labels: user.labels }),
   ]);
+  const achievements = await getAchievements(user.$id, { participation, events, upcoming: upcomingEvents, communities });
   return <AccountWorkspace
     profile={toFitnessProfile(stored, participation)}
     settings={profileSettings(stored)}
+    display={publicDisplayPrefs(user.prefs)}
+    achievements={achievements}
     email={user.email}
     phone={savedPaymentPhone(user.prefs)}
     hasPassword={Boolean(user.passwordUpdate)}
