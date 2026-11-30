@@ -1,67 +1,112 @@
-/* Event, community and place cards (components/cards). The title link stretches over the
-   whole card, so a tap anywhere opens the listing; secondary controls sit above it. */
-.listing-card { --card-tint: var(--accent-velocity); isolation: isolate; }
+/* Event, community and place cards (components/cards): poster cards. The photo fills the card,
+   the essentials sit on it, and the title link stretches over the whole card so a tap anywhere
+   opens the listing; secondary controls (club link, Save) sit above that link. */
+.listing-card { --card-tint: var(--accent-velocity); isolation: isolate; transition: transform var(--motion-standard) var(--ease-out), border-color var(--motion-standard), box-shadow var(--motion-standard); }
 .listing-card[data-category="cycling"], .listing-card[data-category="sports"] { --card-tint: var(--accent-energy); }
-.listing-card:hover { border-color: color-mix(in srgb, var(--card-tint) 45%, var(--border-subtle)); }
-.listing-card:has(.listing-card-link:focus-visible) { outline: 2px solid var(--accent-velocity); outline-offset: 2px; }
-.listing-card-link { position: static; }
-.listing-card-link::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
-.listing-card-link:focus-visible { outline: none; }
-.listing-card-raise { position: relative; z-index: 2; }
-
-/* A soft scrim at the photo's foot keeps overlaid chips legible on any image. */
-.listing-card-media::after {
-  content: ""; position: absolute; inset: auto 0 0; height: 55%; pointer-events: none;
-  background: linear-gradient(to top, rgb(9 10 15 / .78), rgb(9 10 15 / .28) 55%, transparent);
+.listing-card:hover {
+  border-color: color-mix(in srgb, var(--card-tint) 55%, var(--border-subtle));
+  box-shadow: 0 22px 44px -18px color-mix(in srgb, var(--card-tint) 45%, transparent), var(--shadow-card-hover);
 }
-.listing-card-media:has(.card-glyph)::after { display: none; }
-.listing-card-media .listing-credit { z-index: 3; }
+.listing-card:has(.listing-card-link:focus-visible) { outline: 2px solid var(--accent-velocity); outline-offset: 3px; }
+.listing-card-link { position: static; }
+.listing-card-link::after { content: ""; position: absolute; inset: 0; z-index: 3; border-radius: inherit; }
+.listing-card-link:focus-visible { outline: none; }
+.listing-card-raise { position: relative; z-index: 4; }
+
+/* The poster: photo (or typographic tile) with a deep scrim under the overlaid text. */
+.listing-poster { position: relative; flex: 1 0 auto; overflow: hidden; aspect-ratio: 4 / 5; background: var(--surface-elevated); }
+.listing-poster[data-size="compact"] { aspect-ratio: 4 / 3; }
+.listing-poster::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background:
+    linear-gradient(to top, rgb(9 10 15 / .96) 0%, rgb(9 10 15 / .82) 28%, rgb(9 10 15 / .2) 62%, transparent 78%),
+    linear-gradient(to bottom, rgb(9 10 15 / .5), transparent 26%);
+}
+/* A light sweep across the poster on hover. */
+.listing-poster::before {
+  content: ""; position: absolute; inset: -20% -60%; z-index: 2; pointer-events: none;
+  background: linear-gradient(105deg, transparent 40%, rgb(255 255 255 / .13) 50%, transparent 60%);
+  transform: translateX(-70%); opacity: 0;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .listing-card:hover .listing-poster::before { opacity: 1; transform: translateX(70%); transition: transform 900ms var(--ease-out), opacity 200ms; }
+}
+.listing-poster .listing-credit { top: 50%; right: 4px; bottom: auto; z-index: 2; transform: translateY(-50%) rotate(180deg); writing-mode: vertical-rl; padding: 6px 3px; font-size: 9px; }
+
+/* No photo: the activity glyph becomes a big emblem, tinted by the activity. */
+.listing-poster .card-glyph[data-variant] { justify-content: center; align-items: center; padding: 0 0 22%; background: radial-gradient(90% 70% at 70% 20%, color-mix(in srgb, var(--glyph-tint) 30%, transparent), transparent 70%), radial-gradient(60% 60% at 10% 100%, color-mix(in srgb, var(--glyph-tint) 14%, transparent), transparent 70%), var(--surface-elevated); }
+.listing-poster .card-glyph[data-variant] .card-glyph-mark { font-size: 84px; filter: drop-shadow(0 12px 24px rgb(0 0 0 / .5)); transform: rotate(-8deg); }
+.listing-poster[data-size="compact"] .card-glyph[data-variant] .card-glyph-mark { font-size: 64px; }
+.listing-poster .card-glyph[data-variant] .card-glyph-label { position: absolute; right: -6%; bottom: 30%; font-size: 64px; font-weight: 900; letter-spacing: -.04em; line-height: 1; opacity: .07; color: var(--foreground); white-space: nowrap; }
+
+.listing-poster-top { position: absolute; inset: 12px 12px auto; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.listing-poster-body { position: absolute; inset: auto 0 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: 16px; }
+.listing-title { font-size: 1.375rem; font-weight: 850; line-height: 1.12; letter-spacing: -.035em; color: #fff; text-shadow: 0 2px 16px rgb(0 0 0 / .5); text-wrap: balance; }
+.listing-poster[data-size="compact"] .listing-title { font-size: 1.125rem; }
+.listing-title a { display: -webkit-box !important; min-height: 0 !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.listing-card:hover .listing-title a { color: color-mix(in srgb, var(--card-tint) 35%, white); }
+
+.listing-eyebrow { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 10.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: color-mix(in srgb, var(--card-tint) 85%, white); }
+.listing-eyebrow::before { content: ""; width: 7px; height: 7px; border-radius: 999px; background: var(--card-tint); box-shadow: 0 0 10px var(--card-tint); }
+
+.listing-facts { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; min-width: 0; font-size: 12.5px; font-weight: 550; color: rgb(255 255 255 / .82); }
+.listing-facts > span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; }
+.listing-facts svg { width: 14px; height: 14px; flex-shrink: 0; color: var(--card-tint); }
+.listing-facts .listing-ellipsis { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 
 .listing-chip {
   display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
-  padding: 5px 9px; border: 1px solid rgb(255 255 255 / .1); border-radius: 999px;
-  background: rgb(9 10 15 / .72); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
-  color: var(--foreground); font-size: 11px; font-weight: 650; line-height: 1.2;
+  padding: 5px 9px; border: 1px solid rgb(255 255 255 / .14); border-radius: 999px;
+  background: rgb(9 10 15 / .6); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  color: #fff; font-size: 11px; font-weight: 650; line-height: 1.2;
 }
-.listing-chip-category { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: color-mix(in srgb, var(--card-tint) 80%, white); }
-.listing-chip-category::before { content: ""; width: 6px; height: 6px; flex-shrink: 0; border-radius: 999px; background: var(--card-tint); box-shadow: 0 0 8px var(--card-tint); }
 
 /* Calendar tile for an event's date. */
 .listing-date {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  min-width: 52px; padding: 5px 8px 6px; border-radius: 12px;
-  background: var(--foreground); color: #0b0f17; line-height: 1; text-align: center;
-  box-shadow: 0 6px 18px rgb(0 0 0 / .4);
+  min-width: 54px; padding: 6px 8px 7px; border-radius: 14px;
+  background: rgb(255 255 255 / .94); color: #0b0f17; line-height: 1; text-align: center;
+  box-shadow: 0 10px 24px rgb(0 0 0 / .45);
 }
-.listing-date-month { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 9px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #3f6212; }
-.listing-date-day { margin-top: 2px; font-size: 22px; font-weight: 800; letter-spacing: -.04em; }
-.listing-date-weekday { margin-top: 2px; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #475569; }
+.listing-date-month { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 9.5px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: #4d7c0f; }
+.listing-date-day { margin-top: 2px; font-size: 24px; font-weight: 900; letter-spacing: -.05em; }
+.listing-date-weekday { margin-top: 2px; font-size: 9px; font-weight: 750; text-transform: uppercase; letter-spacing: .1em; color: #475569; }
+.listing-poster[data-size="compact"] .listing-date { min-width: 46px; padding: 5px 7px 6px; border-radius: 12px; }
+.listing-poster[data-size="compact"] .listing-date-day { font-size: 20px; }
 
-.listing-meta { display: flex; align-items: flex-start; gap: 10px; font-size: 12.5px; line-height: 1.45; }
-.listing-meta-icon {
-  display: grid; place-items: center; flex-shrink: 0; width: 26px; height: 26px; margin-top: -4px;
-  border-radius: 8px; background: color-mix(in srgb, var(--card-tint) 10%, var(--surface-elevated));
-  color: color-mix(in srgb, var(--card-tint) 75%, var(--foreground));
-}
-.listing-meta-icon svg { width: 14px; height: 14px; }
-
+/* Price sticker. */
 .listing-price {
-  display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px;
-  font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 12px; font-weight: 700;
-  color: var(--foreground); background: var(--surface-elevated); border: 1px solid var(--border-subtle);
+  display: inline-flex; align-items: center; max-width: 9rem; padding: 6px 11px; border-radius: 10px;
+  font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 13px; font-weight: 800; letter-spacing: .02em;
+  color: #0b0f17; background: #fff; box-shadow: 0 8px 20px rgb(0 0 0 / .4); transform: rotate(3deg);
+  overflow-wrap: anywhere;
 }
-.listing-price[data-free="true"] { color: var(--accent-velocity); background: color-mix(in srgb, var(--accent-velocity) 10%, transparent); border-color: color-mix(in srgb, var(--accent-velocity) 30%, transparent); }
+.listing-price[data-free="true"] { background: var(--accent-velocity); box-shadow: 0 8px 24px color-mix(in srgb, var(--accent-velocity) 40%, transparent); }
 
-.listing-tag { max-width: 100%; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border-subtle); background: var(--surface-elevated); color: var(--text-secondary); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+/* A club's week: seven day pips, its meeting days lit. */
+.listing-week { display: flex; gap: 4px; }
+.listing-week li { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; font-size: 10.5px; font-weight: 800; color: rgb(255 255 255 / .42); background: rgb(255 255 255 / .07); border: 1px solid rgb(255 255 255 / .08); }
+.listing-week li[data-on="true"] { color: #0b0f17; background: var(--card-tint); border-color: transparent; box-shadow: 0 0 12px color-mix(in srgb, var(--card-tint) 55%, transparent); }
 
 /* Club crest, or initials on the activity tint when the club has no crest. */
 .listing-crest {
   position: relative; display: grid; place-items: center; flex-shrink: 0; overflow: hidden;
   width: var(--crest-size, 28px); height: var(--crest-size, 28px); border-radius: 30%;
   background: linear-gradient(140deg, color-mix(in srgb, var(--card-tint) 85%, white), color-mix(in srgb, var(--card-tint) 55%, #0b0f17));
-  color: #0b0f17; font-size: calc(var(--crest-size, 28px) * .38); font-weight: 800; letter-spacing: -.02em;
+  color: #0b0f17; font-size: calc(var(--crest-size, 28px) * .38); font-weight: 850; letter-spacing: -.02em;
 }
-.listing-crest-lifted { --crest-size: 56px; margin-top: -40px; border: 3px solid var(--surface); box-shadow: 0 8px 20px rgb(0 0 0 / .45); }
+.listing-crest-lifted { --crest-size: 48px; border: 2px solid rgb(255 255 255 / .85); box-shadow: 0 10px 24px rgb(0 0 0 / .5); }
 
-.listing-card-go { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 999px; border: 1px solid var(--border-subtle); color: var(--text-secondary); transition: color var(--motion-standard), border-color var(--motion-standard), background-color var(--motion-standard); }
+.listing-card-go { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 999px; border: 1px solid rgb(255 255 255 / .2); background: rgb(9 10 15 / .4); color: #fff; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: color var(--motion-standard), border-color var(--motion-standard), background-color var(--motion-standard); }
 .listing-card:hover .listing-card-go { color: #0b0f17; border-color: var(--card-tint); background: var(--card-tint); }
+
+/* Event footer: the host club and Save. */
+.listing-footer { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 6px 8px 6px 14px; border-top: 1px solid var(--border-subtle); background: var(--surface); }
+
+/* Shorter posters carry the same text in less height, so the scrim climbs higher. */
+.listing-poster[data-size="compact"]::after {
+  background:
+    linear-gradient(to top, rgb(9 10 15 / .97) 0%, rgb(9 10 15 / .88) 40%, rgb(9 10 15 / .45) 68%, transparent 92%),
+    linear-gradient(to bottom, rgb(9 10 15 / .5), transparent 30%);
+}
+.listing-eyebrow, .listing-facts { text-shadow: 0 1px 10px rgb(0 0 0 / .85), 0 0 2px rgb(0 0 0 / .6); }
