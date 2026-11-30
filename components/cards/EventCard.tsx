@@ -29,9 +29,11 @@ export function EventCard({ event, preloadImage = false, compact = false, showDe
   return (
     <BaseCard category={event.category} className={compact ? "compact-card" : ""}>
       <div className="listing-poster motion-photo" data-size={compact ? "compact" : undefined}>
-        {compact
-          ? <CardMedia src={image} category={event.category} alt={event.title} sizes={sizes} variant="cover" />
-          : <ListingImage src={image} category={event.category} alt={event.title} sizes={sizes} preload={preloadImage} />}
+        <span className="listing-poster-media">
+          {compact
+            ? <CardMedia src={image} category={event.category} alt={event.title} sizes={sizes} variant="cover" />
+            : <ListingImage src={image} category={event.category} alt={event.title} sizes={sizes} preload={preloadImage} />}
+        </span>
         <div className="listing-poster-top">
           {day
             ? <span className="listing-date"><span className="listing-date-month">{day.month}</span><span className="listing-date-day">{day.day}</span><span className="listing-date-weekday">{day.weekday}</span><span className="sr-only">{formatDate(event.date)}</span></span>

@@ -19,9 +19,11 @@ export function CommunityCard({ community, preloadImage = false, compact = false
   return (
     <BaseCard category={community.category} className={compact ? "compact-card" : ""}>
       <div className="listing-poster motion-photo" data-size={compact ? "compact" : undefined}>
-        {compact
-          ? <CardMedia src={community.bannerUrl} category={community.category} alt={community.name} sizes={sizes} variant="cover" />
-          : <ListingImage src={community.bannerUrl} category={community.category} alt={community.name} sizes={sizes} preload={preloadImage} />}
+        <span className="listing-poster-media">
+          {compact
+            ? <CardMedia src={community.bannerUrl} category={community.category} alt={community.name} sizes={sizes} variant="cover" />
+            : <ListingImage src={community.bannerUrl} category={community.category} alt={community.name} sizes={sizes} preload={preloadImage} />}
+        </span>
         <div className="listing-poster-top">
           <CardCrest src={community.crestUrl} name={community.name} lifted />
           {(verified || demo) && <span className="flex shrink-0 flex-wrap justify-end gap-1.5">

@@ -16,9 +16,11 @@ export function PlaceCard({ place, preloadImage = false, compact = false, showDe
   return (
     <BaseCard category={illustration} className={compact ? "compact-card" : ""}>
       <div className="listing-poster motion-photo" data-size={compact ? "compact" : undefined}>
-        {compact
-          ? <CardMedia src={image} category={illustration} label={kind} alt={place.name} sizes={sizes} variant="cover" />
-          : <ListingImage src={image} category={illustration} alt={place.name} sizes={sizes} preload={preloadImage} />}
+        <span className="listing-poster-media">
+          {compact
+            ? <CardMedia src={image} category={illustration} label={kind} alt={place.name} sizes={sizes} variant="cover" />
+            : <ListingImage src={image} category={illustration} alt={place.name} sizes={sizes} preload={preloadImage} />}
+        </span>
         <div className="listing-poster-top">
           <span className="listing-chip"><MapPin className="size-3.5 text-velocity" aria-hidden="true" />{place.sector}</span>
           {place.demo && showDemoBadge && <span className="listing-chip shrink-0 text-[10px] uppercase tracking-wide">Demo</span>}
