@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { CalendarPlus, Check, MessageCircle, Share2, X } from "lucide-react";
+import { CalendarPlus, Check, CircleFadingPlus, Download, MessageCircle, Share2, X } from "lucide-react";
 import { ListingImage } from "@/components/discovery/ListingImage";
 import { createIcs } from "@/lib/calendar";
 import { formatIndianMobile } from "@/lib/phone";
+import { storyPath } from "@/lib/story-card";
 
 /** What the member just booked, as printed on their ticket. */
 export interface BookedTicket {
@@ -155,6 +156,26 @@ export function TicketConfirmation({ ticket, open = true, onClose, clearParam, g
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const titleId = useId();
   const [shared, setShared] = useState<string | null>(null);
+  const [storyBusy, setStoryBusy] = useState(false);
+  /** The story card, fetched once the celebration settles so Share can hand it over while the tap still counts. */
+  const storyFile = useRef<Promise<File | null> | null>(null);
+  const story = storyPath(ticket.eventSlug, { name: ticket.holder, seat: ticket.seatNumber });
+
+  function loadStory(): Promise<File | null> {
+    storyFile.current ??= fetch(story)
+      .then(async response => response.ok ? new File([await response.blob()], "noida-fit.png", { type: "image/png" }) : null)
+      .catch(() => null)
+      .then(file => { if (!file) storyFile.current = null; return file; });
+    return storyFile.current;
+  }
+
+  useEffect(() => {
+    if (!open || typeof navigator.canShare !== "function") return;
+    const timer = window.setTimeout(() => void loadStory(), 1800);
+    return () => window.clearTimeout(timer);
+    // loadStory only reads the story path, which this effect is keyed on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, story]);
 
   useEffect(() => {
     if (!clearParam) return;
@@ -203,6 +224,31 @@ export function TicketConfirmation({ ticket, open = true, onClose, clearParam, g
     if (!downloadTicketCalendar(ticket)) setShared("Calendar details unavailable");
   }
 
+  /**
+   * The story card as an image straight into Instagram, WhatsApp and the like, where the browser can share
+   * files; elsewhere the link is shared (or copied) instead and the image stays one tap away to download.
+   */
+  async function shareStory(): Promise<void> {
+    const url = `${window.location.origin}/event/${ticket.eventSlug}`;
+    const text = `I’m going to ${ticket.title}! Get your ticket:`;
+    if (typeof navigator.canShare === "function") {
+      setStoryBusy(true);
+      const file = await loadStory();
+      setStoryBusy(false);
+      if (file && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], text, url });
+          return;
+        } catch (error) {
+          // Cancelling the share sheet is fine; anything else (the tap expired while loading) falls back to the link.
+          if (error instanceof DOMException && error.name === "AbortError") return;
+        }
+      }
+    }
+    setShared("Sharing the link. Use Download image for your story.");
+    await share();
+  }
+
   async function share(): Promise<void> {
     const url = `${window.location.origin}/event/${ticket.eventSlug}`;
     const text = `I’m going to ${ticket.title} on ${ticket.dateLabel}! Come along:`;
@@ -241,6 +287,12 @@ export function TicketConfirmation({ ticket, open = true, onClose, clearParam, g
         {guest
           ? <button type="button" onClick={showPass} className="button-primary w-full">See my guest pass</button>
           : <Link href="/account" className="button-primary w-full">Show my .fit ID</Link>}
+        <button type="button" onClick={shareStory} disabled={storyBusy} aria-busy={storyBusy} className="button-secondary w-full border-velocity text-velocity disabled:opacity-70">
+          <CircleFadingPlus className="h-4 w-4" aria-hidden="true" />{storyBusy ? "Making your story…" : "Share to your story"}
+        </button>
+        <a href={story} download="noida-fit.png" className="mx-auto -mt-1 inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-text-secondary underline-offset-4 hover:text-white hover:underline">
+          <Download className="h-3.5 w-3.5" aria-hidden="true" />Download image
+        </a>
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={addToCalendar} className="button-secondary"><CalendarPlus className="h-4 w-4" aria-hidden="true" />Add to calendar</button>
           <button type="button" onClick={share} className="button-secondary"><Share2 className="h-4 w-4" aria-hidden="true" />Tell friends</button>
