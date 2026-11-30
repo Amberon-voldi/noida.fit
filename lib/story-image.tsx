@@ -130,7 +130,8 @@ export async function renderStoryImage(event: Event, person: StoryPerson, origin
     <div style={{ position: "absolute", left: 80, right: 80, bottom: 120, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "30px 40px", borderRadius: 32, background: "#151b23", border: "2px solid rgba(181,240,67,0.4)" }}>
       <div style={{ display: "flex", flexDirection: "column" }}>
         <div style={{ display: "flex", fontSize: 30, color: "#b3bdca", letterSpacing: 2 }}>SEE YOU THERE · GET YOUR TICKET</div>
-        <div style={{ display: "flex", marginTop: 8, fontSize: 40, ...heavy(LIME, 1) }}>{storyLinkLabel(event.slug)}</div>
+        {/* One line always: a long link in smaller type, so the panel never grows up into the spot pill. */}
+        <div style={{ display: "flex", marginTop: 8, fontSize: storyLinkLabel(event.slug).length > 30 ? 30 : 40, whiteSpace: "nowrap", ...heavy(LIME, 1) }}>{storyLinkLabel(event.slug)}</div>
       </div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 84, height: 84, borderRadius: 999, background: LIME, color: INK, fontSize: 48 }}>→</div>
     </div>
