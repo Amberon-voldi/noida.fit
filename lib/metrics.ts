@@ -175,5 +175,9 @@ export async function setupMetrics(): Promise<void> {
   await ignoreExists(() => databases.createIndex({ databaseId, collectionId: SEEN_COLLECTION, key: "seen_date", type: IndexType.Key, attributes: ["date"] }));
   // One page's totals (the organizer's session dashboard).
   await ignoreExists(() => databases.createIndex({ databaseId, collectionId: METRICS_COLLECTION, key: "metrics_target_date", type: IndexType.Key, attributes: ["target", "date"] }));
+  // Also the participations index the monthly leaderboard and badges read by (scripts/setup-appwrite.ts has it too),
+  // so it can be added from the admin panel without running the setup script.
+  const participations = process.env.NEXT_PUBLIC_APPWRITE_COLLECTION_PARTICIPATIONS;
+  if (participations) await ignoreExists(() => databases.createIndex({ databaseId, collectionId: participations, key: "participations_status_occurred", type: IndexType.Key, attributes: ["status", "occurredAt"] }));
   missingUntil = 0;
 }
