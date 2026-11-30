@@ -430,11 +430,15 @@ export async function checkInBySeat(operator: Pick<AuthUser, "id" | "labels">, e
   if (!row || row.status !== "confirmed") throw new HttpError(404, "TICKET_NOT_FOUND", "No confirmed spot has that number");
   const id = checkInDocumentId(event.$id, row.userId);
   const existing = await getAppwriteDocument<Row<CheckIn>>(collections.checkins, id);
-  if (existing) return { eventId: event.$id, checkedInAt: existing.timestamp, alreadyCheckedIn: true };
+  if (existing) {
+    // A second tap also puts the session on their .fit ID if the first one didn't get that far.
+    if (!isGuestHolder(row.userId)) await ensureVerifiedParticipation(row.userId, event, checkinDto(existing));
+    return { eventId: event.$id, checkedInAt: existing.timestamp, alreadyCheckedIn: true };
+  }
   if (event.status !== "published") throw new HttpError(409, "EVENT_UNAVAILABLE", "This event is not available for new check-ins");
   const now = Date.now();
   if (now < window.opensAt || now >= window.closesAt) throw new HttpError(409, "CHECKIN_CLOSED", "Check-in is outside the event window");
-  requirePaid(rsvpDto(row), "They");
+  if (row.amount && row.paymentStatus !== "paid") throw new HttpError(402, "PAYMENT_DUE", `This spot’s ${formatInr(row.amount)} isn’t paid yet. Tap Mark paid once they’ve paid (or Make gift), then check them in.`, undefined, { amountDue: row.amount });
   const checkin = checkinDto(await createOnce<Row<CheckIn>>(collections.checkins, id, { eventId: event.$id, userId: row.userId, timestamp: new Date().toISOString(), verificationMethod: "organizer_manual" }, row.userId));
   if (!isGuestHolder(row.userId)) await ensureVerifiedParticipation(row.userId, event, checkin, true);
   return { eventId: event.$id, checkedInAt: checkin.timestamp, alreadyCheckedIn: false };
@@ -513,7 +517,7 @@ export async function updateWhatsappNumber(userId: string, phone: string): Promi
  */
 export async function claimGiftTicket(userId: string, eventId: string, giftRef: string, spots?: number): Promise<{ rsvp: RSVP; claimed: boolean }> {
   const result = await claimGiftSeat(userId, eventId, giftRef);
-  if (!result.claimed || spots === undefined) return result;
+  if (!result.claimed || spots === undefined || result.converted) return { rsvp: result.rsvp, claimed: result.claimed };
   // Two claims can pass the link's count at once: the one past its spots gives its seat back.
   const claims = await listAppwriteDocuments<TicketRow>(collections.rsvps, [Query.equal("eventId", eventId), Query.equal("paymentRef", giftRef)]);
   const confirmed = claims.filter(row => row.status === "confirmed").sort((a, b) => String(a.$createdAt).localeCompare(String(b.$createdAt)) || a.$id.localeCompare(b.$id));
@@ -521,10 +525,11 @@ export async function claimGiftTicket(userId: string, eventId: string, giftRef: 
     await deleteIfPresent(collections.rsvps, rsvpDocumentId(eventId, userId));
     throw new HttpError(409, "GIFT_USED", spots === 1 ? "This gift has already been claimed." : "Every spot on this gift has been claimed.");
   }
-  return result;
+  return { rsvp: result.rsvp, claimed: result.claimed };
 }
 
-async function claimGiftSeat(userId: string, eventId: string, giftRef: string): Promise<{ rsvp: RSVP; claimed: boolean }> {
+/** `converted`: the member's own unpaid hold became the gift (never rolled back: that would lose their seat). */
+async function claimGiftSeat(userId: string, eventId: string, giftRef: string): Promise<{ rsvp: RSVP; claimed: boolean; converted?: true }> {
   documentIdSchema.parse(userId);
   const event = await getEvent(eventId);
   const closes = signupClosesAt(event);
@@ -536,7 +541,7 @@ async function claimGiftSeat(userId: string, eventId: string, giftRef: string): 
   if (existing?.status === "pending") {
     try {
       await updateAppwriteDocument(collections.rsvps, id, { ...fields, amount: null });
-      return { rsvp: rsvpDto({ ...existing, ...fields, amount: undefined }), claimed: true };
+      return { rsvp: rsvpDto({ ...existing, ...fields, amount: undefined }), claimed: true, converted: true };
     } catch (error) {
       if (!isCode(error, 404)) throw error;
       // Released to someone else a moment ago: take a new seat below.

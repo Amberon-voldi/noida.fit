@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Query } from "node-appwrite";
 import { HttpError, jsonError, jsonOk, readJson } from "@/lib/http";
 import { requireAdminMutationUser } from "@/lib/admin/auth";
-import { runAdminMutation } from "@/lib/admin/audit";
+import { auditConfigured, runAdminMutation } from "@/lib/admin/audit";
 import { getAdminServices } from "@/lib/appwrite/server";
 import { payuTxnIdFor, txnIdSchema } from "@/lib/payments/payu";
 import { adminCheckIn, confirmTicketPayment, documentIdSchema } from "@/lib/services/participation";
@@ -10,7 +10,6 @@ import { listAppwriteDocuments } from "@/lib/appwrite/database";
 import { appwriteCollections } from "@/lib/appwrite/config";
 import { getEventRecord } from "@/lib/admin/content";
 import { tiersOf } from "@/lib/ticket-tiers";
-import { parseEventPrice } from "@/lib/pricing";
 import { settlePayuTransaction } from "@/lib/services/ticket-payments";
 import { sendTicketPaidEmail } from "@/lib/services/booking-emails";
 
@@ -52,14 +51,11 @@ export async function POST(request: Request) {
       // payment issues one ticket.
       const stored = await getEventRecord(body.eventId);
       if (!stored) throw new HttpError(404, "EVENT_NOT_FOUND", "Event was not found");
-      const tiers = tiersOf(stored.record);
-      const tier = body.tier ? tiers.find(item => item.id === body.tier) : undefined;
-      if (body.tier && !tier) throw new HttpError(400, "TIER_UNAVAILABLE", "That ticket type isn’t on this event");
-      const price = tier ? tier.price : tiers.length ? undefined : Math.round(parseEventPrice(stored.record.price).amount / 100);
-      if (price === undefined) throw new HttpError(400, "TIER_REQUIRED", "Pick the ticket type they paid for");
-      if (body.rupees > price) throw new HttpError(400, "AMOUNT_TOO_HIGH", `That ticket is ₹${price}; the amount can’t be more`);
-      const reused = await listAppwriteDocuments<{ userId: string }>(appwriteCollections.rsvps, [Query.equal("eventId", body.eventId), Query.equal("paymentRef", ref), Query.limit(1)]).catch(() => []);
-      if (reused.length && reused[0].userId !== member.$id) throw new HttpError(409, "PAYMENT_ALREADY_USED", "That PayU payment already issued someone else’s ticket");
+      if (body.tier && !tiersOf(stored.record).some(item => item.id === body.tier)) throw new HttpError(400, "TIER_UNAVAILABLE", "That ticket type isn’t on this event");
+      // One PayU payment, one ticket (a paid ticket's ref may carry ";t=…;c=…" after it).
+      const sameRef = (value: unknown) => typeof value === "string" && (value === ref || value.startsWith(`${ref};`));
+      const reused = (await listAppwriteDocuments<{ userId: string; paymentRef?: string }>(appwriteCollections.rsvps, [Query.equal("eventId", body.eventId), Query.startsWith("paymentRef", ref)]).catch(() => [])).filter(row => sameRef(row.paymentRef));
+      if (reused.some(row => row.userId !== member.$id)) throw new HttpError(409, "PAYMENT_ALREADY_USED", "That PayU payment already issued someone else’s ticket");
       const ticket = await runAdminMutation(user, "payment.manual-ticket", `${body.eventId}:${member.$id}`, body.reason, () =>
         confirmTicketPayment(body.eventId, member.$id, body.rupees * 100, ref, body.tier ? `;t=${body.tier}` : undefined));
       const checkin = body.checkIn ? await runAdminMutation(user, "checkin.admin", `${body.eventId}:${member.$id}`, body.reason, () => adminCheckIn(body.eventId, member.$id, body.checkedInAt)) : null;
@@ -69,7 +65,10 @@ export async function POST(request: Request) {
     }
     const txnid = txnIdSchema.safeParse(body.payment).success ? body.payment : /^\d{5,20}$/.test(body.payment) ? await payuTxnIdFor(body.payment) : null;
     if (!txnid) throw new HttpError(404, "PAYMENT_NOT_FOUND", "PayU didn’t find that payment by its ID. Enter the buyer’s email and the ticket to issue it from the PayU dashboard instead.");
-    const result = await runAdminMutation(user, "payment.settle", txnid, `Settle PayU payment ${body.payment} by hand`, () => settlePayuTransaction(txnid));
+    // Audited where the audit store is set up; settling a payment PayU confirms never waits on it otherwise.
+    const result = auditConfigured()
+      ? await runAdminMutation(user, "payment.settle", txnid, `Settle PayU payment ${body.payment} by hand`, () => settlePayuTransaction(txnid))
+      : await settlePayuTransaction(txnid);
     return jsonOk({ txnid, ...result });
   } catch (error) {
     return jsonError(error, "The payment could not be settled");

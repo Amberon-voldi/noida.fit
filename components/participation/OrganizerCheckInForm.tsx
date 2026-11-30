@@ -80,7 +80,7 @@ export function OrganizerCheckInForm({ event }: { event: OperatorEvent }) {
   const router = useRouter();
   // A desk opened before check-in opens (or kept open past it) refreshes its window state from the server each minute.
   useEffect(() => {
-    if (event.checkInWindow === "open") return;
+    if (event.checkInWindow !== "not-open") return;
     const timer = window.setInterval(() => router.refresh(), 60_000);
     return () => window.clearInterval(timer);
   }, [event.checkInWindow, router]);
