@@ -122,6 +122,8 @@ const eventFields = {
   tiers: z.array(ticketTierSchema).max(MAX_TICKET_TIERS).optional(),
   /** Shown as "7:00 AM onwards": the end time only bounds sign-ups and check-in. */
   openEnded: z.boolean().optional(),
+  /** After the event: the organizer's photos (uploaded /media paths), shown in its recap. */
+  recapPhotos: z.array(z.string().refine(isMediaPath, "Upload the photo again")).max(24).optional(),
 };
 
 const withId = <T extends z.ZodRawShape>(fields: T) => z.object({ id, ...fields }).strict();

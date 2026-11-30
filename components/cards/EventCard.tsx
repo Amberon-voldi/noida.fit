@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Clock3, MapPin } from "lucide-react";
 import type { Event } from "@/types/event";
 import { CATEGORY_LABELS, formatDate } from "@/lib/config";
+import { SoonChip } from "@/components/social/SoonChip";
 import { ListingImage } from "@/components/discovery/ListingImage";
 import { CardMedia } from "./CardMedia";
 import { SaveButton } from "@/components/participation/SaveButton";
@@ -15,7 +16,7 @@ export function EventCard({ event, preloadImage = false, compact = false, showDe
       {!compact && <Link href={`/event/${event.slug}`} aria-label={`View ${event.title}`} className="motion-photo relative block aspect-[16/9] shrink-0 overflow-hidden bg-surface-elevated focus-visible:outline-offset-[-3px]">
         <ListingImage src={event.coverImageUrl ?? event.imageUrl} category={event.category} alt={event.title} sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" preload={preloadImage} />
         <div className="absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2">
-          <span className="rounded-md bg-background/90 px-2.5 py-1.5 font-mono text-[11px] font-semibold text-white">{formatDate(event.date)}</span>
+          <span className="flex flex-wrap gap-1.5"><span className="rounded-md bg-background/90 px-2.5 py-1.5 font-mono text-[11px] font-semibold text-white">{formatDate(event.date)}</span><SoonChip startsAt={event.startsAt} endsAt={event.endsAt} /></span>
           {event.demo && showDemoBadge && <span className="shrink-0 rounded-md bg-background/90 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-white">Demo</span>}
         </div>
       </Link>}

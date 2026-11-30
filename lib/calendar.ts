@@ -73,11 +73,28 @@ export function createIcs(input: CalendarEventInput, now = new Date()): string {
     `DTEND:${icsDate(end)}`,
     `SUMMARY:${escapeIcs(input.title)}`,
     `LOCATION:${escapeIcs(input.venueName)}`,
-    `DESCRIPTION:${escapeIcs(description)}`,
+    `DESCRIPTION:${escapeIcs(`${description}\nYour ticket: https://noida.fit/event/${input.eventSlug}`)}`,
+    `URL:https://noida.fit/event/${escapeIcs(input.eventSlug)}`,
+    // Reminders a day before and two hours before, so nobody forgets they booked.
+    "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${escapeIcs(`${input.title} is tomorrow`)}`, "TRIGGER:-P1D", "END:VALARM",
+    "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${escapeIcs(`${input.title} starts in 2 hours`)}`, "TRIGGER:-PT2H", "END:VALARM",
     "END:VEVENT",
     "END:VCALENDAR",
     "",
   ].map(foldIcsLine).join("\r\n");
+}
+
+/** A Google Calendar "add event" link for the session (with its ticket link in the details). */
+export function googleCalendarUrl(input: CalendarEventInput): string {
+  const start = indiaDateTime(input.date, input.startTime);
+  const end = indiaDateTime(input.date, input.endTime);
+  if (end <= start) end.setUTCDate(end.getUTCDate() + 1);
+  const stamp = (date: Date) => date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const params = new URLSearchParams({
+    action: "TEMPLATE", text: input.title, dates: `${stamp(start)}/${stamp(end)}`,
+    location: input.venueName, details: `${input.communityName ? `${input.communityName} · ` : ""}Your ticket: https://noida.fit/event/${input.eventSlug}`,
+  });
+  return `https://calendar.google.com/calendar/render?${params}`;
 }
 
 /** A friendly countdown to an IST start, counted in India calendar days: "See you tomorrow at 06:00 AM". */

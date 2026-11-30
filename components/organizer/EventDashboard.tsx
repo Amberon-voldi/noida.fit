@@ -13,6 +13,7 @@ import { formatInr, parseEventPrice, TICKET_HOLD_MINUTES } from "@/lib/pricing";
 import { checkInLabel, type DashboardTab } from "./labels";
 import { GiftLinks } from "./GiftLinks";
 import { CouponManager } from "./CouponManager";
+import { RecapPhotos } from "./RecapPhotos";
 import type { EditableCoupon } from "@/lib/coupon-schema";
 import type { MetricTotals } from "@/lib/metrics";
 
@@ -236,6 +237,8 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
           })}
         </ol>
       </section>}
+
+      {(summary.checkInWindow === "closed" || summary.checkInWindow === "open" || (event.recapPhotos?.length ?? 0) > 0) && <RecapPhotos eventId={event.id} slug={event.slug} initial={event.recapPhotos ?? []} />}
 
       <section className="rounded-xl border border-border-subtle bg-surface p-5" aria-labelledby="share-heading">
         <h2 id="share-heading" className="text-lg font-bold text-white">Share this session</h2>

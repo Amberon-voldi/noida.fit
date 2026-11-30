@@ -182,3 +182,22 @@ async function update(user: Actor, eventId: string, value: unknown, expectedUpda
   const saved = await saveScopedEvent(next, { updatedAt: expectedUpdatedAt });
   return { id: saved.id, slug: String(saved.record.slug) };
 }
+
+/** The organizer's recap photos for a session (uploaded through /api/organizer/media), shown on its page after it ends. */
+export function setRecapPhotos(user: Actor, eventId: string, value: unknown): Promise<{ photos: string[] }> {
+  return readable(async () => {
+    const photos = z.array(z.string().refine(isMediaPath, "Upload the photo again")).max(24).parse(value);
+    for (let attempt = 0; ; attempt += 1) {
+      const stored = await getManagedEventRecord(user, eventId);
+      const next: Record<string, unknown> = { ...stored.record, recapPhotos: [...new Set(photos)] };
+      if (!photos.length) delete next.recapPhotos;
+      try {
+        await saveScopedEvent(next, { updatedAt: stored.updatedAt });
+        return { photos: [...new Set(photos)] };
+      } catch (error) {
+        if (attempt === 0 && error instanceof HttpError && error.code === "STALE_CONTENT") continue;
+        throw error;
+      }
+    }
+  });
+}

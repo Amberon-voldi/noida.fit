@@ -272,3 +272,15 @@ test("organizers sell several ticket types; the session's price is the cheapest,
   assert.equal(eventRecord("existing").tiers, undefined);
   assert.equal(eventRecord("existing").openEnded, undefined);
 });
+
+test("organizers set a session's recap photos; only uploads, only their own sessions", async () => {
+  const stored = await service.getManagedEventRecord(organizer, "existing");
+  void stored;
+  const result = await service.setRecapPhotos(organizer, "existing", ["/media/aaaaaaaaaaaaaaaaaaaa", "/media/aaaaaaaaaaaaaaaaaaaa", "/media/bbbbbbbbbbbbbbbbbbbb"]);
+  assert.deepEqual(result.photos, ["/media/aaaaaaaaaaaaaaaaaaaa", "/media/bbbbbbbbbbbbbbbbbbbb"], "duplicates dropped");
+  assert.deepEqual(eventRecord("existing").recapPhotos, result.photos);
+  await assert.rejects(service.setRecapPhotos(organizer, "existing", ["https://evil.example/x.png"]), { code: "INVALID_EVENT" });
+  await assert.rejects(service.setRecapPhotos(stranger, "existing", []), { code: "ORGANIZER_REQUIRED" });
+  await service.setRecapPhotos(organizer, "existing", []);
+  assert.equal(eventRecord("existing").recapPhotos, undefined);
+});

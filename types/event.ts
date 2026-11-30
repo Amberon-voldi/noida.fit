@@ -40,6 +40,8 @@ export interface Event {
   tiers?: import("@/lib/ticket-tiers").TicketTier[];
   /** Shown as "07:00 AM onwards": the end time only bounds sign-ups and check-in. */
   openEnded?: boolean;
+  /** After the event: the organizer's photos (/media paths), shown in its recap. */
+  recapPhotos?: string[];
   demo?: boolean;
   tags?: string[];
 }

@@ -2,8 +2,9 @@
 
 import type { TicketTier } from "@/lib/ticket-tiers";
 import Link from "next/link";
+import { useState } from "react";
 import { CalendarPlus, Check, LoaderCircle, Share2 } from "lucide-react";
-import { createIcs } from "@/lib/calendar";
+import { createIcs, googleCalendarUrl } from "@/lib/calendar";
 import { formatInr } from "@/lib/pricing";
 import { SaveButton } from "@/components/participation/SaveButton";
 import { TicketCheckout } from "./TicketCheckout";
@@ -54,6 +55,7 @@ function downloadCalendarEvent(props: EventActionsProps): void {
 export function EventActions(props: EventActionsProps) {
   const { booking, hold, holdUntil, due, payDue, pending, feedback, confirmCancel, label, act, showFeedback, disabled, checkout } = useEventBooking(props);
   const rsvped = Boolean(booking);
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   async function shareEvent(): Promise<void> {
     const url = `${window.location.origin}/event/${props.eventSlug}`;
@@ -96,10 +98,16 @@ export function EventActions(props: EventActionsProps) {
               <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Share</span>
             </button>
-            <button type="button" onClick={() => { try { downloadCalendarEvent(props); } catch { showFeedback("Calendar details unavailable. Please check the event schedule."); } }} className={buttonClass}>
-              <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Add to calendar</span>
-            </button>
+            <span className="relative">
+              <button type="button" onClick={() => setCalendarOpen(open => !open)} aria-expanded={calendarOpen} aria-haspopup="menu" className={`${buttonClass} w-full`}>
+                <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Add to calendar</span>
+              </button>
+              {calendarOpen && <span role="menu" className="absolute left-0 right-0 top-full z-20 mt-1 flex flex-col overflow-hidden rounded-xl border border-border-strong bg-surface-elevated text-sm shadow-xl">
+                <a role="menuitem" href={(() => { try { return googleCalendarUrl(props); } catch { return "#"; } })()} target="_blank" rel="noopener noreferrer" onClick={() => setCalendarOpen(false)} className="px-3 py-2.5 text-white hover:bg-white/5">Google Calendar</a>
+                <button role="menuitem" type="button" onClick={() => { setCalendarOpen(false); try { downloadCalendarEvent(props); showFeedback("Added with reminders a day and 2 hours before"); } catch { showFeedback("Calendar details unavailable. Please check the event schedule."); } }} className="px-3 py-2.5 text-left text-white hover:bg-white/5">Apple / Outlook <span className="text-text-secondary">(.ics, with reminders)</span></button>
+              </span>}
+            </span>
           </>
         )}
       </div>

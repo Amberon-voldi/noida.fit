@@ -4,7 +4,11 @@ import { notFound } from "next/navigation";
 import { EventActions } from "@/components/participation/EventActions";
 import { EventBookingBar } from "@/components/participation/EventBookingBar";
 import { EventBookingInfo } from "@/components/participation/EventBookingInfo";
-import { LaserBurst } from "@/components/participation/LaserBurst";
+import { burstThemeFor, LaserBurst } from "@/components/participation/LaserBurst";
+import { getGoingSnapshot } from "@/lib/services/going";
+import { WhoIsGoing } from "@/components/social/WhoIsGoing";
+import { Countdown } from "@/components/social/Countdown";
+import { EventRecap } from "@/components/social/EventRecap";
 import { PageBeacon } from "@/components/analytics/PageBeacon";
 import { PaymentReturnNotice } from "@/components/participation/PaymentReturnNotice";
 import { TicketConfirmation, type BookedTicket } from "@/components/participation/TicketConfirmation";
@@ -41,6 +45,9 @@ export default async function EventPage({ params, searchParams }: Props) {
   const activities = await getActivities();
   const activity = activities.find((item) => item.id === event.activityId || item.slug === event.activityId) ?? activities.find((item) => item.slug === event.category);
   const upcoming = eventIsUpcoming(event);
+  // Social proof and the recap; the page still renders if the guest list can't be read.
+  const snapshot = event.demo ? null : await getGoingSnapshot(event).catch(() => null);
+  const theme = burstThemeFor(event);
   const start = eventTimestamp(event);
   const end = eventTimestamp(event, true);
   const pricing = parseEventPrice(event.price);
@@ -84,7 +91,7 @@ export default async function EventPage({ params, searchParams }: Props) {
   return (
     <div className={upcoming ? "pb-28 lg:pb-16" : "pb-16"}>
       {!event.demo && <StructuredData data={jsonLd} />}
-      {upcoming && event.tags?.includes("laser-tag") && <LaserBurst />}
+      {upcoming && theme && <LaserBurst theme={theme} />}
       {!event.demo && <PageBeacon kind="event" target={event.id} />}
       <BioIntro kind="event" id={event.slug} title={event.title} date={formatDate(event.date)} time={event.startTime} host={`Hosted by ${event.communityName}`} image={event.coverImageUrl ?? event.imageUrl} category={event.category} />
       <DetailHero image={event.coverImageUrl ?? event.imageUrl} category={event.category} title={event.title} logo={event.communityCrestUrl} logoAlt={`${event.communityName} logo`}>
@@ -92,16 +99,20 @@ export default async function EventPage({ params, searchParams }: Props) {
           <span className="filter-chip pointer-events-none text-velocity">{activity?.name ?? CATEGORY_LABELS[event.category]}</span>
           <span className="filter-chip pointer-events-none">{event.sector}</span>
           {event.demo && <span className="text-xs font-semibold uppercase text-text-secondary">Demo listing</span>}
+          {upcoming && event.status !== "cancelled" && <Countdown startsAt={event.startsAt} endsAt={event.endsAt} />}
         </div>
         <p className="mt-3 text-sm text-text-secondary">Hosted by <Link href={`/community/${event.communitySlug}`} className="font-semibold text-velocity hover:text-velocity-glow">{event.communityName}</Link></p>
       </DetailHero>
       <div className="event-detail-layout mx-auto grid max-w-7xl gap-10 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-[minmax(0,1fr)_350px] lg:px-8">
         <div className="min-w-0 space-y-8">
           {ticket ? <TicketConfirmation ticket={ticket} clearParam={booked === "1" ? "booked" : "payment"} /> : <PaymentReturnNotice outcome={outcome} />}
-          {!upcoming && <p role="status" className="rounded-lg border border-border-strong bg-surface px-4 py-3 text-sm text-text-secondary">{event.status === "cancelled" ? "This gathering has been cancelled." : "This gathering has ended."}</p>}
+          {!upcoming && (event.status !== "cancelled" && !event.demo
+            ? <EventRecap eventId={event.id} title={event.title} checkedIn={snapshot?.checkedIn ?? 0} going={snapshot?.going ?? 0} photos={event.recapPhotos ?? []} />
+            : <p role="status" className="rounded-lg border border-border-strong bg-surface px-4 py-3 text-sm text-text-secondary">{event.status === "cancelled" ? "This gathering has been cancelled." : "This gathering has ended."}</p>)}
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[["Date", formatDate(event.date)], ["Time · IST", event.openEnded ? `${event.startTime} onwards` : `${event.startTime} – ${event.endTime}`], ["Cost", tierPriceLabel(tiers, event.price)], ["Level", event.level ?? "Ask the host"]].map(([label, value]) => <div key={label} className="min-w-0 rounded-lg border border-border-subtle bg-surface p-4"><dt className="font-mono text-[10px] uppercase tracking-widest text-text-secondary">{label}</dt><dd className="mt-2 break-words text-sm font-semibold">{value}</dd></div>)}
           </dl>
+          {upcoming && snapshot && event.status !== "cancelled" && <WhoIsGoing snapshot={snapshot} communityName={event.communityName} />}
           <section aria-labelledby="event-about-heading"><h2 id="event-about-heading" className="text-xl font-bold">About this gathering</h2><p className="mt-3 whitespace-pre-line leading-relaxed text-text-secondary">{event.description}</p></section>
           {event.routeOverview && <section aria-labelledby="route-heading"><h2 id="route-heading" className="text-xl font-bold">Route &amp; meeting notes</h2><p className="mt-3 leading-relaxed text-text-secondary">{event.routeOverview}</p></section>}
           {!!event.whatToBring?.length && <section aria-labelledby="bring-heading"><h2 id="bring-heading" className="text-xl font-bold">What to bring</h2><ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-text-secondary">{event.whatToBring.map((item) => <li key={item}>{item}</li>)}</ul></section>}
