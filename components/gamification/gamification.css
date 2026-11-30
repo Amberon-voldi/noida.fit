@@ -17,7 +17,7 @@
 .badge-tile.is-locked .badge-name { color: var(--text-secondary); }
 .badge-detail { color: var(--text-secondary); font-size: 11px; line-height: 1.4; }
 .badge-tile.is-earned .badge-detail { color: var(--accent-velocity); font-family: var(--font-geist-mono), monospace; font-size: 10.5px; letter-spacing: .02em; }
-.badge-new { display: none; border-radius: 999px; padding: 1px 6px; background: var(--accent-velocity); color: #0b1203; font-size: 9px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.badge-new { position: absolute; top: 8px; right: 8px; display: none; border-radius: 999px; padding: 1px 6px; background: var(--accent-velocity); color: #0b1203; font-size: 9px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 .badge-tile[data-fresh] .badge-new { display: inline-block; }
 .badge-progress { display: flex; width: 100%; align-items: center; gap: 6px; margin-top: auto; padding: 0 2px; }
 .badge-progress-track { position: relative; height: 4px; flex: 1; overflow: hidden; border-radius: 999px; background: var(--surface-hover); }
@@ -60,7 +60,7 @@
 .board-rank.is-top { background: color-mix(in srgb, var(--accent-velocity) 15%, var(--surface-elevated)); color: var(--accent-velocity); }
 .board-rank.is-1 { background: var(--accent-velocity); color: #0b1203; }
 .board-name { min-width: 0; overflow: hidden; color: var(--foreground); font-size: 15px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.board-link { display: inline-flex; min-height: 44px; align-items: center; }
+.board-link { display: block; min-height: 44px; line-height: 44px; }
 .board-link:hover { color: var(--accent-velocity-glow); }
 .board-count { color: var(--text-secondary); font-family: var(--font-geist-mono), monospace; font-size: 12px; white-space: nowrap; }
 .board-empty { display: flex; align-items: flex-start; gap: 10px; border: 1px dashed var(--border-strong); border-radius: 14px; padding: 14px; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
