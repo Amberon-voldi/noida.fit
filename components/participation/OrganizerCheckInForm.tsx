@@ -50,7 +50,12 @@ function failure(code: string | undefined, message: string, details: { amountDue
     }
     // Their ticket is unpaid: take it in hand and check them in with one tap.
     case "PAYMENT_DUE": return { outcome: "unpaid", title: "Not paid yet", detail: message, ...(details?.amountDue ? { action: { label: `Collected ${formatInr(details.amountDue)} · Check in`, submission: { ...scanned, collected: details.amountDue } } } : {}) };
-    case "PAYMENT_PENDING": return { outcome: "unpaid", title: "Payment not finished", detail: message };
+    // Started paying online but it never went through: collect the price in hand, or let them in as a gift.
+    case "PAYMENT_PENDING": {
+      const price = details?.price ?? 0;
+      const collect: DeskAction | undefined = price > 0 ? { label: `Collected ${formatInr(price)} · Check in`, submission: { ...scanned, register: true, collected: price } } : undefined;
+      return { outcome: "unpaid", title: "Payment not finished", detail: message, ...(collect ? { action: collect, ...(gift ? { alt: gift } : {}) } : gift ? { action: gift } : {}) };
+    }
     case "CHECKIN_TOKEN_EXPIRED": return { outcome: "expired", title: "QR expired", detail: "Ask them to refresh the check-in QR on their .fit ID, then scan again." };
     case "CHECKIN_TOKEN_INVALID": return { outcome: "error", title: "Not a valid check-in QR", detail: "Ask them to open their .fit ID and show the check-in side of the card, or open their guest pass." };
     case "CHECKIN_CLOSED": return { outcome: "error", title: "Check-in is closed", detail: "New check-ins open 30 minutes before the start and close an hour after the end." };
@@ -67,6 +72,12 @@ function DeskActionButton({ action, disabled, onRun, secondary = false }: { acti
 /** One event's attendance desk. The scanner stays on so a queue moves without extra taps. */
 export function OrganizerCheckInForm({ event }: { event: OperatorEvent }) {
   const router = useRouter();
+  // A desk opened before check-in opens (or kept open past it) refreshes its window state from the server each minute.
+  useEffect(() => {
+    if (event.checkInWindow === "open") return;
+    const timer = window.setInterval(() => router.refresh(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [event.checkInWindow, router]);
   const codeId = useId();
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);

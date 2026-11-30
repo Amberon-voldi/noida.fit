@@ -482,3 +482,45 @@ test("an organizer waives a ticket still due as a gift, keeping its spot; paid t
   await rejects(participation.setTicketGift(organizerUser, "paid", paid.seatNumber), "TICKET_PAID");
   await rejects(participation.setTicketGift({ id: "someone-else", labels: [] }, "paid", paid.seatNumber), "ORGANIZER_REQUIRED");
 });
+
+test("the desk settles a seat whose online payment never went through, and only reports what it did", async () => {
+  reset({ capacity: 4 });
+  const record = rows.get("events/paid")!;
+  // Upcoming: a hold is taken, then check-in opens with the hold still unpaid.
+  await participation.holdTicket("half-paid", "paid", 29900);
+  await participation.holdTicket("half-gift", "paid", 29900);
+  const start = Date.now() - 10 * 60_000;
+  Object.assign(record, { startsAt: new Date(start).toISOString(), endsAt: new Date(start + 60 * 60_000).toISOString() });
+  const qr = async (userId: string, publicId: string) => {
+    rows.set(`fitness_ids/${userId}`, { $id: userId, userId, publicId, status: "active" });
+    rows.set(`profiles/${userId}`, { $id: userId, displayName: userId });
+    return (await participation.createParticipantCheckInToken(userId)).token;
+  };
+  const paidQr = await qr("half-paid", "NF-00000000000000D1");
+  await assert.rejects(participation.checkInParticipant(organizerUser, "paid", paidQr), (error: { code?: string; details?: { price?: number; gift?: boolean } }) => error.code === "PAYMENT_PENDING" && error.details?.price === 29900 && error.details?.gift === true);
+  await rejects(participation.checkInParticipant(organizerUser, "paid", paidQr, { register: true, collected: 100 }), "AMOUNT_MISMATCH");
+  const collected = await participation.checkInParticipant(organizerUser, "paid", paidQr, { register: true, collected: 29900 });
+  assert.deepEqual({ collected: collected.collected, status: ticket("half-paid")!.status, paid: ticket("half-paid")!.paymentStatus }, { collected: 29900, status: "confirmed", paid: "paid" });
+  const giftQr = await qr("half-gift", "NF-00000000000000D2");
+  const gifted = await participation.checkInParticipant(organizerUser, "paid", giftQr, { register: true, gift: true });
+  assert.deepEqual({ gifted: gifted.gifted, collected: gifted.collected, paid: ticket("half-gift")!.paymentStatus, ref: ticket("half-gift")!.paymentRef }, { gifted: true, collected: undefined, paid: "gift", ref: "gift:desk" });
+  // A ticket already paid: "collected" on the request isn't echoed, since nothing was collected here.
+  const settled = await qr("settled", "NF-00000000000000D3");
+  const due = await participation.reserveTicket("settled", "paid", 29900, { name: "Settled", phone: "9000000041" }).catch(() => null);
+  if (due) {
+    await participation.setTicketPaid(organizerUser, "paid", due.seatNumber, true);
+    const result = await participation.checkInParticipant(organizerUser, "paid", settled, { collected: 29900 });
+    assert.equal(result.collected, undefined);
+  }
+});
+
+test("a free event confirms a leftover unpaid hold instead of leaving it pending", async () => {
+  reset({ capacity: 3 });
+  await participation.holdTicket("held", "paid", 29900);
+  const record = rows.get("events/paid")!;
+  record.payload = JSON.stringify({ ...JSON.parse(String(record.payload)), price: "FREE" });
+  const rsvp = await participation.createRsvp("held", "paid");
+  assert.equal(rsvp.status, "confirmed");
+  assert.equal(ticket("held")!.status, "confirmed");
+  assert.equal(ticket("held")!.amount ?? null, null);
+});

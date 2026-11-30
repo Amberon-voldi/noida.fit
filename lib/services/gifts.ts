@@ -332,6 +332,9 @@ export async function claimGiftAsGuest(linkId: string, input: unknown): Promise<
   if (tickets.some(ticket => ticket.userId === holder && ticket.status === "confirmed")) throw alreadyGoing();
   const claimed = tickets.filter(ticket => ticket.status === "confirmed" && ticket.paymentRef === ref).length;
   if (claimed >= row.spots) throw new HttpError(409, "GIFT_USED", row.spots === 1 ? "This gift has already been claimed." : "Every spot on this gift has been claimed.");
+  // The named guest's spot stays theirs: once only it is left, nobody else's number can take it.
+  const named = presetGuest(row, tickets);
+  if (named && phone !== named.phone && claimed >= row.spots - 1) throw new HttpError(403, "GIFT_RESERVED", `This gift is held for ${named.name}. Ask the organizer for your own link.`);
   const passId = `p${randomBytes(18).toString("base64url")}`;
   // The pass first: a seat with no pass would be a guest nobody can name or check in.
   await withGuestTable(table => createAppwriteDocument<GuestRow>(table, { eventId: row.eventId, linkId, name: guestPassName(row, phone, claimed), phone, createdAt: new Date().toISOString() }, passId));

@@ -14,6 +14,11 @@ export async function POST(request: Request) {
       throw new HttpError(400, "PAYMENT_UNVERIFIED", "Payment notification could not be verified");
     }
     const { outcome } = await settlePayuTransaction(form.txnid);
+    // PayU says it succeeded but its record isn't captured yet: answer 503 so PayU sends it again, instead of
+    // the payment being charged with no ticket because nothing else checks it later.
+    if (outcome === "pending" && String(form.status).toLowerCase() === "success") {
+      throw new HttpError(503, "PAYMENT_PENDING", "The payment isn’t captured yet; send this notification again");
+    }
     return jsonOk({ received: true, outcome });
   } catch (error) {
     return jsonError(error, "Payment notification could not be processed");

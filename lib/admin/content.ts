@@ -4,6 +4,7 @@ import { ID, Permission, Role } from "node-appwrite";
 import { Query, getAppwriteDocument, invalidateSharedReads, listAppwriteDocuments } from "@/lib/appwrite/database";
 import { appwriteCollections } from "@/lib/appwrite/config";
 import { getAdminServices, getAppwriteDatabaseConfig } from "@/lib/appwrite/server";
+import { ticketHoldEndsAt } from "@/lib/pricing";
 import { HttpError } from "@/lib/http";
 import { assertAdmin, type AdminActor } from "@/lib/admin/auth";
 import { runAdminMutation } from "@/lib/admin/audit";
@@ -88,9 +89,11 @@ async function validateReferences(kind: ContentKind, record: ContentRecord, prev
     // Capacity checks apply to drafts/cancelled edits too. Highest allocated seat matters
     // as well as the count because the seat uniqueness arbiter uses 1..capacity.
     const rsvps = await listAppwriteDocuments<Record<string, unknown>>(appwriteCollections.rsvps, [Query.equal("eventId", event.id)]);
-    const confirmed = rsvps.filter(row => row.status === "confirmed");
+    // Seats held by people paying right now count too: their payment can still confirm them.
+    const holdLive = (row: Record<string, unknown>) => row.status === "pending" && ticketHoldEndsAt(String(row.createdAt)) > Date.now();
+    const confirmed = rsvps.filter(row => row.status === "confirmed" || holdLive(row));
     const highestSeat = Math.max(0, ...confirmed.map(row => typeof row.seatNumber === "number" ? row.seatNumber : 0));
-    if (event.capacity < Math.max(confirmed.length, highestSeat)) throw new HttpError(409, "CAPACITY_TOO_SMALL", "Capacity cannot exclude confirmed RSVPs or allocated seats");
+    if (event.capacity < Math.max(confirmed.length, highestSeat)) throw new HttpError(409, "CAPACITY_TOO_SMALL", "Capacity cannot exclude confirmed RSVPs, allocated seats or seats held for people paying right now");
     if (event.status === "published") {
       const [activity, community, place] = await Promise.all([
         getRow("activities", event.activityId), findBySlug("communities", event.communitySlug), findBySlug("places", event.venueSlug),

@@ -6,6 +6,11 @@ import { runAdminMutation } from "@/lib/admin/audit";
 import { getAdminServices } from "@/lib/appwrite/server";
 import { payuTxnIdFor, txnIdSchema } from "@/lib/payments/payu";
 import { adminCheckIn, confirmTicketPayment, documentIdSchema } from "@/lib/services/participation";
+import { listAppwriteDocuments } from "@/lib/appwrite/database";
+import { appwriteCollections } from "@/lib/appwrite/config";
+import { getEventRecord } from "@/lib/admin/content";
+import { tiersOf } from "@/lib/ticket-tiers";
+import { parseEventPrice } from "@/lib/pricing";
 import { settlePayuTransaction } from "@/lib/services/ticket-payments";
 import { sendTicketPaidEmail } from "@/lib/services/booking-emails";
 
@@ -43,8 +48,20 @@ export async function POST(request: Request) {
         : body.email ? (await users.list({ queries: [Query.equal("email", [body.email]), Query.limit(1)] })).users[0] : null;
       if (!member) throw new HttpError(404, "MEMBER_NOT_FOUND", body.userId ? "No NOIDA.FIT account has that ID" : "Give the buyer’s account email or ID");
       const ref = `payu:manual:${body.payment.replace(/[^A-Za-z0-9]/g, "").slice(0, 40)}`;
+      // The amount must be a price this event sells (the chosen type's, or its single price), and one PayU
+      // payment issues one ticket.
+      const stored = await getEventRecord(body.eventId);
+      if (!stored) throw new HttpError(404, "EVENT_NOT_FOUND", "Event was not found");
+      const tiers = tiersOf(stored.record);
+      const tier = body.tier ? tiers.find(item => item.id === body.tier) : undefined;
+      if (body.tier && !tier) throw new HttpError(400, "TIER_UNAVAILABLE", "That ticket type isn’t on this event");
+      const price = tier ? tier.price : tiers.length ? undefined : Math.round(parseEventPrice(stored.record.price).amount / 100);
+      if (price === undefined) throw new HttpError(400, "TIER_REQUIRED", "Pick the ticket type they paid for");
+      if (body.rupees > price) throw new HttpError(400, "AMOUNT_TOO_HIGH", `That ticket is ₹${price}; the amount can’t be more`);
+      const reused = await listAppwriteDocuments<{ userId: string }>(appwriteCollections.rsvps, [Query.equal("eventId", body.eventId), Query.equal("paymentRef", ref), Query.limit(1)]).catch(() => []);
+      if (reused.length && reused[0].userId !== member.$id) throw new HttpError(409, "PAYMENT_ALREADY_USED", "That PayU payment already issued someone else’s ticket");
       const ticket = await runAdminMutation(user, "payment.manual-ticket", `${body.eventId}:${member.$id}`, body.reason, () =>
-        confirmTicketPayment(body.eventId, member.$id, body.rupees * 100, ref, body.tier ? `;t=${body.tier}` : ""));
+        confirmTicketPayment(body.eventId, member.$id, body.rupees * 100, ref, body.tier ? `;t=${body.tier}` : undefined));
       const checkin = body.checkIn ? await runAdminMutation(user, "checkin.admin", `${body.eventId}:${member.$id}`, body.reason, () => adminCheckIn(body.eventId, member.$id, body.checkedInAt)) : null;
       // Sent (again) on every issue, so running it for a ticket already issued resends its email.
       const emailed = await sendTicketPaidEmail(member.$id, ticket);
@@ -52,7 +69,7 @@ export async function POST(request: Request) {
     }
     const txnid = txnIdSchema.safeParse(body.payment).success ? body.payment : /^\d{5,20}$/.test(body.payment) ? await payuTxnIdFor(body.payment) : null;
     if (!txnid) throw new HttpError(404, "PAYMENT_NOT_FOUND", "PayU didn’t find that payment by its ID. Enter the buyer’s email and the ticket to issue it from the PayU dashboard instead.");
-    const result = await settlePayuTransaction(txnid);
+    const result = await runAdminMutation(user, "payment.settle", txnid, `Settle PayU payment ${body.payment} by hand`, () => settlePayuTransaction(txnid));
     return jsonOk({ txnid, ...result });
   } catch (error) {
     return jsonError(error, "The payment could not be settled");

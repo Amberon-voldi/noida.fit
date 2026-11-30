@@ -63,7 +63,10 @@ export const getCurrentAppwriteUser = cache(async () => {
 
   try {
     const { account } = getSessionServices(sessionSecret);
-    return await account.get();
+    const user = await account.get();
+    // Guest-pass spots are held under "guest.<hash>" IDs; an account made with such an ID could act on a guest's
+    // seat, so it is never treated as signed in.
+    return user.$id.startsWith("guest.") ? null : user;
   } catch (error) {
     if (isMissingSessionError(error)) return null;
     throw error;

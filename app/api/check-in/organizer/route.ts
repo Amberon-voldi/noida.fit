@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   try {
     // Event-scoped authorization is rechecked in the service; a participant cannot self-check in.
-    const operator = await requireVerifiedMutationUser(request, "organizer-check-in", 120);
+    const operator = await requireVerifiedMutationUser(request, "organizer-check-in", 1200);
     // A member's .fit ID check-in QR, or a guest pass from a gift link claimed without an account.
     const input = await readJson(request, z.union([checkInInputSchema, guestCheckInInputSchema]));
     // `register` (a walk-in on a session taking late sign-ups) and `collected` (payment taken in hand) are desk actions.
