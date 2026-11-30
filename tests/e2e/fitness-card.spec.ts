@@ -18,11 +18,13 @@ test.beforeAll(async () => {
         import { createRoot } from "react-dom/client";
         import { FitnessCard } from "./components/cards/FitnessCard";
         import { ProfileActions } from "./components/profile/ProfileActions";
+        import { MemberIdentity } from "./components/profile/MemberIdentity";
         const root = createRoot(document.getElementById("card-fixture"));
         window.renderCard = (profile, options = {}) => root.render(React.createElement(FitnessCard, {
-          user: profile, showControls: options.showControls,
+          user: profile, showControls: options.showControls, checkIn: options.checkIn,
           actions: options.withActions ? React.createElement(ProfileActions, {handle: profile.handle, name: profile.name}) : undefined
-        }));`,
+        }));
+        window.renderIdentity = (profile) => root.render(React.createElement(MemberIdentity, { profile }));`,
       loader: "tsx", resolveDir: process.cwd(),
     },
     bundle: true, write: false, outfile: "fitness-card-fixture.js", platform: "browser", format: "iife",
@@ -39,7 +41,7 @@ const syntheticProfile: FitnessProfile = {
   communityMemberships: [], stats: { verifiedActivities: 1, eventsAttended: 1, communitiesJoined: 0, streakWeeks: 1 },
 };
 
-type CardOptions = { withActions?: boolean; showControls?: boolean };
+type CardOptions = { withActions?: boolean; showControls?: boolean; checkIn?: boolean };
 async function renderCard(page: Page, profile: FitnessProfile, options: CardOptions = {}) {
   await page.evaluate(({ profile, options }) => {
     (window as unknown as { renderCard: (profile: FitnessProfile, options: CardOptions) => void }).renderCard(profile, options);
@@ -230,4 +232,167 @@ test("Callers can omit the controls without losing whole-card keyboard flipping"
   await page.keyboard.press("Space");
   await expect(card).toHaveAttribute("aria-pressed", "true");
   await expectUprightBack(page);
+});
+
+// Tapping the QR on the card's back enlarges it; a tap anywhere then shrinks it back.
+const tapInside = (box: { x: number; y: number; width: number; height: number }) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+
+for (const width of [320, 390]) {
+  for (const reduced of [false, true]) {
+    test(`Tapping the profile QR enlarges it and any tap restores it at ${width}px${reduced ? " with reduced motion" : ""}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+      const errors: string[] = [];
+      page.on("pageerror", error => errors.push(error.message));
+      await mountCard(page);
+      const card = page.getByRole("button", { name: /^.fit ID for/ });
+      // On the front, a tap where the QR will be only turns the card.
+      const frontQr = await page.locator(".fitness-card-qr-wrap").boundingBox();
+      expect(frontQr).not.toBeNull();
+      await page.getByRole("button", { name: "Show profile QR", exact: true }).click();
+      await expect(card).toHaveAttribute("aria-pressed", "true");
+      await expectUprightBack(page);
+      await expect(page.locator(".fitness-card-back")).toContainText("Tap the QR to enlarge");
+      const small = (await page.locator(".fitness-card-qr-wrap").boundingBox())!;
+      const point = tapInside(small);
+      await page.mouse.click(point.x, point.y);
+      const zoom = page.getByRole("dialog", { name: "Public profile QR code for @synthetic-member, enlarged" });
+      await expect(zoom).toBeVisible();
+      await expect(card).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByRole("button", { name: "Close enlarged QR" })).toBeFocused();
+      const big = page.locator(".qr-zoom-code");
+      await expect.poll(async () => (await big.boundingBox())!.width).toBeGreaterThan(Math.min(width * 0.9, 740 * 0.66) - 2);
+      const bigBox = (await big.boundingBox())!;
+      expect(bigBox.width).toBeGreaterThan(small.width * 1.5);
+      expect(bigBox.x).toBeGreaterThanOrEqual(0);
+      expect(bigBox.x + bigBox.width).toBeLessThanOrEqual(width);
+      // Same code, larger: identical modules.
+      expect(await big.locator("path").last().getAttribute("d")).toBe(await page.locator(".fitness-card-qr-wrap path").last().getAttribute("d"));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      // A tap anywhere (here the top-left corner) closes it without turning the card.
+      await page.mouse.click(4, 4);
+      await expect(zoom).toHaveCount(0);
+      await expect(card).toHaveAttribute("aria-pressed", "true");
+      await expect(card).toBeFocused();
+      // Tapping the QR itself on the enlarged view closes it too.
+      await page.mouse.click(point.x, point.y);
+      await expect(zoom).toBeVisible();
+      const center = tapInside((await big.boundingBox())!);
+      await page.mouse.click(center.x, center.y);
+      await expect(zoom).toHaveCount(0);
+      await expect(card).toHaveAttribute("aria-pressed", "true");
+      // A tap on the card away from the QR still turns it back over.
+      const cardBox = (await card.boundingBox())!;
+      await page.mouse.click(cardBox.x + cardBox.width - 12, cardBox.y + 12);
+      await expect(card).toHaveAttribute("aria-pressed", "false");
+      await expect(page.locator(".qr-zoom")).toHaveCount(0);
+      expect(errors).toEqual([]);
+    });
+  }
+}
+
+test("Keyboard users enlarge the QR from the controls, and Escape returns focus", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mountCard(page);
+  await expect(page.getByRole("button", { name: "Enlarge QR" })).toHaveCount(0);
+  const card = page.getByRole("button", { name: /^.fit ID for/ });
+  await card.focus();
+  await page.keyboard.press("Enter");
+  await expect(card).toHaveAttribute("aria-pressed", "true");
+  // A keyboard press on the card always turns it; it never opens the enlarged QR.
+  await expect(page.locator(".qr-zoom")).toHaveCount(0);
+  const enlarge = page.getByRole("button", { name: "Enlarge QR" });
+  await enlarge.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Close enlarged QR" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".qr-zoom")).toHaveCount(0);
+  await expect(enlarge).toBeFocused();
+  await expect(card).toHaveAttribute("aria-pressed", "true");
+  // A private ID has no QR to enlarge.
+  await renderCard(page, { ...syntheticProfile, visibility: "private" });
+  await expect(page.getByRole("button", { name: "Enlarge QR" })).toHaveCount(0);
+});
+
+test("The check-in QR enlarges with its validity, and closes when the pass expires", async ({ page }) => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mountCard(page);
+  const expiresAt = new Date(await page.evaluate(() => Date.now()) + 5 * 60_000).toISOString();
+  let requests = 0;
+  await page.route("**/api/check-in/pass", route => { requests += 1; return route.fulfill({ json: { token: "synthetic-check-in-token", expiresAt } }); });
+  await renderCard(page, syntheticProfile, { checkIn: true });
+  const card = page.getByRole("button", { name: /^.fit ID for/ });
+  // Not scannable until the pass has loaded.
+  await page.getByRole("button", { name: "Show check-in QR", exact: true }).click();
+  const qr = page.getByRole("img", { name: "Your participant check-in QR code", exact: true });
+  await expect(qr).toBeVisible();
+  const box = (await page.locator(".fitness-card-qr-wrap").boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const zoom = page.getByRole("dialog", { name: "Your participant check-in QR code, enlarged" });
+  await expect(zoom).toBeVisible();
+  await expect(zoom).toContainText("Check-in QR");
+  await expect(zoom).toContainText("Valid until");
+  // The same code, with the wider four-module quiet zone scanners prefer (the card itself uses two).
+  const modules = (selector: string) => page.locator(`${selector} svg`).evaluate(node => (node as SVGSVGElement).viewBox.baseVal.width);
+  expect(await modules(".qr-zoom-code")).toBe(await modules(".fitness-card-qr-wrap") + 4);
+  // An expired pass is not scannable: the enlarged view goes, and Refresh QR is offered.
+  await page.clock.fastForward("05:01");
+  await expect(page.locator(".qr-zoom")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Refresh QR" })).toBeVisible();
+  await expect(card).toHaveAttribute("aria-pressed", "true");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.locator(".qr-zoom")).toHaveCount(0);
+  expect(requests).toBe(1);
+});
+
+test("Inside the .fit ID dialog, closing the enlarged QR leaves the ID open", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mountCard(page);
+  await page.evaluate(profile => (window as unknown as { renderIdentity: (profile: unknown) => void }).renderIdentity(profile), syntheticProfile);
+  await page.getByRole("button", { name: /^Open .fit ID for/ }).click();
+  const identity = page.locator("dialog.identity-dialog");
+  await expect(identity).toHaveAttribute("open", "");
+  await page.getByRole("button", { name: "Show profile QR", exact: true }).click();
+  const qr = page.locator(".identity-dialog .fitness-card-qr-wrap");
+  await expect(qr.locator("svg")).toBeVisible();
+  const tapQr = async () => { const box = (await qr.boundingBox())!; await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); };
+  await tapQr();
+  await expect(page.locator(".qr-zoom")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".qr-zoom")).toHaveCount(0);
+  await expect(identity).toHaveAttribute("open", "");
+  await tapQr();
+  await expect(page.locator(".qr-zoom")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Close enlarged QR" })).toBeFocused();
+  await page.mouse.click(6, 790);
+  await expect(page.locator(".qr-zoom")).toHaveCount(0);
+  await expect(identity).toHaveAttribute("open", "");
+  await expect(page.getByRole("button", { name: /^.fit ID for/ })).toHaveAttribute("aria-pressed", "true");
+  // The ID itself still closes as before.
+  await page.keyboard.press("Escape");
+  await expect(identity).not.toHaveAttribute("open", "");
+});
+
+test("On a touchscreen, a tap on the QR enlarges it and a second tap restores it", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  await mountCard(page);
+  const card = page.getByRole("button", { name: /^.fit ID for/ });
+  const cardBox = (await card.boundingBox())!;
+  await page.touchscreen.tap(cardBox.x + cardBox.width - 12, cardBox.y + 12);
+  await expect(card).toHaveAttribute("aria-pressed", "true");
+  await expectUprightBack(page);
+  const qr = (await page.locator(".fitness-card-qr-wrap").boundingBox())!;
+  await page.touchscreen.tap(qr.x + qr.width / 2, qr.y + qr.height / 2);
+  await expect(page.locator(".qr-zoom")).toBeVisible();
+  await page.touchscreen.tap(180, 700);
+  await expect(page.locator(".qr-zoom")).toHaveCount(0);
+  await expect(card).toHaveAttribute("aria-pressed", "true");
+  await context.close();
 });

@@ -187,3 +187,39 @@
   /* Keep the 180° face orientation; only the animated travel is optional. */
   .fitness-card-body, .fitness-card-control { transition: none; }
 }
+
+/* Tap the QR on the card's back to enlarge it (FitnessCard QrZoom). */
+.fitness-card-qr-hint { display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary); font-size: max(.6875rem, 2.3cqw); line-height: 1.4; }
+.fitness-card-qr-hint > svg { width: 1.1em; height: 1.1em; flex-shrink: 0; color: var(--accent-velocity); }
+
+.qr-zoom {
+  position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; overflow-y: auto; overscroll-behavior: contain;
+  color: var(--foreground); cursor: zoom-out;
+  background: radial-gradient(70% 50% at 50% 35%, rgb(157 220 46 / .16), transparent 70%), rgb(4 6 10 / .94);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  -webkit-tap-highlight-color: transparent;
+}
+.qr-zoom::backdrop { background: transparent; }
+.qr-zoom-layout {
+  display: flex; min-height: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: max(64px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); text-align: center;
+}
+/* As large as the screen allows, square, with the quiet zone inside the white. */
+.qr-zoom-code {
+  display: block; width: min(92vw, 68dvh, 560px); aspect-ratio: 1; margin-bottom: 10px;
+  overflow: hidden; border-radius: 20px; background: #fff;
+  box-shadow: 0 0 0 6px rgb(157 220 46 / .22), 0 30px 80px rgb(0 0 0 / .6);
+  will-change: transform;
+}
+.qr-zoom-code > svg { display: block; width: 100%; height: 100%; }
+.qr-zoom-title { color: #fff; font-size: 1.25rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; overflow-wrap: anywhere; }
+.qr-zoom-meta { color: var(--accent-velocity); font-size: .875rem; font-weight: 600; }
+.qr-zoom-hint { color: var(--text-secondary); font-size: .8125rem; }
+.qr-zoom-close {
+  position: absolute; top: max(12px, env(safe-area-inset-top)); right: 12px; z-index: 1;
+  display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid rgb(255 255 255 / .14); border-radius: 999px;
+  background: rgb(255 255 255 / .06); color: var(--foreground); cursor: pointer;
+}
+.qr-zoom-close:hover { background: rgb(255 255 255 / .12); }
+.qr-zoom-close:focus-visible { outline: 2px solid var(--accent-velocity-glow); outline-offset: 3px; }
