@@ -7,5 +7,5 @@ export function YouWereThere({ eventId, total }: { eventId: string; total: numbe
   const state = useParticipation();
   const mine = state.rsvps.some(rsvp => rsvp.eventId === eventId && rsvp.status === "confirmed");
   if (!mine || !total) return null;
-  return <p className="mt-4 rounded-xl bg-velocity px-4 py-3 text-sm font-bold text-slate-950">You were one of {total}. Thanks for showing up! 🙌</p>;
+  return <p className="mt-4 rounded-xl bg-velocity px-4 py-3 text-sm font-bold text-slate-950">You were part of this one, with {total} others. Thanks for coming along! 🙌</p>;
 }

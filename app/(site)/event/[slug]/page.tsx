@@ -4,11 +4,11 @@ import { notFound } from "next/navigation";
 import { EventActions } from "@/components/participation/EventActions";
 import { EventBookingBar } from "@/components/participation/EventBookingBar";
 import { EventBookingInfo } from "@/components/participation/EventBookingInfo";
-import { burstThemeFor, LaserBurst } from "@/components/participation/LaserBurst";
-import { getGoingSnapshot } from "@/lib/services/going";
-import { WhoIsGoing } from "@/components/social/WhoIsGoing";
+import { LaserBurst } from "@/components/participation/LaserBurst";
+import { burstThemeFor } from "@/lib/burst-theme";
+import { Suspense } from "react";
+import { GoingSection, RecapSection } from "@/components/social/GoingSection";
 import { Countdown } from "@/components/social/Countdown";
-import { EventRecap } from "@/components/social/EventRecap";
 import { PageBeacon } from "@/components/analytics/PageBeacon";
 import { PaymentReturnNotice } from "@/components/participation/PaymentReturnNotice";
 import { TicketConfirmation, type BookedTicket } from "@/components/participation/TicketConfirmation";
@@ -45,8 +45,6 @@ export default async function EventPage({ params, searchParams }: Props) {
   const activities = await getActivities();
   const activity = activities.find((item) => item.id === event.activityId || item.slug === event.activityId) ?? activities.find((item) => item.slug === event.category);
   const upcoming = eventIsUpcoming(event);
-  // Social proof and the recap; the page still renders if the guest list can't be read.
-  const snapshot = event.demo ? null : await getGoingSnapshot(event).catch(() => null);
   const theme = burstThemeFor(event);
   const start = eventTimestamp(event);
   const end = eventTimestamp(event, true);
@@ -107,12 +105,12 @@ export default async function EventPage({ params, searchParams }: Props) {
         <div className="min-w-0 space-y-8">
           {ticket ? <TicketConfirmation ticket={ticket} clearParam={booked === "1" ? "booked" : "payment"} /> : <PaymentReturnNotice outcome={outcome} />}
           {!upcoming && (event.status !== "cancelled" && !event.demo
-            ? <EventRecap eventId={event.id} title={event.title} checkedIn={snapshot?.checkedIn ?? 0} going={snapshot?.going ?? 0} photos={event.recapPhotos ?? []} />
+            ? <Suspense fallback={null}><RecapSection event={event} /></Suspense>
             : <p role="status" className="rounded-lg border border-border-strong bg-surface px-4 py-3 text-sm text-text-secondary">{event.status === "cancelled" ? "This gathering has been cancelled." : "This gathering has ended."}</p>)}
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[["Date", formatDate(event.date)], ["Time · IST", event.openEnded ? `${event.startTime} onwards` : `${event.startTime} – ${event.endTime}`], ["Cost", tierPriceLabel(tiers, event.price)], ["Level", event.level ?? "Ask the host"]].map(([label, value]) => <div key={label} className="min-w-0 rounded-lg border border-border-subtle bg-surface p-4"><dt className="font-mono text-[10px] uppercase tracking-widest text-text-secondary">{label}</dt><dd className="mt-2 break-words text-sm font-semibold">{value}</dd></div>)}
           </dl>
-          {upcoming && snapshot && event.status !== "cancelled" && <WhoIsGoing snapshot={snapshot} communityName={event.communityName} />}
+          {upcoming && !event.demo && event.status !== "cancelled" && <Suspense fallback={null}><GoingSection event={event} /></Suspense>}
           <section aria-labelledby="event-about-heading"><h2 id="event-about-heading" className="text-xl font-bold">About this gathering</h2><p className="mt-3 whitespace-pre-line leading-relaxed text-text-secondary">{event.description}</p></section>
           {event.routeOverview && <section aria-labelledby="route-heading"><h2 id="route-heading" className="text-xl font-bold">Route &amp; meeting notes</h2><p className="mt-3 leading-relaxed text-text-secondary">{event.routeOverview}</p></section>}
           {!!event.whatToBring?.length && <section aria-labelledby="bring-heading"><h2 id="bring-heading" className="text-xl font-bold">What to bring</h2><ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-text-secondary">{event.whatToBring.map((item) => <li key={item}>{item}</li>)}</ul></section>}

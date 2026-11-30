@@ -2,7 +2,7 @@
 
 import type { TicketTier } from "@/lib/ticket-tiers";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarPlus, Check, LoaderCircle, Share2 } from "lucide-react";
 import { createIcs, googleCalendarUrl } from "@/lib/calendar";
 import { formatInr } from "@/lib/pricing";
@@ -56,6 +56,16 @@ export function EventActions(props: EventActionsProps) {
   const { booking, hold, holdUntil, due, payDue, pending, feedback, confirmCancel, label, act, showFeedback, disabled, checkout } = useEventBooking(props);
   const rsvped = Boolean(booking);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const calendarRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!calendarOpen) return;
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !calendarRef.current?.contains(event.target as Node)) setCalendarOpen(false);
+    };
+    document.addEventListener("keydown", close);
+    document.addEventListener("pointerdown", close);
+    return () => { document.removeEventListener("keydown", close); document.removeEventListener("pointerdown", close); };
+  }, [calendarOpen]);
 
   async function shareEvent(): Promise<void> {
     const url = `${window.location.origin}/event/${props.eventSlug}`;
@@ -98,7 +108,7 @@ export function EventActions(props: EventActionsProps) {
               <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Share</span>
             </button>
-            <span className="relative">
+            <span className="relative" ref={calendarRef}>
               <button type="button" onClick={() => setCalendarOpen(open => !open)} aria-expanded={calendarOpen} aria-haspopup="menu" className={`${buttonClass} w-full`}>
                 <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Add to calendar</span>

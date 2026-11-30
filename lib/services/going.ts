@@ -33,7 +33,7 @@ export interface GoingSnapshot {
 
 const TTL_MS = 60_000;
 const FACE_LOOKUPS = 24;
-const cache = new Map<string, { at: number; value: GoingSnapshot }>();
+const cache = new Map<string, { at: number; value: Promise<GoingSnapshot> }>();
 
 const istDay = (time: number) => new Date(time + 330 * 60_000).toISOString().slice(0, 10);
 const hueOf = (value: string) => [...value].reduce((sum, character) => (sum * 31 + character.charCodeAt(0)) % 360, 7);
@@ -49,13 +49,23 @@ export function shortName(name: string | undefined): string | null {
 
 interface Row { userId: string; status: string; createdAt?: string; amount?: number; paymentStatus?: string }
 
-export async function getGoingSnapshot(event: Pick<Event, "id" | "communitySlug" | "capacity">): Promise<GoingSnapshot> {
-  const hit = cache.get(event.id);
+/** Shared by every request for the same event within a minute, including ones arriving while it's being read. */
+export function getGoingSnapshot(event: Pick<Event, "id" | "communitySlug" | "capacity">, options: { ended?: boolean } = {}): Promise<GoingSnapshot> {
+  const key = `${event.id}:${options.ended ? 1 : 0}`;
+  const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
+  const value = readSnapshot(event, options.ended === true);
+  cache.set(key, { at: Date.now(), value });
+  value.catch(() => cache.delete(key));
+  if (cache.size > 200) cache.delete(cache.keys().next().value!);
+  return value;
+}
+
+async function readSnapshot(event: Pick<Event, "id" | "communitySlug" | "capacity">, ended: boolean): Promise<GoingSnapshot> {
   const [rows, checkins, community] = await Promise.all([
     listAppwriteDocuments<Row>(collections.rsvps, [Query.equal("eventId", event.id), Query.select(["userId", "status", "createdAt", "amount", "paymentStatus"])]),
     listAppwriteDocuments<{ userId: string }>(collections.checkins, [Query.equal("eventId", event.id), Query.select(["userId"])]),
-    getCommunityBySlug(event.communitySlug).catch(() => undefined),
+    ended ? Promise.resolve(undefined) : getCommunityBySlug(event.communitySlug).catch(() => undefined),
   ]);
   const now = Date.now();
   const confirmed = rows.filter(row => row.status === "confirmed");
@@ -70,18 +80,26 @@ export async function getGoingSnapshot(event: Pick<Event, "id" | "communitySlug"
     fromClub = members.filter(row => followers.has(row.userId)).length;
   }
 
-  // Only members who turned on "Show me on events I'm going to"; the rest are counted, never named.
-  const { users } = getAdminServices();
-  const looked = await Promise.all(members.slice(0, FACE_LOOKUPS).map(row => users.get({ userId: row.userId }).catch(() => null)));
+  // Only active members who turned on "Show me on events I'm going to", by the display name they set; the rest are
+  // counted, never named. Nothing to show after the event.
   const faces: GoingFace[] = [];
-  for (const user of looked) {
-    const prefs = (user?.prefs ?? {}) as Record<string, unknown>;
-    if (!user || prefs.showGoing !== true) continue;
-    const name = shortName(user.name);
-    if (name) faces.push({ name, initial: name[0], hue: hueOf(user.$id) });
+  if (!ended) {
+    const recent = members.slice(0, FACE_LOOKUPS);
+    const { users } = getAdminServices();
+    const [looked, profiles] = await Promise.all([
+      Promise.all(recent.map(row => users.get({ userId: row.userId }).catch(() => null))),
+      recent.length ? listAppwriteDocuments<{ displayName?: string }>(collections.profiles, [Query.equal("$id", recent.map(row => row.userId)), Query.select(["displayName"])]).catch(() => []) : Promise.resolve([]),
+    ]);
+    const displayNames = new Map(profiles.map(profile => [profile.$id, profile.displayName]));
+    for (const user of looked) {
+      const prefs = (user?.prefs ?? {}) as Record<string, unknown>;
+      if (!user || !user.status || prefs.showGoing !== true) continue;
+      const name = shortName(displayNames.get(user.$id) || user.name);
+      if (name) faces.push({ name, initial: name[0], hue: hueOf(user.$id) });
+    }
   }
 
-  const value: GoingSnapshot = {
+  return {
     going: confirmed.length,
     ...(typeof event.capacity === "number" ? { capacity: event.capacity, spotsLeft: Math.max(0, event.capacity - confirmed.length - held) } : {}),
     bookedToday: confirmed.filter(row => istDay(Date.parse(String(row.createdAt))) === today).length,
@@ -89,7 +107,4 @@ export async function getGoingSnapshot(event: Pick<Event, "id" | "communitySlug"
     faces,
     checkedIn: new Set(checkins.map(row => row.userId)).size,
   };
-  cache.set(event.id, { at: now, value });
-  if (cache.size > 200) cache.delete(cache.keys().next().value!);
-  return value;
 }

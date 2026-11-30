@@ -83,7 +83,7 @@ test("calendar files carry reminders and the ticket link; Google links carry the
 });
 
 test("each event gets the flourish that fits it", async () => {
-  const { burstThemeFor } = await import("../components/participation/LaserBurst");
+  const { burstThemeFor } = await import("../lib/burst-theme");
   assert.equal(burstThemeFor({ tags: ["laser-tag"], title: "RALLYVERSE" }), "laser");
   assert.equal(burstThemeFor({ title: "Sundowner Rave" }), "sunset");
   assert.equal(burstThemeFor({ title: "Friday Night Rave" }), "rave");

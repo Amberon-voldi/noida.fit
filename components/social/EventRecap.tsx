@@ -10,7 +10,7 @@ export function EventRecap({ eventId, title, checkedIn, going, photos }: { event
       {checkedIn > 0 && <div><dt className="text-xs text-text-secondary">Showed up</dt><dd className="text-3xl font-extrabold text-white">{checkedIn}</dd></div>}
       {going > 0 && <div><dt className="text-xs text-text-secondary">Booked</dt><dd className="text-3xl font-extrabold text-white">{going}</dd></div>}
     </dl>
-    <YouWereThere eventId={eventId} total={checkedIn || going} />
+    <YouWereThere eventId={eventId} total={Math.max(0, (checkedIn || going) - 1)} />
     {photos.length > 0 && <ul className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label="Photos from the event">
       {photos.map((photo, index) => <li key={photo} className={index === 0 ? "col-span-2 row-span-2 sm:col-span-2" : ""}>
         <a href={photo} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-xl">

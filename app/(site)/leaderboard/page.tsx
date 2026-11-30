@@ -11,7 +11,11 @@ export const metadata: Metadata = {
 };
 
 export default async function LeaderboardPage() {
-  const board = await getMonthlyLeaderboard(10);
+  // A read that fails shows empty boards rather than an error page.
+  const board = await getMonthlyLeaderboard(10).catch(error => {
+    console.error("[leaderboard] could not be read", { message: error instanceof Error ? error.message : String(error) });
+    return { month: new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" }).format(new Date()), members: [], clubs: [] };
+  });
   return (
     <div className="min-h-full">
       <header className="public-page-header border-b border-border-subtle px-4 py-4 sm:px-6 sm:py-5 lg:px-8">
