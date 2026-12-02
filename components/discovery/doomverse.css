@@ -30,7 +30,7 @@
 
 /* Smoke, ash and embers. */
 .doom-atmosphere { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.doom-smoke { position: absolute; width: 120vmax; height: 60vmax; border-radius: 50%; background: radial-gradient(closest-side, rgb(110 118 114 / .2), rgb(70 78 74 / .08) 60%, transparent); filter: blur(30px); animation: doom-smoke linear infinite; }
+.doom-smoke { position: absolute; width: 120vmax; height: 60vmax; border-radius: 50%; background: radial-gradient(closest-side, rgb(110 118 114 / .18), rgb(70 78 74 / .08) 45%, rgb(70 78 74 / .03) 75%, transparent); will-change: transform; animation: doom-smoke linear infinite; }
 .doom-smoke-1 { top: -20vmax; left: -40vmax; animation-duration: 70s; }
 .doom-smoke-2 { top: 30vh; left: -60vmax; animation-duration: 95s; animation-delay: -40s; opacity: .8; }
 .doom-smoke-3 { bottom: -25vmax; left: -30vmax; animation-duration: 80s; animation-delay: -20s; background: radial-gradient(closest-side, rgb(40 110 70 / .2), rgb(25 70 45 / .08) 60%, transparent); }

@@ -4,7 +4,7 @@
 .doom-intro {
   --di-green: #3f9a63; --di-green-deep: #143823; --di-green-light: #74c193; --di-steel: #9aa1a8; --di-bone: #e3e7e4; --di-ink: #090b0a;
   --di-halftone: radial-gradient(circle, rgb(0 0 0 / .5) 1.2px, transparent 1.6px) 0 0 / 6px 6px;
-  display: none; position: fixed; inset: 0; z-index: 2000; overflow: hidden; isolation: isolate;
+  display: none; position: fixed; inset: 0; z-index: 2000; overflow: hidden; isolation: isolate; contain: strict;
   color: #fff; font-family: var(--font-geist-sans), system-ui, sans-serif; -webkit-tap-highlight-color: transparent; cursor: pointer;
 }
 .doom-intro[data-play] { display: block; }
@@ -12,9 +12,11 @@
 html:has(.doom-intro[data-play]) { overflow: hidden; }
 .doom-intro[data-skip] { pointer-events: none; animation: di-skip 240ms ease-out forwards; }
 @keyframes di-skip { to { opacity: 0; } }
-.doom-intro * { animation-duration: 3500ms; animation-timing-function: linear; animation-fill-mode: both; }
+.doom-intro * { animation-duration: 4200ms; animation-timing-function: linear; animation-fill-mode: both; }
 /* The timeline starts 850ms in, where the rift opens: the first part was a breach alert, since removed. */
-.doom-intro * { animation-delay: -850ms; }
+.doom-intro * { animation-delay: -1020ms; }
+/* Held on the first frame until the logo and figure images are ready (DoomIntro boot). */
+.doom-intro[data-wait] * { animation-play-state: paused !important; }
 /* Two halves of the black curtain, which part at the end. */
 .di-shutter { position: absolute; inset-inline: 0; height: 50.5%; background: radial-gradient(90% 70% at 50% 100%, rgb(70 76 82 / .25), transparent 70%), var(--di-ink); animation-name: di-shutter-top; }
 .di-shutter-top { top: 0; }
@@ -23,7 +25,8 @@ html:has(.doom-intro[data-play]) { overflow: hidden; }
 @keyframes di-shutter-bottom { 0%, 81.4% { transform: none; animation-timing-function: cubic-bezier(.7, 0, .3, 1); } 95.7%, 100% { transform: translateY(101%); } }
 
 /* Everything else sits on the stage, which shakes on each impact and fades as the curtain parts. */
-.di-stage { position: absolute; inset: 0; animation-name: di-stage; }
+.di-stage { position: absolute; inset: 0; animation-name: di-stage; will-change: transform, opacity; }
+.di-shutter, .di-smoke, .di-figure, .di-rift, .di-panel, .di-vs, .di-wave, .di-title, .di-flash { will-change: transform, opacity; backface-visibility: hidden; }
 @keyframes di-stage {
   0%, 35.7% { transform: none; opacity: 1; }
   36.5% { transform: translate(-9px, 5px) rotate(-.6deg); } 37.5% { transform: translate(8px, -6px) rotate(.5deg); }
@@ -34,7 +37,7 @@ html:has(.doom-intro[data-play]) { overflow: hidden; }
 }
 
 /* Smoke rolling across the stage. */
-.di-smoke { position: absolute; width: 140vmax; height: 70vmax; border-radius: 50%; background: radial-gradient(closest-side, rgb(115 122 118 / .28), rgb(70 78 74 / .1) 60%, transparent); filter: blur(30px); animation-name: di-smoke; }
+.di-smoke { position: absolute; width: 140vmax; height: 70vmax; background: radial-gradient(closest-side, rgb(115 122 118 / .26), rgb(70 78 74 / .12) 45%, rgb(70 78 74 / .04) 75%, transparent); animation-name: di-smoke; }
 .di-smoke-1 { top: -30vmax; left: -60vmax; }
 .di-smoke-2 { bottom: -35vmax; left: -20vmax; background: radial-gradient(closest-side, rgb(40 110 70 / .3), rgb(25 70 45 / .12) 60%, transparent); animation-name: di-smoke-2; }
 @keyframes di-smoke { 0% { transform: translateX(0) scale(1); } 100% { transform: translateX(30vmax) scale(1.25); } }
@@ -42,15 +45,15 @@ html:has(.doom-intro[data-play]) { overflow: hidden; }
 
 /* Ruins along the bottom, and the caped figure (supplied by the organisers) rising behind the title. */
 .di-ruins { position: absolute; inset-inline: 0; bottom: 0; height: 24vh; background: url("/images/doomverse/ruins.svg") bottom / 100% 100% no-repeat; }
-.di-figure { position: absolute; left: 50%; bottom: 0; height: min(78vh, 680px); aspect-ratio: 734 / 890; background: url("/images/doomverse/doom-cloak.webp") bottom / contain no-repeat; filter: drop-shadow(0 0 40px rgb(63 154 99 / .35)); -webkit-mask-image: radial-gradient(120% 95% at 50% 30%, #000 55%, transparent 82%); mask-image: radial-gradient(120% 95% at 50% 30%, #000 55%, transparent 82%); opacity: 0; animation-name: di-figure; }
+.di-figure { position: absolute; left: 50%; bottom: 0; height: min(78vh, 680px); aspect-ratio: 734 / 890; background: url("/images/doomverse/doom-cloak.webp") bottom / contain no-repeat, radial-gradient(45% 40% at 50% 35%, rgb(63 154 99 / .22), transparent 70%); opacity: 0; animation-name: di-figure; }
 @keyframes di-figure { 0%, 58.6% { transform: translate(-50%, 18%) scale(.92); opacity: 0; } 66% { transform: translate(-50%, 0) scale(1); opacity: .8; } 100% { transform: translate(-50%, -1%) scale(1.03); opacity: .75; } }
 
 /* The rift: a crack of Doom's green sorcery down the middle that tears wide, then a green flash. */
-.di-rift { position: absolute; left: 50%; top: 50%; width: 3px; height: 0; transform: translate(-50%, -50%); border-radius: 999px; background: linear-gradient(90deg, transparent, var(--di-green) 30%, #d9f2e2 50%, var(--di-green) 70%, transparent); box-shadow: 0 0 26px 8px rgb(63 154 99 / .5), 0 0 90px 30px rgb(20 56 35 / .6); animation-name: di-rift; }
+.di-rift { position: absolute; left: 50%; top: 50%; width: 60vw; height: 120vh; margin: -60vh 0 0 -30vw; background: linear-gradient(90deg, transparent, rgb(20 56 35 / .5) 30%, rgb(63 154 99 / .9) 46%, #d9f2e2 50%, rgb(63 154 99 / .9) 54%, rgb(20 56 35 / .5) 70%, transparent); transform: scale(.012, 0); opacity: 0; animation-name: di-rift; }
 @keyframes di-rift {
-  0%, 24.3% { height: 0; width: 3px; opacity: 0; }
-  25% { opacity: 1; height: 10vh; } 31% { height: 120vh; width: 4px; } 35.7% { width: 46vw; height: 120vh; opacity: 1; }
-  38% { width: 120vw; opacity: 0; } 100% { opacity: 0; }
+  0%, 24.3% { transform: scale(.012, 0); opacity: 0; }
+  25% { transform: scale(.012, .1); opacity: 1; animation-timing-function: cubic-bezier(.2, .8, .3, 1); } 31% { transform: scale(.02, 1); animation-timing-function: cubic-bezier(.5, 0, .2, 1); } 35.7% { transform: scale(.85, 1); opacity: 1; }
+  38% { transform: scale(2.2, 1); opacity: 0; } 100% { transform: scale(2.2, 1); opacity: 0; }
 }
 .di-flash { position: absolute; inset: 0; background: radial-gradient(circle, #c8ecd5, #2f7d4f 45%, #06110a); opacity: 0; animation-name: di-flash; }
 @keyframes di-flash { 0%, 35.4% { opacity: 0; } 36% { opacity: .8; } 41.4%, 100% { opacity: 0; } }
@@ -62,7 +65,7 @@ html:has(.doom-intro[data-play]) { overflow: hidden; }
 
 /* AVENGERS (top, from the left) and DOOM (bottom, from the right): halftone comic panels with a torn diagonal. */
 .di-panel { position: absolute; inset-inline: -4vw; display: flex; align-items: center; gap: 4px 18px; padding: 0 8vw; overflow: hidden; }
-.di-panel::after { content: ""; position: absolute; inset: 0; background: var(--di-halftone); mix-blend-mode: multiply; pointer-events: none; }
+.di-panel::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, rgb(0 0 0 / .3) 1.2px, transparent 1.6px) 0 0 / 6px 6px; pointer-events: none; }
 .di-panel b { position: relative; z-index: 1; color: var(--di-bone); font-size: clamp(3rem, 15vw, 9.5rem); font-style: italic; font-weight: 900; letter-spacing: -.03em; line-height: .9; text-transform: uppercase; -webkit-text-stroke: 3px #000; paint-order: stroke fill; text-shadow: 7px 7px 0 #000; }
 .di-panel-tag { position: relative; z-index: 1; padding: 4px 10px; background: #000; color: var(--di-bone); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 11px; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; }
 .di-panel-a { top: 0; height: 52%; flex-direction: column; align-items: flex-start; justify-content: flex-end; padding-bottom: 7vh; background: radial-gradient(90% 80% at 10% 90%, rgb(160 70 30 / .38), transparent 60%), linear-gradient(135deg, #170d09, #3a1c0f 55%, #5a2813); clip-path: polygon(0 0, 100% 0, 100% 78%, 0 100%); animation-name: di-panel-a; }
@@ -76,16 +79,21 @@ html:has(.doom-intro[data-play]) { overflow: hidden; }
 @keyframes di-vs { 0%, 44.3% { transform: scale(0) rotate(-40deg); } 48% { transform: scale(1.35) rotate(8deg); } 50% { transform: scale(1) rotate(0); } 58.6% { transform: scale(1); opacity: 1; } 61.4% { transform: scale(3.2) rotate(20deg); opacity: 0; } 100% { opacity: 0; } }
 
 /* Shockwave ring. */
-.di-wave { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px; border: 6px solid rgb(116 193 147 / .55); filter: blur(1.5px); border-radius: 50%; opacity: 0; animation-name: di-wave; }
+.di-wave { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px; border: 5px solid rgb(116 193 147 / .5); box-shadow: 0 0 0 4px rgb(116 193 147 / .15); border-radius: 50%; opacity: 0; animation-name: di-wave; }
 @keyframes di-wave { 0%, 45.7% { transform: scale(.2); opacity: 0; } 46.5% { opacity: .9; } 60% { transform: scale(40); opacity: 0; } 100% { opacity: 0; } }
 
 /* The title slam: the event logo out of green smoke, then the date. */
 .di-title { position: absolute; left: 50%; top: 50%; display: flex; flex-direction: column; align-items: center; gap: 10px; width: 96vw; transform: translate(-50%, -50%); text-align: center; animation-name: di-title; }
-.di-logo { display: block; width: min(92vw, 760px); aspect-ratio: 1115 / 334; background: url("/images/doomverse/doomverse-logo.webp") center / contain no-repeat; filter: drop-shadow(0 18px 30px rgb(0 0 0 / .9)) drop-shadow(0 0 34px rgb(63 154 99 / .35)); }
+.di-logo { display: block; width: min(92vw, 760px); aspect-ratio: 1115 / 334; background: url("/images/doomverse/doomverse-logo.webp") center / contain no-repeat; }
+.di-title::before { content: ""; position: absolute; left: 50%; top: 40%; z-index: -1; width: 120%; height: 160%; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgb(63 154 99 / .3), rgb(6 16 10 / .5) 55%, transparent); pointer-events: none; }
 .di-title small { color: rgb(227 231 228 / .65); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 11px; letter-spacing: .22em; text-transform: uppercase; animation-name: di-title-meta; }
 @keyframes di-title { 0%, 61.4% { transform: translate(-50%, -50%) scale(4); opacity: 0; } 64.3% { transform: translate(-50%, -50%) scale(.94); opacity: 1; } 66% { transform: translate(-50%, -50%) scale(1.03); } 68.6% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1.06); opacity: 1; } }
-@keyframes di-title-meta { 0%, 67.1% { opacity: 0; letter-spacing: .6em; } 71.4%, 100% { opacity: 1; letter-spacing: .22em; } }
+@keyframes di-title-meta { 0%, 67.1% { opacity: 0; transform: translateY(8px); } 71.4%, 100% { opacity: 1; transform: none; } }
 
 .di-skip { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); color: rgb(227 231 228 / .45); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; }
 
 @media (prefers-reduced-motion: reduce) { .doom-intro { display: none !important; } }
+
+/* The page's own smoke, ash and title glitch wait until the entrance is over. */
+html:has(.doom-intro[data-play]) .doom-atmosphere { display: none; }
+html:has(.doom-intro[data-play]) .detail-hero-title, html:has(.doom-intro[data-play]) .detail-hero-title::before, html:has(.doom-intro[data-play]) .detail-hero-title::after { animation-play-state: paused; }

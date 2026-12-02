@@ -6,7 +6,7 @@ import "./doom-intro.css";
  * event; never with reduced motion. Any tap, key or wheel skips it. It must stay self-contained: it is
  * serialised with toString().
  */
-function boot(key: string, length: number) {
+function boot(key: string, length: number, images: string[]) {
   const intro = document.currentScript?.previousElementSibling as HTMLElement | null;
   try {
     if (!intro || sessionStorage.getItem(key) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -14,7 +14,9 @@ function boot(key: string, length: number) {
   } catch {
     return;
   }
+  // Hold on the first (black) frame until the images are decoded, so the logo and figure never pop in late.
   intro.setAttribute("data-play", "");
+  intro.setAttribute("data-wait", "");
   let done = false;
   const finish = () => {
     if (done) return;
@@ -32,8 +34,18 @@ function boot(key: string, length: number) {
   intro.addEventListener("pointerdown", skip);
   addEventListener("keydown", skip);
   addEventListener("wheel", skip, { passive: true });
-  setTimeout(finish, length);
+  let started = false;
+  const start = () => {
+    if (started || done) return;
+    started = true;
+    intro.removeAttribute("data-wait");
+    setTimeout(finish, length);
+  };
+  Promise.all(images.map(src => { const image = new Image(); image.src = src; return image.decode().catch(() => undefined); })).then(start);
+  setTimeout(start, 1500);
 }
+
+const IMAGES = ["/images/doomverse/doomverse-logo.webp", "/images/doomverse/doom-cloak.webp"];
 
 const SPARKS = Array.from({ length: 16 }, (_, index) => {
   const angle = (index / 16) * Math.PI * 2 + (index % 2 ? .18 : 0);
@@ -43,13 +55,12 @@ const SPARKS = Array.from({ length: 16 }, (_, index) => {
 
 /** The Doomverse entrance: a rift tearing open, AVENGERS vs DOOM panels slamming in, then the event logo. */
 export function DoomIntro({ id, date, venue }: { id: string; date: string; venue: string }) {
-  // The 3.5s timeline in doom-intro.css, started 850ms in (where the rift opens).
-  const length = 2650;
-  const script = `(${boot.toString()})(${JSON.stringify(`doom-intro:${id}`)},${length})`;
+  // The 4.2s timeline in doom-intro.css, started 1020ms in (where the rift opens).
+  const length = 3180;
+  const script = `(${boot.toString()})(${JSON.stringify(`doom-intro:${id}`)},${length},${JSON.stringify(IMAGES)})`;
   return <>
     {/* The event logo lands at the title slam, so fetch it straight away. */}
-    <link rel="preload" as="image" href="/images/doomverse/doomverse-logo.webp" />
-    <link rel="preload" as="image" href="/images/doomverse/doom-cloak.webp" />
+    {IMAGES.map(src => <link key={src} rel="preload" as="image" href={src} />)}
     <div className="doom-intro" aria-hidden="true" suppressHydrationWarning>
       <div className="di-shutter di-shutter-top" />
       <div className="di-shutter di-shutter-bottom" />
