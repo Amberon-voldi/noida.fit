@@ -112,8 +112,9 @@
 .doom-side::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, rgb(0 0 0 / .4) 1.1px, transparent 1.5px) 0 0 / 6px 6px; opacity: .55; mix-blend-mode: multiply; pointer-events: none; }
 .doom-side > * { position: relative; z-index: 1; }
 @media (min-width: 640px) { .doom-side { padding: 18px 20px 20px; } }
-.doom-side-doom::after { opacity: .25; }
-.doom-side-avengers { background: radial-gradient(110% 90% at 100% 50%, rgb(255 214 150 / .55), transparent 55%), linear-gradient(135deg, #a8360f, #e8661f 45%, #ffa04a 85%); clip-path: polygon(0 0, 100% 0, 92% 100%, 0 100%); }
+.doom-side-doom::after, .doom-side-avengers::after { opacity: .25; }
+@media (max-width: 639px) { .doom-versus .doom-side-avengers { background-position: 0 0, 0 0, 50% 40%, 0 0; background-size: auto, auto, auto 100%, auto; } }
+.doom-side-avengers { background: linear-gradient(90deg, rgb(28 12 6 / .8), rgb(28 12 6 / .35) 45%, rgb(28 12 6 / 0) 75%), radial-gradient(70% 60% at 90% 50%, rgb(255 160 74 / .25), transparent 70%), url("/images/doomverse/avengers-tower.webp") 0% 32% / auto 135% no-repeat, linear-gradient(135deg, #a8360f, #e8661f 45%, #ffa04a 85%); clip-path: polygon(0 0, 100% 0, 92% 100%, 0 100%); }
 .doom-side-doom { align-items: flex-end; text-align: right; background: linear-gradient(270deg, rgb(6 18 11 / .82), rgb(6 18 11 / .45) 55%, rgb(6 18 11 / .1)), radial-gradient(70% 60% at 10% 50%, rgb(116 193 147 / .3), transparent 70%), url("/images/doomverse/doom-ruins-scene.webp") 30% 45% / cover no-repeat, linear-gradient(315deg, #123a24, #2b7a4b 45%, #4fae74 85%); clip-path: polygon(8% 0, 100% 0, 100% 100%, 0 100%); }
 .doom-side-icon { width: 24px; height: 24px; margin-bottom: 4px; color: #fff; filter: drop-shadow(2px 2px 0 #000); }
 .doom-side-tag { align-self: flex-start; padding: 2px 7px; background: #000; color: var(--doom-bone); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 9px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
@@ -124,7 +125,7 @@
 .doom-join { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; margin-top: 10px; padding: 0 12px; border: 2px solid #000; background: var(--doom-bone); color: #0d1f14; font-size: 12px; font-style: italic; font-weight: 900; letter-spacing: .02em; text-transform: uppercase; box-shadow: 3px 3px 0 #000; cursor: pointer; transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out); }
 .doom-join { align-self: flex-start; }
 .doom-side-doom .doom-join { align-self: flex-end; }
-.doom-side-doom .doom-side-count { color: rgb(227 231 228 / .85); text-shadow: 1px 1px 0 #000; }
+.doom-side-doom .doom-side-count, .doom-side-avengers .doom-side-count { color: rgb(227 231 228 / .85); text-shadow: 1px 1px 0 #000; }
 .doom-join svg { width: 15px; height: 15px; flex-shrink: 0; }
 .doom-join:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 #000; }
 .doom-join:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #000; }
@@ -146,7 +147,7 @@
 .event-page[data-event-theme="doom"] .button-primary:hover { background: linear-gradient(180deg, #4aa86f, #2f7d4f); }
 
 /* Checkout: the side picker in team colours. */
-.team-choice[data-side="avengers"][aria-checked="true"] { border-color: #e8661f; background: linear-gradient(135deg, #a8360f, #e8661f 60%, #ffa04a); color: #fff; text-shadow: 1px 1px 0 #000; }
+.team-choice[data-side="avengers"][aria-checked="true"] { border-color: #e8661f; background: linear-gradient(90deg, rgb(28 12 6 / .45), rgb(28 12 6 / .6)), url("/images/doomverse/avengers-tower.webp") 50% 35% / cover, #a8360f; color: #fff; text-shadow: 1px 1px 0 #000; }
 .team-choice[data-side="doom"][aria-checked="true"] { border-color: #4fae74; background: linear-gradient(90deg, rgb(6 18 11 / .35), rgb(6 18 11 / .55)), url("/images/doomverse/doom-ruins-scene.webp") 30% 45% / cover, #1f5c3a; color: #fff; text-shadow: 1px 1px 0 #000; }
 
 @media (prefers-reduced-motion: reduce) {
