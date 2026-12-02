@@ -146,3 +146,9 @@
   .doom-sfx, .doom-clock-label::before { animation: none; }
   .event-page[data-event-theme="doom"] .detail-hero-title, .event-page[data-event-theme="doom"] [data-countdown="soon"] > span { animation: none; }
 }
+
+/* No cookie notice on a Doomverse page: it is information only (the site sets just its sign-in cookie),
+   so nothing is lost, and it would sit over the floating Get ticket bar. It still shows on other pages. */
+body:has(.event-page[data-event-theme="doom"]) .cookie-notice { display: none; }
+html:has(.event-page[data-event-theme="doom"]):has([data-cookie-notice]) { scroll-padding-bottom: calc(var(--dock-clearance) + var(--booking-bar-height) + 16px); }
+@media (min-width: 1024px) { html:has(.event-page[data-event-theme="doom"]):has([data-cookie-notice]) { scroll-padding-bottom: 0; } }
