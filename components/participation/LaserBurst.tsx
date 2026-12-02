@@ -75,7 +75,7 @@ export function LaserBurst({ theme = "laser" }: { theme?: BurstTheme }) {
       <div className="doom-burst-flash" />
       <div className="doom-burst-hit" style={{ left: x || "50%", top: y || "55%" }}>
         <span className="doom-burst-ring" /><span className="doom-burst-ring doom-burst-ring-late" />
-        {PIECES.slice(0, 14).map(index => <span key={index} className="doom-burst-spark" style={{ "--dx": `${Math.cos(index * 0.45) * (110 + (index % 3) * 60)}px`, "--dy": `${Math.sin(index * 0.45) * (110 + (index % 3) * 60)}px`, "--c": ["#e6703a", "#bdb6ab", "#ffb27a"][index % 3] } as React.CSSProperties} />)}
+        {PIECES.slice(0, 14).map(index => <span key={index} className="doom-burst-spark" style={{ "--dx": `${Math.cos(index * 0.45) * (110 + (index % 3) * 60)}px`, "--dy": `${Math.sin(index * 0.45) * (110 + (index % 3) * 60)}px`, "--c": ["#74c193", "#c9cfd3", "#3f9a63"][index % 3] } as React.CSSProperties} />)}
         <span className="doom-burst-star"><b>{DOOM_WORDS[(run.count - 1 + DOOM_WORDS.length) % DOOM_WORDS.length]}</b></span>
       </div>
     </>}

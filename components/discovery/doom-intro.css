@@ -2,7 +2,7 @@
    one 3.5s timeline, entered 850ms in: rift, flash and sparks, AVENGERS vs DOOM panels, the title slam, then the
    shutters part onto the page. Percentages below are of 3500ms. */
 .doom-intro {
-  --di-ember: #d9622b; --di-blood: #7d1a1a; --di-iron: #2e4536; --di-bone: #ece6da; --di-ink: #0a0908;
+  --di-green: #3f9a63; --di-green-deep: #143823; --di-green-light: #74c193; --di-steel: #9aa1a8; --di-bone: #e3e7e4; --di-ink: #090b0a;
   --di-halftone: radial-gradient(circle, rgb(0 0 0 / .5) 1.2px, transparent 1.6px) 0 0 / 6px 6px;
   display: none; position: fixed; inset: 0; z-index: 2000; overflow: hidden; isolation: isolate;
   color: #fff; font-family: var(--font-geist-sans), system-ui, sans-serif; -webkit-tap-highlight-color: transparent; cursor: pointer;
@@ -16,9 +16,9 @@ html:has(.doom-intro[data-play]) { overflow: hidden; }
 /* The timeline starts 850ms in, where the rift opens: the first part was a breach alert, since removed. */
 .doom-intro * { animation-delay: -850ms; }
 /* Two halves of the black curtain, which part at the end. */
-.di-shutter { position: absolute; inset-inline: 0; height: 50.5%; background: radial-gradient(90% 70% at 50% 100%, rgb(125 26 26 / .22), transparent 70%), var(--di-ink); animation-name: di-shutter-top; }
+.di-shutter { position: absolute; inset-inline: 0; height: 50.5%; background: radial-gradient(90% 70% at 50% 100%, rgb(70 76 82 / .25), transparent 70%), var(--di-ink); animation-name: di-shutter-top; }
 .di-shutter-top { top: 0; }
-.di-shutter-bottom { bottom: 0; animation-name: di-shutter-bottom; background: radial-gradient(110% 80% at 50% 100%, rgb(170 55 20 / .3), transparent 70%), var(--di-ink); }
+.di-shutter-bottom { bottom: 0; animation-name: di-shutter-bottom; background: radial-gradient(110% 80% at 50% 100%, rgb(31 92 58 / .4), transparent 70%), var(--di-ink); }
 @keyframes di-shutter-top { 0%, 81.4% { transform: none; animation-timing-function: cubic-bezier(.7, 0, .3, 1); } 95.7%, 100% { transform: translateY(-101%); } }
 @keyframes di-shutter-bottom { 0%, 81.4% { transform: none; animation-timing-function: cubic-bezier(.7, 0, .3, 1); } 95.7%, 100% { transform: translateY(101%); } }
 
@@ -34,20 +34,20 @@ html:has(.doom-intro[data-play]) { overflow: hidden; }
 }
 
 /* Smoke rolling across the stage. */
-.di-smoke { position: absolute; width: 140vmax; height: 70vmax; border-radius: 50%; background: radial-gradient(closest-side, rgb(130 120 110 / .28), rgb(80 72 66 / .1) 60%, transparent); filter: blur(30px); animation-name: di-smoke; }
+.di-smoke { position: absolute; width: 140vmax; height: 70vmax; border-radius: 50%; background: radial-gradient(closest-side, rgb(115 122 118 / .28), rgb(70 78 74 / .1) 60%, transparent); filter: blur(30px); animation-name: di-smoke; }
 .di-smoke-1 { top: -30vmax; left: -60vmax; }
-.di-smoke-2 { bottom: -35vmax; left: -20vmax; background: radial-gradient(closest-side, rgb(150 70 40 / .25), rgb(90 50 35 / .1) 60%, transparent); animation-name: di-smoke-2; }
+.di-smoke-2 { bottom: -35vmax; left: -20vmax; background: radial-gradient(closest-side, rgb(40 110 70 / .3), rgb(25 70 45 / .12) 60%, transparent); animation-name: di-smoke-2; }
 @keyframes di-smoke { 0% { transform: translateX(0) scale(1); } 100% { transform: translateX(30vmax) scale(1.25); } }
 @keyframes di-smoke-2 { 0% { transform: translateX(0) scale(1); } 100% { transform: translateX(-25vmax) scale(1.2); } }
 
-/* The rift: an ember fissure down the middle that tears wide, then a fire flash. */
-.di-rift { position: absolute; left: 50%; top: 50%; width: 3px; height: 0; transform: translate(-50%, -50%); border-radius: 999px; background: linear-gradient(90deg, transparent, var(--di-ember) 30%, #ffe2c4 50%, var(--di-ember) 70%, transparent); box-shadow: 0 0 26px 8px rgb(217 98 43 / .5), 0 0 90px 30px rgb(125 26 26 / .45); animation-name: di-rift; }
+/* The rift: a crack of Doom's green sorcery down the middle that tears wide, then a green flash. */
+.di-rift { position: absolute; left: 50%; top: 50%; width: 3px; height: 0; transform: translate(-50%, -50%); border-radius: 999px; background: linear-gradient(90deg, transparent, var(--di-green) 30%, #d9f2e2 50%, var(--di-green) 70%, transparent); box-shadow: 0 0 26px 8px rgb(63 154 99 / .5), 0 0 90px 30px rgb(20 56 35 / .6); animation-name: di-rift; }
 @keyframes di-rift {
   0%, 24.3% { height: 0; width: 3px; opacity: 0; }
   25% { opacity: 1; height: 10vh; } 31% { height: 120vh; width: 4px; } 35.7% { width: 46vw; height: 120vh; opacity: 1; }
   38% { width: 120vw; opacity: 0; } 100% { opacity: 0; }
 }
-.di-flash { position: absolute; inset: 0; background: radial-gradient(circle, #ffd2a8, #c4532a 45%, #2a0d07); opacity: 0; animation-name: di-flash; }
+.di-flash { position: absolute; inset: 0; background: radial-gradient(circle, #c8ecd5, #2f7d4f 45%, #06110a); opacity: 0; animation-name: di-flash; }
 @keyframes di-flash { 0%, 35.4% { opacity: 0; } 36% { opacity: .8; } 41.4%, 100% { opacity: 0; } }
 
 /* Sparks thrown out of the rift. */
@@ -60,29 +60,29 @@ html:has(.doom-intro[data-play]) { overflow: hidden; }
 .di-panel::after { content: ""; position: absolute; inset: 0; background: var(--di-halftone); mix-blend-mode: multiply; pointer-events: none; }
 .di-panel b { position: relative; z-index: 1; color: var(--di-bone); font-size: clamp(3rem, 15vw, 9.5rem); font-style: italic; font-weight: 900; letter-spacing: -.03em; line-height: .9; text-transform: uppercase; -webkit-text-stroke: 3px #000; paint-order: stroke fill; text-shadow: 7px 7px 0 #000; }
 .di-panel-tag { position: relative; z-index: 1; padding: 4px 10px; background: #000; color: var(--di-bone); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 11px; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; }
-.di-panel-a { top: 0; height: 52%; flex-direction: column; align-items: flex-start; justify-content: flex-end; padding-bottom: 7vh; background: radial-gradient(90% 80% at 10% 90%, rgb(217 98 43 / .5), transparent 60%), linear-gradient(135deg, #1f120c, #4d2412 55%, #7a3417); clip-path: polygon(0 0, 100% 0, 100% 78%, 0 100%); animation-name: di-panel-a; }
-.di-panel-d { bottom: 0; height: 52%; flex-direction: column; align-items: flex-end; justify-content: flex-start; padding-top: 7vh; background: radial-gradient(90% 80% at 90% 10%, rgb(90 130 100 / .35), transparent 60%), linear-gradient(315deg, #070a08, #142019 55%, var(--di-iron)); clip-path: polygon(0 22%, 100% 0, 100% 100%, 0 100%); animation-name: di-panel-d; }
+.di-panel-a { top: 0; height: 52%; flex-direction: column; align-items: flex-start; justify-content: flex-end; padding-bottom: 7vh; background: radial-gradient(90% 80% at 10% 90%, rgb(160 70 30 / .38), transparent 60%), linear-gradient(135deg, #170d09, #3a1c0f 55%, #5a2813); clip-path: polygon(0 0, 100% 0, 100% 78%, 0 100%); animation-name: di-panel-a; }
+.di-panel-d { bottom: 0; height: 52%; flex-direction: column; align-items: flex-end; justify-content: flex-start; padding-top: 7vh; background: radial-gradient(90% 80% at 90% 10%, rgb(116 193 147 / .35), transparent 60%), linear-gradient(315deg, #06100a, var(--di-green-deep) 50%, #2b7247); clip-path: polygon(0 22%, 100% 0, 100% 100%, 0 100%); animation-name: di-panel-d; }
 @keyframes di-panel-a { 0%, 38.6% { transform: translateX(-110%) skewX(-10deg); } 42.9% { transform: translateX(3%) skewX(0); } 45% { transform: translateX(0); } 58.6% { transform: translateX(0); opacity: 1; } 62% { transform: translateY(-110%) rotate(-4deg); opacity: 0; } 100% { opacity: 0; } }
 @keyframes di-panel-d { 0%, 39.5% { transform: translateX(110%) skewX(-10deg); } 43.8% { transform: translateX(-3%) skewX(0); } 45.9% { transform: translateX(0); } 58.6% { transform: translateX(0); opacity: 1; } 62% { transform: translateY(110%) rotate(4deg); opacity: 0; } 100% { opacity: 0; } }
 
 /* VS: a comic starburst that punches in on the seam. */
-.di-vs { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: clamp(120px, 30vw, 220px); aspect-ratio: 1; margin: calc(clamp(120px, 30vw, 220px) / -2) 0 0 calc(clamp(120px, 30vw, 220px) / -2); background: radial-gradient(circle, #e6a77d, #b8492a 50%, #4a140b); clip-path: polygon(50% 0, 61% 30%, 95% 18%, 72% 45%, 100% 58%, 68% 64%, 80% 98%, 50% 74%, 22% 100%, 31% 66%, 0 62%, 27% 46%, 5% 20%, 38% 32%); animation-name: di-vs; }
-.di-vs span { color: var(--di-bone); font-size: clamp(2.4rem, 9vw, 4.6rem); font-style: italic; font-weight: 900; -webkit-text-stroke: 2px #000; paint-order: stroke fill; text-shadow: 4px 4px 0 #000; transform: rotate(-8deg); }
+.di-vs { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: clamp(120px, 30vw, 220px); aspect-ratio: 1; margin: calc(clamp(120px, 30vw, 220px) / -2) 0 0 calc(clamp(120px, 30vw, 220px) / -2); background: radial-gradient(circle, #f1f3f4, #9aa1a8 50%, #3a4045); clip-path: polygon(50% 0, 61% 30%, 95% 18%, 72% 45%, 100% 58%, 68% 64%, 80% 98%, 50% 74%, 22% 100%, 31% 66%, 0 62%, 27% 46%, 5% 20%, 38% 32%); animation-name: di-vs; }
+.di-vs span { color: #1f5c3a; font-size: clamp(2.4rem, 9vw, 4.6rem); font-style: italic; font-weight: 900; -webkit-text-stroke: 2px #000; paint-order: stroke fill; text-shadow: 4px 4px 0 #000; transform: rotate(-8deg); }
 @keyframes di-vs { 0%, 44.3% { transform: scale(0) rotate(-40deg); } 48% { transform: scale(1.35) rotate(8deg); } 50% { transform: scale(1) rotate(0); } 58.6% { transform: scale(1); opacity: 1; } 61.4% { transform: scale(3.2) rotate(20deg); opacity: 0; } 100% { opacity: 0; } }
 
 /* Shockwave ring. */
-.di-wave { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px; border: 6px solid rgb(150 140 130 / .6); filter: blur(1.5px); border-radius: 50%; opacity: 0; animation-name: di-wave; }
+.di-wave { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px; border: 6px solid rgb(116 193 147 / .55); filter: blur(1.5px); border-radius: 50%; opacity: 0; animation-name: di-wave; }
 @keyframes di-wave { 0%, 45.7% { transform: scale(.2); opacity: 0; } 46.5% { opacity: .9; } 60% { transform: scale(40); opacity: 0; } 100% { opacity: 0; } }
 
-/* The title slam: bone-and-iron DOOMVERSE out of the smoke, then the subtitle and date. */
+/* The title slam: steel DOOMVERSE out of green smoke, then the subtitle and date. */
 .di-title { position: absolute; left: 50%; top: 50%; display: flex; flex-direction: column; align-items: center; gap: 10px; width: 96vw; transform: translate(-50%, -50%); text-align: center; animation-name: di-title; }
-.di-title b { position: relative; font-size: clamp(2.8rem, 14vw, 10rem); font-weight: 900; letter-spacing: -.04em; line-height: .9; background: linear-gradient(180deg, #f6f1e8 10%, #d6cdbf 46%, #7f766b 52%, #e9e2d6 92%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 0 #000) drop-shadow(0 18px 30px rgb(0 0 0 / .9)) drop-shadow(0 0 30px rgb(217 98 43 / .25)); }
-.di-title-sub { padding: 5px 14px; background: var(--di-blood); color: var(--di-bone); font-size: clamp(14px, 4vw, 22px); font-style: italic; font-weight: 900; letter-spacing: .24em; text-transform: uppercase; box-shadow: 4px 4px 0 #000; animation-name: di-title-sub; }
-.di-title small { color: rgb(236 230 218 / .65); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 11px; letter-spacing: .22em; text-transform: uppercase; animation-name: di-title-meta; }
+.di-title b { position: relative; font-size: clamp(2.8rem, 14vw, 10rem); font-weight: 900; letter-spacing: -.04em; line-height: .9; background: linear-gradient(180deg, #f4f6f7 10%, #c9cfd3 46%, #6d757b 52%, #e3e8ea 92%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 0 #000) drop-shadow(0 18px 30px rgb(0 0 0 / .9)) drop-shadow(0 0 34px rgb(63 154 99 / .45)); }
+.di-title-sub { padding: 5px 14px; background: linear-gradient(180deg, #3f9a63, #1f5c3a); color: #f1f5f2; font-size: clamp(14px, 4vw, 22px); font-style: italic; font-weight: 900; letter-spacing: .24em; text-transform: uppercase; box-shadow: 4px 4px 0 #000; animation-name: di-title-sub; }
+.di-title small { color: rgb(227 231 228 / .65); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 11px; letter-spacing: .22em; text-transform: uppercase; animation-name: di-title-meta; }
 @keyframes di-title { 0%, 61.4% { transform: translate(-50%, -50%) scale(4); opacity: 0; } 64.3% { transform: translate(-50%, -50%) scale(.94); opacity: 1; } 66% { transform: translate(-50%, -50%) scale(1.03); } 68.6% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1.06); opacity: 1; } }
 @keyframes di-title-sub { 0%, 64.3% { transform: translateY(16px) skewX(-12deg); opacity: 0; } 67.1% { transform: translateY(0) skewX(-12deg); opacity: 1; } 100% { transform: skewX(-12deg); opacity: 1; } }
 @keyframes di-title-meta { 0%, 67.1% { opacity: 0; letter-spacing: .6em; } 71.4%, 100% { opacity: 1; letter-spacing: .22em; } }
 
-.di-skip { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); color: rgb(236 230 218 / .45); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; }
+.di-skip { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); color: rgb(227 231 228 / .45); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; }
 
 @media (prefers-reduced-motion: reduce) { .doom-intro { display: none !important; } }

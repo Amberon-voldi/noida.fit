@@ -38,7 +38,7 @@ function boot(key: string, length: number) {
 const SPARKS = Array.from({ length: 16 }, (_, index) => {
   const angle = (index / 16) * Math.PI * 2 + (index % 2 ? .18 : 0);
   const reach = 140 + (index % 4) * 70;
-  return { x: Math.round(Math.cos(angle) * reach), y: Math.round(Math.sin(angle) * reach), hue: index % 3 === 0 ? "#e6703a" : index % 3 === 1 ? "#bdb6ab" : "#ffb27a" };
+  return { x: Math.round(Math.cos(angle) * reach), y: Math.round(Math.sin(angle) * reach), hue: index % 3 === 0 ? "#74c193" : index % 3 === 1 ? "#c9cfd3" : "#3f9a63" };
 });
 
 /** The Doomverse entrance: a rift tearing open, AVENGERS vs DOOM panels slamming in, then the title. */
