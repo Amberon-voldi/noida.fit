@@ -40,6 +40,11 @@ html:has(.doom-intro[data-play]) { overflow: hidden; }
 @keyframes di-smoke { 0% { transform: translateX(0) scale(1); } 100% { transform: translateX(30vmax) scale(1.25); } }
 @keyframes di-smoke-2 { 0% { transform: translateX(0) scale(1); } 100% { transform: translateX(-25vmax) scale(1.2); } }
 
+/* Ruins along the bottom, and the hooded figure rising behind the title (original artwork). */
+.di-ruins { position: absolute; inset-inline: 0; bottom: 0; height: 24vh; background: url("/images/doomverse/ruins.svg") bottom / 100% 100% no-repeat; }
+.di-figure { position: absolute; left: 50%; bottom: 6vh; height: min(64vh, 520px); aspect-ratio: 200 / 320; background: url("/images/doomverse/hooded-figure.svg") bottom / contain no-repeat; filter: drop-shadow(0 0 40px rgb(63 154 99 / .5)); opacity: 0; animation-name: di-figure; }
+@keyframes di-figure { 0%, 58.6% { transform: translate(-50%, 18%) scale(.9); opacity: 0; } 66% { transform: translate(-50%, 0) scale(1); opacity: .55; } 100% { transform: translate(-50%, -2%) scale(1.03); opacity: .5; } }
+
 /* The rift: a crack of Doom's green sorcery down the middle that tears wide, then a green flash. */
 .di-rift { position: absolute; left: 50%; top: 50%; width: 3px; height: 0; transform: translate(-50%, -50%); border-radius: 999px; background: linear-gradient(90deg, transparent, var(--di-green) 30%, #d9f2e2 50%, var(--di-green) 70%, transparent); box-shadow: 0 0 26px 8px rgb(63 154 99 / .5), 0 0 90px 30px rgb(20 56 35 / .6); animation-name: di-rift; }
 @keyframes di-rift {

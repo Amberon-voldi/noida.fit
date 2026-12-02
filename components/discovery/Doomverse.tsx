@@ -23,6 +23,7 @@ const EMBERS = Array.from({ length: 7 }, (_, index) => ({
 export function DoomAtmosphere() {
   return (
     <div className="doom-atmosphere" aria-hidden="true">
+      <span className="doom-ruins" />
       <span className="doom-smoke doom-smoke-1" /><span className="doom-smoke doom-smoke-2" /><span className="doom-smoke doom-smoke-3" />
       {ASH.map((ash, index) => (
         <span key={`a${index}`} className="doom-ash" style={{ left: `${ash.left}%`, width: ash.size, height: ash.size, animationDuration: `${ash.duration}s`, animationDelay: `${ash.delay}s`, "--sway": `${ash.sway}px` } as CSSProperties} />

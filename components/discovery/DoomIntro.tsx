@@ -52,6 +52,8 @@ export function DoomIntro({ id, date, venue }: { id: string; date: string; venue
       <div className="di-shutter di-shutter-bottom" />
       <div className="di-stage">
         <span className="di-smoke di-smoke-1" /><span className="di-smoke di-smoke-2" />
+        <span className="di-ruins" />
+        <span className="di-figure" />
         <div className="di-rift" />
         <div className="di-flash" />
         <div className="di-sparks">{SPARKS.map((spark, index) => <span key={index} style={{ "--x": `${spark.x}px`, "--y": `${spark.y}px`, "--c": spark.hue } as CSSProperties} />)}</div>

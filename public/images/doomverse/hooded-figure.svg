@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 320" width="200" height="320">
+  <!-- Original artwork for noida.fit's Doomverse event: a hooded, caped figure. Not a depiction of any licensed character. -->
+  <defs>
+    <linearGradient id="cape" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b7247"/>
+      <stop offset=".55" stop-color="#1f5c3a"/>
+      <stop offset="1" stop-color="#0d2a19"/>
+    </linearGradient>
+    <linearGradient id="hood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3f9a63"/>
+      <stop offset="1" stop-color="#143823"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c9cfd3"/>
+      <stop offset=".5" stop-color="#6d757b"/>
+      <stop offset="1" stop-color="#2e3337"/>
+    </linearGradient>
+    <radialGradient id="eyes" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#d9f2e2"/>
+      <stop offset=".4" stop-color="#74c193"/>
+      <stop offset="1" stop-color="#74c193" stop-opacity="0"/>
+    </radialGradient>
+    <style>
+      .billow { transform-origin: 100px 60px; animation: billow 5.5s ease-in-out infinite; }
+      @keyframes billow { 0%, 100% { transform: skewX(0deg) scaleX(1); } 50% { transform: skewX(-4deg) scaleX(1.04); } }
+      .glow { animation: glow 3.2s ease-in-out infinite; }
+      @keyframes glow { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .billow, .glow { animation: none; } }
+    </style>
+  </defs>
+  <!-- Cape: wide, tattered at the hem. -->
+  <g class="billow">
+    <path fill="url(#cape)" d="M100 52 C70 56 56 88 52 124 C44 186 26 246 6 304 L22 298 L30 314 L46 300 L58 318 L74 302 L88 316 L100 304 L114 318 L128 302 L142 316 L156 300 L170 314 L180 298 L196 306 C176 248 158 188 150 124 C146 88 130 56 100 52 Z"/>
+    <path fill="#0a1a10" opacity=".45" d="M100 60 C88 120 84 200 74 302 L88 316 L100 304 C102 220 104 140 100 60 Z"/>
+    <path fill="#0a1a10" opacity=".3" d="M128 80 C136 150 150 230 170 314 L180 298 L196 306 C176 248 158 188 150 124 C146 100 138 86 128 80 Z"/>
+  </g>
+  <!-- Steel pauldrons under the hood. -->
+  <path fill="url(#steel)" d="M64 104 C76 92 124 92 136 104 L144 128 C128 120 72 120 56 128 Z"/>
+  <!-- Hood. -->
+  <path fill="url(#hood)" d="M100 8 C76 8 62 30 62 58 C62 80 70 98 80 108 L120 108 C130 98 138 80 138 58 C138 30 124 8 100 8 Z"/>
+  <path fill="#06100a" d="M100 34 C86 34 78 48 78 62 C78 80 88 94 100 98 C112 94 122 80 122 62 C122 48 114 34 100 34 Z"/>
+  <!-- Two faint eyes in the dark of the hood. -->
+  <g class="glow">
+    <ellipse cx="91" cy="62" rx="7" ry="3" fill="url(#eyes)"/>
+    <ellipse cx="109" cy="62" rx="7" ry="3" fill="url(#eyes)"/>
+  </g>
+</svg>
