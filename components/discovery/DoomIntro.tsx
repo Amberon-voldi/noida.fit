@@ -49,6 +49,7 @@ export function DoomIntro({ id, date, venue }: { id: string; date: string; venue
   return <>
     {/* The event logo lands at the title slam, so fetch it straight away. */}
     <link rel="preload" as="image" href="/images/doomverse/doomverse-logo.webp" />
+    <link rel="preload" as="image" href="/images/doomverse/doom-cloak.webp" />
     <div className="doom-intro" aria-hidden="true" suppressHydrationWarning>
       <div className="di-shutter di-shutter-top" />
       <div className="di-shutter di-shutter-bottom" />
