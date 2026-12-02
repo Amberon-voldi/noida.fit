@@ -41,12 +41,14 @@ const SPARKS = Array.from({ length: 16 }, (_, index) => {
   return { x: Math.round(Math.cos(angle) * reach), y: Math.round(Math.sin(angle) * reach), hue: index % 3 === 0 ? "#74c193" : index % 3 === 1 ? "#c9cfd3" : "#3f9a63" };
 });
 
-/** The Doomverse entrance: a rift tearing open, AVENGERS vs DOOM panels slamming in, then the title. */
+/** The Doomverse entrance: a rift tearing open, AVENGERS vs DOOM panels slamming in, then the event logo. */
 export function DoomIntro({ id, date, venue }: { id: string; date: string; venue: string }) {
   // The 3.5s timeline in doom-intro.css, started 850ms in (where the rift opens).
   const length = 2650;
   const script = `(${boot.toString()})(${JSON.stringify(`doom-intro:${id}`)},${length})`;
   return <>
+    {/* The event logo lands at the title slam, so fetch it straight away. */}
+    <link rel="preload" as="image" href="/images/doomverse/doomverse-logo.webp" />
     <div className="doom-intro" aria-hidden="true" suppressHydrationWarning>
       <div className="di-shutter di-shutter-top" />
       <div className="di-shutter di-shutter-bottom" />
@@ -62,8 +64,7 @@ export function DoomIntro({ id, date, venue }: { id: string; date: string; venue
         <div className="di-vs"><span>VS</span></div>
         <div className="di-wave" />
         <div className="di-title">
-          <b>DOOMVERSE</b>
-          <span className="di-title-sub">The Fit Fest</span>
+          <span className="di-logo" role="img" aria-label="Doomverse: The Fit Fest" />
           <small>{date} · {venue} · Whatever it takes</small>
         </div>
         <span className="di-skip">Tap to skip</span>

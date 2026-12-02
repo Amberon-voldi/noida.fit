@@ -47,6 +47,33 @@
 /* Title: heavy steel-white capitals with a faint green cast, smoke behind. */
 .event-page[data-event-theme="doom"] .detail-hero-title { color: var(--doom-bone); font-weight: 900; letter-spacing: -.01em; text-transform: uppercase; text-shadow: 0 2px 0 #000, 0 12px 34px rgb(0 0 0 / .85), 0 0 42px rgb(63 154 99 / .22); }
 .event-page[data-event-theme="doom"] .event-meta-activity { color: var(--doom-green-light); }
+/* Every 7 seconds the title glitches into the event logo for about a second, then glitches back. */
+.event-page[data-event-theme="doom"] .detail-hero-title { position: relative; }
+.event-page[data-event-theme="doom"] .detail-hero-title::after { content: ""; position: absolute; left: 0; top: 50%; width: min(100%, 600px); height: 205%; background: url("/images/doomverse/doomverse-logo.webp") left center / contain no-repeat; opacity: 0; pointer-events: none; transform: translateY(-50%); filter: drop-shadow(0 10px 20px rgb(0 0 0 / .85)); }
+@media (prefers-reduced-motion: no-preference) {
+  .event-page[data-event-theme="doom"] .detail-hero-title { animation: doom-title-swap 7s steps(1) infinite; }
+  .event-page[data-event-theme="doom"] .detail-hero-title::after { animation: doom-logo-swap 7s steps(1) infinite; }
+}
+@keyframes doom-title-swap {
+  0%, 77.9% { color: var(--doom-bone); transform: none; clip-path: none; }
+  78% { color: var(--doom-bone); transform: translate(-5px, 1px) skewX(-10deg); clip-path: inset(0 0 40% 0); }
+  78.8% { color: var(--doom-bone); transform: translate(4px, 0); clip-path: inset(55% 0 0 0); }
+  79.5% { color: transparent; text-shadow: none; transform: none; clip-path: none; }
+  92.4% { color: var(--doom-bone); transform: translate(5px, -1px) skewX(8deg); clip-path: inset(45% 0 0 0); }
+  93.2% { color: var(--doom-bone); transform: translate(-3px, 0); clip-path: inset(0 0 50% 0); }
+  94%, 100% { color: var(--doom-bone); transform: none; clip-path: none; }
+}
+@keyframes doom-logo-swap {
+  0%, 77.9% { opacity: 0; }
+  78% { opacity: .75; transform: translate(10px, -50%); clip-path: inset(50% 0 0 0); }
+  78.8% { opacity: .9; transform: translate(-6px, -50%); clip-path: inset(0 0 45% 0); }
+  79.5% { opacity: 1; transform: translateY(-50%); clip-path: none; }
+  80.3% { transform: translate(-3px, -50%) skewX(-4deg); }
+  81% { transform: translateY(-50%); }
+  92.4% { opacity: .8; transform: translate(-10px, -50%); clip-path: inset(0 0 55% 0); }
+  93.2% { opacity: .6; transform: translate(6px, -50%); clip-path: inset(50% 0 0 0); }
+  94%, 100% { opacity: 0; clip-path: none; transform: translateY(-50%); }
+}
 .event-page[data-event-theme="doom"] .event-meta-activity::before { box-shadow: none; }
 
 /* Doomsday clock: a steel plate with Doom-green digits. */
