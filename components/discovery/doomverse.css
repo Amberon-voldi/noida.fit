@@ -27,7 +27,6 @@
 .doom-ruins { position: fixed; inset-inline: 0; bottom: 0; height: clamp(80px, 18vh, 190px); background: url("/images/doomverse/ruins.svg") bottom / 100% 100% no-repeat; opacity: .9; }
 .doom-ruins::before { content: ""; position: absolute; inset: -60% 0 0; background: radial-gradient(70% 60% at 50% 100%, rgb(31 92 58 / .35), transparent 70%); }
 .event-page[data-event-theme="doom"] .detail-hero::before { content: ""; position: absolute; inset-inline: 0; bottom: var(--hero-strip); z-index: 1; height: 30%; background: url("/images/doomverse/ruins.svg") bottom / 100% 100% no-repeat; pointer-events: none; }
-.doom-side-doom::before { content: ""; position: absolute; right: -6px; bottom: -26px; width: 110px; height: 176px; background: url("/images/doomverse/hooded-figure.svg") bottom / contain no-repeat; opacity: .3; filter: brightness(.55); pointer-events: none; }
 
 /* Smoke, ash and embers. */
 .doom-atmosphere { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
@@ -113,8 +112,9 @@
 .doom-side::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, rgb(0 0 0 / .4) 1.1px, transparent 1.5px) 0 0 / 6px 6px; opacity: .55; mix-blend-mode: multiply; pointer-events: none; }
 .doom-side > * { position: relative; z-index: 1; }
 @media (min-width: 640px) { .doom-side { padding: 18px 20px 20px; } }
+.doom-side-doom::after { opacity: .25; }
 .doom-side-avengers { background: radial-gradient(110% 90% at 100% 50%, rgb(255 214 150 / .55), transparent 55%), linear-gradient(135deg, #a8360f, #e8661f 45%, #ffa04a 85%); clip-path: polygon(0 0, 100% 0, 92% 100%, 0 100%); }
-.doom-side-doom { align-items: flex-end; text-align: right; background: radial-gradient(110% 90% at 0% 50%, rgb(190 240 205 / .5), transparent 55%), linear-gradient(315deg, #123a24, #2b7a4b 45%, #4fae74 85%); clip-path: polygon(8% 0, 100% 0, 100% 100%, 0 100%); }
+.doom-side-doom { align-items: flex-end; text-align: right; background: linear-gradient(270deg, rgb(6 18 11 / .82), rgb(6 18 11 / .45) 55%, rgb(6 18 11 / .1)), radial-gradient(70% 60% at 10% 50%, rgb(116 193 147 / .3), transparent 70%), url("/images/doomverse/doom-ruins-scene.webp") 30% 45% / cover no-repeat, linear-gradient(315deg, #123a24, #2b7a4b 45%, #4fae74 85%); clip-path: polygon(8% 0, 100% 0, 100% 100%, 0 100%); }
 .doom-side-icon { width: 24px; height: 24px; margin-bottom: 4px; color: #fff; filter: drop-shadow(2px 2px 0 #000); }
 .doom-side-tag { align-self: flex-start; padding: 2px 7px; background: #000; color: var(--doom-bone); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 9px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
 .doom-side-doom .doom-side-tag { align-self: flex-end; }
@@ -124,6 +124,7 @@
 .doom-join { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; margin-top: 10px; padding: 0 12px; border: 2px solid #000; background: var(--doom-bone); color: #0d1f14; font-size: 12px; font-style: italic; font-weight: 900; letter-spacing: .02em; text-transform: uppercase; box-shadow: 3px 3px 0 #000; cursor: pointer; transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out); }
 .doom-join { align-self: flex-start; }
 .doom-side-doom .doom-join { align-self: flex-end; }
+.doom-side-doom .doom-side-count { color: rgb(227 231 228 / .85); text-shadow: 1px 1px 0 #000; }
 .doom-join svg { width: 15px; height: 15px; flex-shrink: 0; }
 .doom-join:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 #000; }
 .doom-join:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #000; }
