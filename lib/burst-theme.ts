@@ -12,3 +12,13 @@ export function burstThemeFor(event: { tags?: string[]; title?: string; category
   if (event.category === "running" || /\brun\b|marathon|5k|10k/.test(title)) return "run";
   return null;
 }
+
+/** A whole-page look for an event (app/(site)/event/[slug]/event-page.css). */
+export type PageTheme = "doom";
+
+/** The event's page theme: its tag ("theme-doom"), else a Doomverse or doomsday title. */
+export function pageThemeFor(event: { tags?: string[]; title?: string }): PageTheme | null {
+  const tags = (event.tags ?? []).map(tag => tag.toLowerCase());
+  if (tags.includes("theme-doom") || /doomverse|doomsday/i.test(event.title ?? "")) return "doom";
+  return null;
+}
