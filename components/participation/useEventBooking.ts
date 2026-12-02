@@ -62,6 +62,9 @@ function postToGateway(action: string, fields: Record<string, string>): void {
   form.submit();
 }
 
+/** Dispatched (detail: a ticket type id) to pick that type before booking, e.g. from a "Join Team Doom" button. */
+export const CHOOSE_TIER_EVENT = "noida:choose-tier";
+
 /** RSVP (free) or ticket (paid) state and actions for one event, shared by the action panel and the mobile bar. */
 export function useEventBooking({ eventId, date, startTime, price, payOnline = false, payOnWhatsapp = false, signupClosesAt, tiers = [] }: EventBookingInput) {
   const router = useRouter();
@@ -93,6 +96,17 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
   const holdApplies = Boolean(hold?.amount) && (!tier || hold?.ticketTier === tier.id);
   const [, startNavigation] = useTransition();
   const sellsTickets = payOnline || payOnWhatsapp;
+
+  useEffect(() => {
+    const choose = (event: Event) => {
+      const id = (event as CustomEvent<string>).detail;
+      if (!tiers.some(item => item.id === id)) return;
+      setChosenTier(id);
+      setCoupon(null);
+    };
+    window.addEventListener(CHOOSE_TIER_EVENT, choose);
+    return () => window.removeEventListener(CHOOSE_TIER_EVENT, choose);
+  }, [tiers]);
 
   useEffect(() => {
     if (!confirmCancel) return;

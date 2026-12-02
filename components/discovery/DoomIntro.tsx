@@ -41,21 +41,16 @@ const SPARKS = Array.from({ length: 16 }, (_, index) => {
   return { x: Math.round(Math.cos(angle) * reach), y: Math.round(Math.sin(angle) * reach), hue: index % 3 === 0 ? "#39ff88" : index % 3 === 1 ? "#ff6a1f" : "#fff3c4" };
 });
 
-/** The Doomverse entrance: a breach alert, a rift tearing open, AVENGERS vs DOOM panels slamming in, then the title. */
+/** The Doomverse entrance: a rift tearing open, AVENGERS vs DOOM panels slamming in, then the title. */
 export function DoomIntro({ id, date, venue }: { id: string; date: string; venue: string }) {
-  const length = 3500;
+  // The 3.5s timeline in doom-intro.css, started 850ms in (where the rift opens).
+  const length = 2650;
   const script = `(${boot.toString()})(${JSON.stringify(`doom-intro:${id}`)},${length})`;
   return <>
     <div className="doom-intro" aria-hidden="true" suppressHydrationWarning>
       <div className="di-shutter di-shutter-top" />
       <div className="di-shutter di-shutter-bottom" />
       <div className="di-stage">
-        <div className="di-scan" />
-        <div className="di-alert">
-          <span className="di-alert-icon">⚠</span>
-          <span className="di-alert-text">Multiverse breach detected</span>
-          <span className="di-alert-sub">Reality integrity 13% · {venue}</span>
-        </div>
         <div className="di-rift" />
         <div className="di-flash" />
         <div className="di-sparks">{SPARKS.map((spark, index) => <span key={index} style={{ "--x": `${spark.x}px`, "--y": `${spark.y}px`, "--c": spark.hue } as CSSProperties} />)}</div>

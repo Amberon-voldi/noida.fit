@@ -62,6 +62,9 @@ export default async function EventPage({ params, searchParams }: Props) {
   const end = eventTimestamp(event, true);
   const pricing = parseEventPrice(event.price);
   const tiers = pricing.kind === "paid" ? event.tiers ?? [] : [];
+  // A Doomverse team's ticket: its cheapest ticket type named for the team ("Team Doom · General").
+  const teamTier = (name: RegExp) => tiers.filter(tier => name.test(tier.name)).sort((a, b) => a.price - b.price)[0]?.id;
+  const teamTiers = { avengers: teamTier(/avenger/i), doom: teamTier(/doom/i) };
   // Demo listings never take real money, or a booking that asks for it.
   const ticketed = pricing.kind === "paid" && !event.demo;
   const payOnline = ticketed && PAID_TICKET_BOOKING === "online" && isPayuConfigured();
@@ -122,7 +125,7 @@ export default async function EventPage({ params, searchParams }: Props) {
             ? <Suspense fallback={null}><RecapSection event={event} /></Suspense>
             : <p role="status" className="rounded-lg border border-border-strong bg-surface px-4 py-3 text-sm text-text-secondary">{event.status === "cancelled" ? "This gathering has been cancelled." : "This gathering has ended."}</p>)}
           <EventFacts date={formatDate(event.date)} time={event.openEnded ? `${event.startTime} onwards` : `${event.startTime} – ${event.endTime}`} cost={tierPriceLabel(tiers, event.price)} level={event.level ?? "Ask the host"} />
-          {doom && <DoomVersus capacity={event.capacity} />}
+          {doom && <DoomVersus capacity={event.capacity} teams={upcoming && !event.demo && event.status !== "cancelled" ? teamTiers : undefined} />}
           {upcoming && !event.demo && event.status !== "cancelled" && <Suspense fallback={null}><GoingSection event={event} /></Suspense>}
           <section aria-labelledby="event-about-heading"><h2 id="event-about-heading" className="text-xl font-bold">{label.about}</h2><p className="mt-3 whitespace-pre-line leading-relaxed text-text-secondary">{event.description}</p></section>
           {event.routeOverview && <section aria-labelledby="route-heading"><h2 id="route-heading" className="text-xl font-bold">{label.route}</h2><p className="mt-3 leading-relaxed text-text-secondary">{event.routeOverview}</p></section>}

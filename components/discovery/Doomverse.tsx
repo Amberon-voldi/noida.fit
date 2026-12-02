@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { Shield, Skull } from "lucide-react";
+import { DoomTeamButton } from "./DoomTeamButton";
 
 // Deterministic ember positions, so server and client render the same layer.
 const EMBERS = Array.from({ length: 22 }, (_, index) => ({
@@ -32,7 +33,8 @@ export function DoomAtmosphere() {
 }
 
 /** The two sides of a Doomverse event as comic panels: Avengers against Doom, one shared leaderboard. */
-export function DoomVersus({ capacity }: { capacity?: number }) {
+/** `teams` holds each side's ticket type to book; without one, that side shows no Join button. */
+export function DoomVersus({ capacity, teams = {} }: { capacity?: number; teams?: { avengers?: string; doom?: string } }) {
   const perTeam = typeof capacity === "number" && capacity >= 2 ? Math.floor(capacity / 2) : undefined;
   return (
     <section className="doom-versus" aria-labelledby="doom-versus-heading">
@@ -43,6 +45,7 @@ export function DoomVersus({ capacity }: { capacity?: number }) {
         <span className="doom-side-tag">Heroes assemble</span>
         <span className="doom-side-name">Avengers</span>
         {perTeam && <span className="doom-side-count">{perTeam} heroes</span>}
+        {teams.avengers && <DoomTeamButton tierId={teams.avengers} team="Avengers" />}
       </div>
       <div className="doom-vs" aria-hidden="true"><span>VS</span></div>
       <div className="doom-side doom-side-doom">
@@ -50,8 +53,9 @@ export function DoomVersus({ capacity }: { capacity?: number }) {
         <span className="doom-side-tag">Villains rise</span>
         <span className="doom-side-name">Doom</span>
         {perTeam && <span className="doom-side-count">{perTeam} villains</span>}
+        {teams.doom && <DoomTeamButton tierId={teams.doom} team="Doom" />}
       </div>
-      <p className="doom-versus-line"><b>One war. One leaderboard.</b> Every run, rep and dare scores for your side, and only one team walks out of the Doomverse victorious.</p>
+      <p className="doom-versus-line"><b>One war. One leaderboard.</b> Pick your side when you book. Every run, rep and dare scores for it, and only one team walks out of the Doomverse victorious.</p>
     </section>
   );
 }

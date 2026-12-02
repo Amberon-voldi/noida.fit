@@ -59,7 +59,7 @@ export function EventBookingBar(props: EventBookingBarProps) {
               </button>
             : booking
             ? <Link href="/account" className="button-secondary shrink-0">Show .fit ID</Link>
-            : <button type="button" onClick={act} disabled={disabled} className="button-primary min-w-32 whitespace-nowrap">
+            : <button type="button" onClick={act} data-booking-action disabled={disabled} className="button-primary min-w-32 whitespace-nowrap">
                 {pending && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
                 {label}
               </button>}

@@ -1,5 +1,5 @@
 /* The Doomverse entrance (DoomIntro.tsx). Hidden unless its inline gate sets data-play. Every piece runs on
-   one 3.5s timeline: breach alert, rift, flash and sparks, AVENGERS vs DOOM panels, the title slam, then the
+   one 3.5s timeline, entered 850ms in: rift, flash and sparks, AVENGERS vs DOOM panels, the title slam, then the
    shutters part onto the page. Percentages below are of 3500ms. */
 .doom-intro {
   --di-green: #39ff88; --di-orange: #ff6a1f; --di-red: #ff2a3d; --di-ink: #030504;
@@ -13,6 +13,8 @@ html:has(.doom-intro[data-play]) { overflow: hidden; }
 .doom-intro[data-skip] { pointer-events: none; animation: di-skip 240ms ease-out forwards; }
 @keyframes di-skip { to { opacity: 0; } }
 .doom-intro * { animation-duration: 3500ms; animation-timing-function: linear; animation-fill-mode: both; }
+/* The timeline starts 850ms in, where the rift opens: the first part was a breach alert, since removed. */
+.doom-intro *, .doom-intro .di-title b::before, .doom-intro .di-title b::after { animation-delay: -850ms; }
 
 /* Two halves of the black curtain, which part at the end. */
 .di-shutter { position: absolute; inset-inline: 0; height: 50.5%; background: radial-gradient(90% 70% at 50% 100%, rgb(255 42 61 / .14), transparent 70%), var(--di-ink); animation-name: di-shutter-top; }
@@ -30,19 +32,6 @@ html:has(.doom-intro[data-play]) { overflow: hidden; }
   61.4% { transform: none; } 62.2% { transform: translate(10px, -7px) scale(1.02); } 63.2% { transform: translate(-9px, 6px) scale(1.01); }
   64.2% { transform: translate(5px, 3px); } 65.5% { transform: none; }
   81.4% { opacity: 1; } 88.6%, 100% { opacity: 0; transform: none; }
-}
-
-/* Red scan sweep and the breach alert. */
-.di-scan { position: absolute; inset-inline: 0; top: 0; height: 3px; background: var(--di-red); box-shadow: 0 0 24px 6px rgb(255 42 61 / .6); animation-name: di-scan; }
-@keyframes di-scan { 0% { transform: translateY(-10px); opacity: 1; } 22.9% { transform: translateY(100vh); opacity: 1; } 23%, 100% { opacity: 0; } }
-.di-alert { position: absolute; left: 50%; top: 42%; display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(92vw, 640px); transform: translateX(-50%); text-align: center; font-family: var(--font-geist-mono), ui-monospace, monospace; animation-name: di-alert; }
-.di-alert-icon { color: var(--di-red); font-size: 34px; text-shadow: 0 0 18px var(--di-red); }
-.di-alert-text { color: #ff8b95; font-size: clamp(15px, 4.4vw, 26px); font-weight: 800; letter-spacing: .18em; text-transform: uppercase; text-shadow: 0 0 14px rgb(255 42 61 / .8); }
-.di-alert-sub { color: rgb(255 255 255 / .55); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; }
-@keyframes di-alert {
-  0%, 2.9% { opacity: 0; } 4% { opacity: 1; } 6% { opacity: .2; } 7% { opacity: 1; } 12% { opacity: 1; } 12.6% { opacity: .3; } 13.4% { opacity: 1; }
-  20% { opacity: 1; transform: translateX(-50%); } 21% { opacity: .4; transform: translateX(calc(-50% + 6px)); } 22% { opacity: 1; transform: translateX(-50%); }
-  26.5% { opacity: 1; transform: translateX(-50%) scaleY(1); } 27.1%, 100% { opacity: 0; transform: translateX(-50%) scaleY(.05); }
 }
 
 /* The rift: a crack of light down the middle that tears wide, then a white-out flash. */

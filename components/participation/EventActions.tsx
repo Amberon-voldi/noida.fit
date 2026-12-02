@@ -95,6 +95,7 @@ export function EventActions(props: EventActionsProps) {
         <button
           type="button"
           onClick={act}
+          data-booking-action
           disabled={disabled}
           aria-pressed={rsvped}
           className={`${buttonClass} ${confirmCancel ? "border-rose-400 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25" : rsvped ? "border-velocity bg-velocity text-slate-950 hover:bg-velocity-glow" : "bg-velocity text-slate-950 hover:bg-velocity-glow"}`}
