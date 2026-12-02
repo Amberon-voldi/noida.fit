@@ -95,15 +95,15 @@
 .event-page[data-event-theme="doom"] .event-meta-activity::before { box-shadow: none; }
 
 /* Doomsday clock: a steel plate with Doom-green digits. */
-.doom-clock { display: inline-flex; flex-direction: column; gap: 7px; margin-top: 14px; padding: 10px 12px 12px; border: 1px solid #3a4a40; background: linear-gradient(180deg, #1a1f1c, #0b0e0c); box-shadow: 0 14px 30px -14px rgb(0 0 0 / .9), inset 0 1px 0 rgb(255 255 255 / .04); clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
-.doom-clock-label { color: var(--doom-ash); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 10px; font-weight: 700; letter-spacing: .26em; text-transform: uppercase; }
+.doom-clock { display: flex; width: 100%; max-width: 460px; align-items: center; justify-content: space-between; gap: 10px 14px; margin-top: 12px; padding: 8px 10px 8px 12px; border: 1px solid #3a4a40; background: linear-gradient(180deg, #1a1f1c, #0b0e0c); box-shadow: 0 14px 30px -14px rgb(0 0 0 / .9), inset 0 1px 0 rgb(255 255 255 / .04); clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+.doom-clock-label { flex-shrink: 0; color: var(--doom-ash); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 9.5px; font-weight: 700; letter-spacing: .18em; line-height: 1.25; text-transform: uppercase; }
 .doom-clock-label::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 999px; background: var(--doom-green-light); vertical-align: 1px; }
 @media (prefers-reduced-motion: no-preference) { .doom-clock-label::before { animation: doom-smoulder 2.4s ease-in-out infinite; } }
 @keyframes doom-smoulder { 50% { opacity: .3; } }
-.doom-clock-digits { display: flex; gap: 6px; }
-.doom-clock-unit { display: flex; min-width: 54px; flex-direction: column; align-items: center; padding: 6px 4px 5px; border: 1px solid #26302b; background: #070908; }
-.doom-clock-unit b { color: var(--doom-green-light); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 26px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 0 10px rgb(63 154 99 / .35); }
-.doom-clock-unit small { margin-top: 3px; color: rgb(227 231 228 / .4); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 8.5px; letter-spacing: .2em; text-transform: uppercase; }
+.doom-clock-digits { display: flex; gap: 4px; }
+.doom-clock-unit { display: flex; align-items: baseline; gap: 1px; padding: 4px 6px; border: 1px solid #26302b; background: #070908; }
+.doom-clock-unit b { color: var(--doom-green-light); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 19px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 0 10px rgb(63 154 99 / .35); }
+.doom-clock-unit small { color: rgb(227 231 228 / .5); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 10px; font-weight: 700; text-transform: lowercase; }
 .doom-clock-live .doom-clock-label { color: var(--doom-bone); font-size: 13px; }
 
 /* Teams: two bright comic panels, Avengers orange against Doom's cloak green, lit from the seam. */

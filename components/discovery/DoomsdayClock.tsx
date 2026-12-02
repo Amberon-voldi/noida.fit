@@ -18,11 +18,11 @@ export function DoomsdayClock({ startsAt, endsAt }: { startsAt?: string; endsAt?
   if (now !== null && now >= start) return <p className="doom-clock doom-clock-live" role="status"><span className="doom-clock-label">The Doomverse is here</span></p>;
   const left = now === null ? null : Math.max(0, Math.floor((start - now) / 1000));
   const units = left === null ? null : [Math.floor(left / 86400), Math.floor(left / 3600) % 24, Math.floor(left / 60) % 60, left % 60];
-  const names = ["Days", "Hrs", "Min", "Sec"];
+  const names = ["d", "h", "m", "s"];
   const spoken = units ? `${units[0]} days ${units[1]} hours until the Doomverse` : "Countdown to the Doomverse";
   return (
     <div className="doom-clock" role="timer" aria-live="off" aria-label={spoken}>
-      <span className="doom-clock-label" aria-hidden="true">Until Doomverse</span>
+      <span className="doom-clock-label" aria-hidden="true">Until<br />Doomverse</span>
       <span className="doom-clock-digits" aria-hidden="true">
         {names.map((name, index) => <span key={name} className="doom-clock-unit"><b>{units ? pad(units[index]) : "--"}</b><small>{name}</small></span>)}
       </span>
