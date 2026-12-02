@@ -9,3 +9,10 @@ test("a Doomverse event gets the doom page theme, by tag or title; others keep t
   assert.equal(pageThemeFor({ title: "Sundowner Rave", tags: ["theme-rave"] }), null);
   assert.equal(pageThemeFor({}), null);
 });
+
+test("a Doomverse event plays the doom Get ticket burst, ahead of the run burst its category would pick", async () => {
+  const { burstThemeFor } = await import("../lib/burst-theme");
+  assert.equal(burstThemeFor({ title: "Doomverse: The Fit Fest", category: "running" }), "doom");
+  assert.equal(burstThemeFor({ title: "Sunday 5K", category: "running" }), "run");
+  assert.equal(burstThemeFor({ title: "Night shift", tags: ["laser-tag", "theme-doom"] }), "laser");
+});

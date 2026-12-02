@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { Shield, Skull } from "lucide-react";
 
 // Deterministic ember positions, so server and client render the same layer.
 const EMBERS = Array.from({ length: 22 }, (_, index) => ({
@@ -10,10 +11,19 @@ const EMBERS = Array.from({ length: 22 }, (_, index) => ({
   hue: index % 3 === 0 ? "var(--doom-green)" : index % 3 === 1 ? "var(--doom-ember)" : "var(--doom-blood)",
 }));
 
-/** Embers rising behind a Doomverse event page, and a faint scanline veil. Decorative; off with reduced motion. */
+// Meteors streaking down the doomsday sky.
+const METEORS = [
+  { top: -8, left: 72, delay: 0, duration: 7 },
+  { top: 6, left: 98, delay: -3.2, duration: 9 },
+  { top: -14, left: 46, delay: -5.6, duration: 11 },
+  { top: 18, left: 110, delay: -1.4, duration: 8.5 },
+];
+
+/** Embers rising and meteors falling behind a Doomverse event page. Decorative; off with reduced motion. */
 export function DoomAtmosphere() {
   return (
     <div className="doom-atmosphere" aria-hidden="true">
+      {METEORS.map((meteor, index) => <span key={`m${index}`} className="doom-meteor" style={{ top: `${meteor.top}%`, left: `${meteor.left}%`, animationDelay: `${meteor.delay}s`, animationDuration: `${meteor.duration}s` }} />)}
       {EMBERS.map((ember, index) => (
         <span key={index} className="doom-ember" style={{ left: `${ember.left}%`, width: ember.size, height: ember.size, animationDuration: `${ember.duration}s`, animationDelay: `${ember.delay}s`, "--drift": `${ember.drift}px`, color: ember.hue } as CSSProperties} />
       ))}
@@ -21,24 +31,27 @@ export function DoomAtmosphere() {
   );
 }
 
-/** The two sides of a Doomverse event: Avengers against Doom, one shared leaderboard. */
+/** The two sides of a Doomverse event as comic panels: Avengers against Doom, one shared leaderboard. */
 export function DoomVersus({ capacity }: { capacity?: number }) {
   const perTeam = typeof capacity === "number" && capacity >= 2 ? Math.floor(capacity / 2) : undefined;
   return (
     <section className="doom-versus" aria-labelledby="doom-versus-heading">
-      <h2 id="doom-versus-heading" className="sr-only">The teams</h2>
+      <h2 id="doom-versus-heading" className="sr-only">The teams: Avengers versus Doom</h2>
+      <span className="doom-sfx" aria-hidden="true">KRAKOOM!</span>
       <div className="doom-side doom-side-avengers">
-        <span className="doom-side-tag">Team</span>
+        <Shield className="doom-side-icon" aria-hidden="true" />
+        <span className="doom-side-tag">Heroes assemble</span>
         <span className="doom-side-name">Avengers</span>
         {perTeam && <span className="doom-side-count">{perTeam} heroes</span>}
       </div>
-      <div className="doom-vs" aria-hidden="true">VS</div>
+      <div className="doom-vs" aria-hidden="true"><span>VS</span></div>
       <div className="doom-side doom-side-doom">
-        <span className="doom-side-tag">Team</span>
+        <Skull className="doom-side-icon" aria-hidden="true" />
+        <span className="doom-side-tag">Villains rise</span>
         <span className="doom-side-name">Doom</span>
         {perTeam && <span className="doom-side-count">{perTeam} villains</span>}
       </div>
-      <p className="doom-versus-line">Every run, rep and dare scores for your side. One live leaderboard. One team walks away with the win.</p>
+      <p className="doom-versus-line"><b>One war. One leaderboard.</b> Every run, rep and dare scores for your side, and only one team walks out of the Doomverse victorious.</p>
     </section>
   );
 }
