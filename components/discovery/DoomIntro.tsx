@@ -38,7 +38,7 @@ function boot(key: string, length: number) {
 const SPARKS = Array.from({ length: 16 }, (_, index) => {
   const angle = (index / 16) * Math.PI * 2 + (index % 2 ? .18 : 0);
   const reach = 140 + (index % 4) * 70;
-  return { x: Math.round(Math.cos(angle) * reach), y: Math.round(Math.sin(angle) * reach), hue: index % 3 === 0 ? "#39ff88" : index % 3 === 1 ? "#ff6a1f" : "#fff3c4" };
+  return { x: Math.round(Math.cos(angle) * reach), y: Math.round(Math.sin(angle) * reach), hue: index % 3 === 0 ? "#e6703a" : index % 3 === 1 ? "#bdb6ab" : "#ffb27a" };
 });
 
 /** The Doomverse entrance: a rift tearing open, AVENGERS vs DOOM panels slamming in, then the title. */
@@ -51,17 +51,18 @@ export function DoomIntro({ id, date, venue }: { id: string; date: string; venue
       <div className="di-shutter di-shutter-top" />
       <div className="di-shutter di-shutter-bottom" />
       <div className="di-stage">
+        <span className="di-smoke di-smoke-1" /><span className="di-smoke di-smoke-2" />
         <div className="di-rift" />
         <div className="di-flash" />
         <div className="di-sparks">{SPARKS.map((spark, index) => <span key={index} style={{ "--x": `${spark.x}px`, "--y": `${spark.y}px`, "--c": spark.hue } as CSSProperties} />)}</div>
-        <div className="di-panel di-panel-a"><span className="di-panel-tag">Heroes assemble</span><b>Avengers</b></div>
-        <div className="di-panel di-panel-d"><b>Doom</b><span className="di-panel-tag">Villains rise</span></div>
+        <div className="di-panel di-panel-a"><span className="di-panel-tag">Avengers, assemble</span><b>Avengers</b></div>
+        <div className="di-panel di-panel-d"><b>Doom</b><span className="di-panel-tag">Doom does not kneel</span></div>
         <div className="di-vs"><span>VS</span></div>
         <div className="di-wave" />
         <div className="di-title">
-          <b data-text="DOOMVERSE">DOOMVERSE</b>
+          <b>DOOMVERSE</b>
           <span className="di-title-sub">The Fit Fest</span>
-          <small>{date} · {venue}</small>
+          <small>{date} · {venue} · Whatever it takes</small>
         </div>
         <span className="di-skip">Tap to skip</span>
       </div>

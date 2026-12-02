@@ -19,7 +19,7 @@ export type { BurstTheme } from "@/lib/burst-theme";
 
 const PIECES = Array.from({ length: 18 }, (_, index) => index);
 /** Comic sound effects for the Doomverse burst, one per tap in turn. */
-const DOOM_WORDS = ["KRAKOOM!", "ASSEMBLE!", "DOOMED!", "THWOOM!"];
+const DOOM_WORDS = ["ASSEMBLE!", "KRAKOOM!", "DOOM AWAITS!", "THWOOM!"];
 
 /**
  * The flourish that plays as an event's ticket summary opens: laser beams and a reticle (laser tag), a rising
@@ -75,7 +75,7 @@ export function LaserBurst({ theme = "laser" }: { theme?: BurstTheme }) {
       <div className="doom-burst-flash" />
       <div className="doom-burst-hit" style={{ left: x || "50%", top: y || "55%" }}>
         <span className="doom-burst-ring" /><span className="doom-burst-ring doom-burst-ring-late" />
-        {PIECES.slice(0, 14).map(index => <span key={index} className="doom-burst-spark" style={{ "--dx": `${Math.cos(index * 0.45) * (110 + (index % 3) * 60)}px`, "--dy": `${Math.sin(index * 0.45) * (110 + (index % 3) * 60)}px`, "--c": ["#39ff88", "#ff6a1f", "#fff36b"][index % 3] } as React.CSSProperties} />)}
+        {PIECES.slice(0, 14).map(index => <span key={index} className="doom-burst-spark" style={{ "--dx": `${Math.cos(index * 0.45) * (110 + (index % 3) * 60)}px`, "--dy": `${Math.sin(index * 0.45) * (110 + (index % 3) * 60)}px`, "--c": ["#e6703a", "#bdb6ab", "#ffb27a"][index % 3] } as React.CSSProperties} />)}
         <span className="doom-burst-star"><b>{DOOM_WORDS[(run.count - 1 + DOOM_WORDS.length) % DOOM_WORDS.length]}</b></span>
       </div>
     </>}

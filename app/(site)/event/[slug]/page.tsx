@@ -56,7 +56,7 @@ export default async function EventPage({ params, searchParams }: Props) {
   const doom = pageTheme === "doom";
   // Section names: the Doomverse page speaks in missions.
   const label = doom
-    ? { about: "Mission briefing", route: "Battle route", bring: "Your loadout", next: "Choose your fate", meeting: "Rendezvous point", host: "Commanded by" }
+    ? { about: "Mission briefing", route: "Battle route", bring: "Your loadout", next: "Choose your side", meeting: "Rendezvous point", host: "Commanded by" }
     : { about: "About this gathering", route: "Route & meeting notes", bring: "What to bring", next: event.demo ? "Try participation" : "Your next step", meeting: "Meeting point", host: "Host community" };
   const start = eventTimestamp(event);
   const end = eventTimestamp(event, true);
