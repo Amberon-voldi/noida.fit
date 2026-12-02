@@ -11,6 +11,8 @@ export interface Place {
   description: string;
   coverImageUrl?: string;
   imageUrl?: string;
+  /** The venue's own logo (an uploaded /media path or /images/ file). */
+  logoUrl?: string;
   activeCommunitiesCount: number;
   publicHours?: string;
   parkingInfo?: string;

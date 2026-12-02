@@ -32,7 +32,7 @@ export default async function PlacePage({ params }: Props) {
   return (
     <div className="pb-16">
       {!place.demo && <StructuredData data={jsonLd} />}
-      <DetailHero image={place.coverImageUrl ?? place.imageUrl} category={place.activities?.[0]} title={place.name}>
+      <DetailHero image={place.coverImageUrl ?? place.imageUrl} category={place.activities?.[0]} title={place.name} logo={place.logoUrl}>
           <p className="eyebrow">{place.category}{place.demo ? " · Demo listing" : ""}</p>
           <p className="mt-2 text-sm text-text-secondary">{place.address}</p>
           <div className="mt-6 flex flex-wrap gap-2">

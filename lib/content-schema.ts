@@ -57,6 +57,8 @@ const placeFields = {
   featured: z.boolean().default(false),
   coverImageUrl: optionalImage,
   imageUrl: optionalImage,
+  /** The venue's own logo, shown beside its name on its page and cards. */
+  logoUrl: optionalImage,
   website: optionalUrl,
 };
 const captain = z.object({ name: plainText(100, 1), role: plainText(100, 1), avatarUrl: optionalImage, bio: plainText(500).optional() }).strict();

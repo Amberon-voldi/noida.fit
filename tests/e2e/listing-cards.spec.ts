@@ -50,8 +50,9 @@ async function mount(page: Page, width: number) {
     ["EventCard", { event }], ["EventCard", { event, compact: true }],
     ["CommunityCard", { community }], ["CommunityCard", { community, compact: true }],
     ["PlaceCard", { place }], ["PlaceCard", { place, compact: true }],
+    ["PlaceCard", { place: { ...place, logoUrl: "/images/logo.png" } }],
   ]);
-  await expect(page.locator("article")).toHaveCount(6);
+  await expect(page.locator("article")).toHaveCount(7);
 }
 
 /** What a tap at (x, y) lands on: the nearest link's href, or a button's name. */
@@ -65,7 +66,7 @@ const hit = (page: Page, x: number, y: number) => page.evaluate(([x, y]) => {
 for (const width of [360, 1024]) {
   test(`A tap anywhere on a listing card opens it, outside its own controls, at ${width}px`, async ({ page }) => {
     await mount(page, width);
-    const expected = ["/event/synthetic-event", "/event/synthetic-event", "/community/synthetic-club", "/community/synthetic-club", "/place/synthetic-place", "/place/synthetic-place"];
+    const expected = ["/event/synthetic-event", "/event/synthetic-event", "/community/synthetic-club", "/community/synthetic-club", "/place/synthetic-place", "/place/synthetic-place", "/place/synthetic-place"];
     for (const [index, href] of expected.entries()) {
       const card = page.locator("article").nth(index);
       await card.scrollIntoViewIfNeeded();
@@ -84,6 +85,9 @@ for (const width of [360, 1024]) {
         expect(await hit(page, part.x + part.width / 2, part.y + part.height / 2), `card ${index} ${selector}`).toBe(href);
       }
     }
+    // A venue's own logo sits on its card, as a club's crest does.
+    await expect(page.locator("article").nth(6).locator(".listing-crest img")).toHaveCount(1);
+    await expect(page.locator("article").nth(4).locator(".listing-crest")).toHaveCount(0);
     // An event card's host club link and Save button keep their own taps.
     const regularEvent = page.locator("article").first();
     await regularEvent.scrollIntoViewIfNeeded();

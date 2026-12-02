@@ -13,7 +13,7 @@ const buttonClass = "button-secondary min-h-11 px-4";
 const imageFields: Record<ContentKind, [key: string, label: string, hint: string][]> = {
   activities: [],
   communities: [["crestUrl", "Logo", "Square works best. Shown beside the club name."], ["bannerUrl", "Banner image", "Wide (about 3:1). Shown on the club page and cards."]],
-  places: [["coverImageUrl", "Cover image", "Wide (about 3:1). Shown on the place page and cards."]],
+  places: [["logoUrl", "Logo", "Square works best. Shown beside the place name."], ["coverImageUrl", "Cover image", "Wide (about 3:1). Shown on the place page and cards."]],
   events: [["coverImageUrl", "Cover image", "Wide (about 16:9). Shown on the event page and cards."]],
 };
 const optionalKeys = new Set(["organizerUserId", "organizerUserIds", "primaryVenueSlug", "communityCrestUrl", ...Object.values(imageFields).flat().map(([key]) => key)]);
@@ -212,7 +212,7 @@ export function AdminContentManager({ kind, initialRecords, initialError = "", t
     const preview = isMediaPath(value) || value.startsWith("/images/") ? value : "";
     const inputId = `image-${key}`;
     return <div key={key} className="admin-image-field">
-      <div className="admin-image-preview" data-shape={key === "crestUrl" ? "square" : "wide"} aria-hidden={!preview}>{preview
+      <div className="admin-image-preview" data-shape={key === "crestUrl" || key === "logoUrl" ? "square" : "wide"} aria-hidden={!preview}>{preview
         // eslint-disable-next-line @next/next/no-img-element -- small admin preview of the stored file, no optimization needed
         ? <img src={preview} alt={`Current ${label.toLowerCase()}`} />
         : <span>No image</span>}</div>

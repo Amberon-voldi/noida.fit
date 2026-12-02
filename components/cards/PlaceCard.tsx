@@ -2,7 +2,8 @@ import { ListingImage } from "@/components/discovery/ListingImage";
 import Link from "next/link";
 import type { Place } from "@/types/place";
 import { BaseCard } from "./BaseCard";
-import { CardMedia } from "./CardMedia";
+import { CardMedia, listingPhoto } from "./CardMedia";
+import { CardCrest } from "./CardCrest";
 import { ArrowUpRight, Clock3, MapPin } from "lucide-react";
 
 /** `showHours` lets a caller lift an advisory shared by every place into one section note. */
@@ -12,6 +13,8 @@ export function PlaceCard({ place, preloadImage = false, compact = false, showDe
   const image = place.coverImageUrl ?? place.imageUrl;
   const illustration = /park|nature|ground/i.test(place.category) ? "outdoor" : /road/i.test(place.category) ? "cycling" : /studio/i.test(place.category) ? "wellness" : "sports";
   const kind = place.category.replaceAll("-", " ");
+  const logo = listingPhoto(place.logoUrl);
+  const sectorChip = <span className="listing-chip"><MapPin className="size-3.5 text-velocity" aria-hidden="true" />{place.sector}</span>;
   const sizes = "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw";
   return (
     <BaseCard category={illustration} className={compact ? "compact-card" : ""}>
@@ -22,8 +25,11 @@ export function PlaceCard({ place, preloadImage = false, compact = false, showDe
             : <ListingImage src={image} category={illustration} alt={place.name} sizes={sizes} preload={preloadImage} />}
         </span>
         <div className="listing-poster-top">
-          <span className="listing-chip"><MapPin className="size-3.5 text-velocity" aria-hidden="true" />{place.sector}</span>
-          {place.demo && showDemoBadge && <span className="listing-chip shrink-0 text-[10px] uppercase tracking-wide">Demo</span>}
+          {logo ? <CardCrest src={logo} name={place.name} lifted /> : sectorChip}
+          <span className="flex min-w-0 flex-wrap justify-end gap-1.5">
+            {logo && sectorChip}
+            {place.demo && showDemoBadge && <span className="listing-chip shrink-0 text-[10px] uppercase tracking-wide">Demo</span>}
+          </span>
         </div>
         <div className="listing-poster-body">
           <span className="listing-eyebrow">{kind}</span>
