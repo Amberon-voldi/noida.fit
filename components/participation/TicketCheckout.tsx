@@ -5,7 +5,7 @@ import { LoaderCircle, X } from "lucide-react";
 import { normalizeIndianMobile } from "@/lib/phone";
 import { formatInr, parseEventPrice } from "@/lib/pricing";
 import type { AppliedCoupon, CouponResult, TicketContact } from "./useEventBooking";
-import type { TicketTier } from "@/lib/ticket-tiers";
+import { teamGrid, type TicketTier } from "@/lib/ticket-tiers";
 
 interface Props {
   open: boolean;
@@ -28,7 +28,8 @@ interface Props {
   /** Discount codes, when this checkout takes them. */
   coupons?: { applied: AppliedCoupon | null; apply: (code: string) => Promise<CouponResult>; remove: () => void };
   /** The ticket types to pick from, when the event sells several. */
-  tiers?: { list: TicketTier[]; selected?: string; choose: (id: string) => void };
+  /** `picked`: chosen by the member (or a "Join Team" button), not just the first type by default. */
+  tiers?: { list: TicketTier[]; selected?: string; picked?: boolean; choose: (id: string) => void };
   /** `coupon`: a code typed and applied by the Pay tap itself. */
   onConfirm: (contact: TicketContact, coupon?: AppliedCoupon) => void;
   onClose: () => void;
@@ -57,6 +58,16 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, mode,
   // A discount code is optional: the field stays behind a link until someone has one.
   const [showCoupon, setShowCoupon] = useState(false);
 
+  // Team tickets ("Team Doom · Premium") are asked as two questions: which side, then which pass.
+  const grid = tiers ? teamGrid(tiers.list) : null;
+  const side = grid && tiers?.picked ? grid.sideOf(tiers.selected) : undefined;
+  const pass = (grid && grid.passOf(tiers?.selected)) ?? grid?.passes[0];
+  const [sideError, setSideError] = useState(false);
+  function chooseTier(id?: string) {
+    if (!id || !tiers) return;
+    tiers.choose(id); setCouponCode(""); setCouponError(null); setSideError(false);
+  }
+
   async function applyCoupon(): Promise<void> {
     if (!coupons || applying) return;
     const code = couponCode.trim();
@@ -83,6 +94,7 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, mode,
   async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (applying) return;
+    if (grid && !side) { setSideError(true); return; }
     const nameMissing = whatsapp && name.trim().length < 2;
     const phoneInvalid = !normalizeIndianMobile(phone);
     setNameError(nameMissing ? "Enter your name" : null);
@@ -111,7 +123,28 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, mode,
         </header>
         <div className="space-y-4 overflow-y-auto p-4 sm:p-6">
           <p className="text-sm text-text-secondary">{when} · {venueName}</p>
-          {tiers && <fieldset>
+          {tiers && grid && <>
+            <fieldset>
+              <legend className="text-sm font-semibold text-white">Pick your side</legend>
+              <div className="mt-1.5 grid grid-cols-2 gap-2" role="radiogroup">
+                {grid.sides.map(name => <button key={name} type="button" role="radio" aria-checked={side === name} data-side={name.toLowerCase()} disabled={pending} onClick={() => chooseTier(grid.find(name, pass ?? grid.passes[0])?.id)} className={`team-choice motion-press min-h-16 rounded-xl border-2 px-3 text-base font-black uppercase italic tracking-tight transition-colors ${side === name ? "border-velocity bg-velocity/15 text-white" : "border-border-strong text-text-secondary hover:text-white"}`}>Team {name}</button>)}
+              </div>
+              {sideError && <p role="alert" className="mt-2 text-sm text-red-300">Pick a side to continue.</p>}
+            </fieldset>
+            <fieldset>
+              <legend className="text-sm font-semibold text-white">Pass</legend>
+              <div className="mt-1.5 grid gap-2">
+                {grid.passes.map(name => { const tier = grid.find(side ?? grid.sides[0], name)!; const selected = pass === name; return <label key={name} className={`flex cursor-pointer items-start justify-between gap-3 rounded-lg border p-3 ${selected ? "border-velocity bg-velocity/10" : "border-border-strong"}`}>
+                  <span className="flex min-w-0 items-start gap-3">
+                    <input type="radio" name={`${titleId}-pass`} checked={selected} onChange={() => chooseTier(grid.find(side ?? grid.sides[0], name)?.id)} disabled={pending} className="mt-1 size-4 shrink-0 accent-velocity" />
+                    <span className="min-w-0"><span className="block text-sm font-semibold text-white">{name}</span>{tier.description && <span className="mt-0.5 block text-xs text-text-secondary">{tier.description.replace(/^Fight for [^:]+:\s*(.)/i, (_, first: string) => first.toUpperCase())}</span>}</span>
+                  </span>
+                  <span className="shrink-0 font-mono text-sm font-bold text-white">{formatInr(tier.price * 100)}</span>
+                </label>; })}
+              </div>
+            </fieldset>
+          </>}
+          {tiers && !grid && <fieldset>
             <legend className="text-sm font-semibold text-white">Ticket</legend>
             <div className="mt-1.5 grid gap-2">
               {tiers.list.map(tier => <label key={tier.id} className={`flex cursor-pointer items-start justify-between gap-3 rounded-lg border p-3 ${tiers.selected === tier.id ? "border-velocity bg-velocity/10" : "border-border-strong"}`}>

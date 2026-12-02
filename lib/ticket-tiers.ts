@@ -63,3 +63,19 @@ export const tierTag = (id: string) => `;t=${id}`;
 export function tierIdOf(paymentRef: string | undefined): string | undefined {
   return /;t=([a-z0-9]{6})(?=;|$)/.exec(ticketRefTags(paymentRef))?.[1];
 }
+
+/**
+ * Ticket types named "Team <side> · <pass>" (e.g. "Team Doom · Premium") that cover every side for every pass,
+ * so checkout can ask two short questions, side then pass, instead of listing every combination.
+ */
+export interface TeamGrid { sides: string[]; passes: string[]; find: (side: string, pass: string) => TicketTier | undefined; sideOf: (id?: string) => string | undefined; passOf: (id?: string) => string | undefined }
+export function teamGrid(tiers: TicketTier[]): TeamGrid | null {
+  const parsed = tiers.map(tier => ({ tier, match: /^Team\s+(.+?)\s*[·|–-]\s*(.+)$/i.exec(tier.name.trim()) }));
+  if (parsed.length < 2 || parsed.some(item => !item.match)) return null;
+  const rows = parsed.map(({ tier, match }) => ({ tier, side: match![1].trim(), pass: match![2].trim() }));
+  const sides = [...new Set(rows.map(row => row.side))], passes = [...new Set(rows.map(row => row.pass))];
+  if (sides.length < 2 || rows.length !== sides.length * passes.length) return null;
+  const find = (side: string, pass: string) => rows.find(row => row.side === side && row.pass === pass)?.tier;
+  if (sides.some(side => passes.some(pass => !find(side, pass)))) return null;
+  return { sides, passes, find, sideOf: id => rows.find(row => row.tier.id === id)?.side, passOf: id => rows.find(row => row.tier.id === id)?.pass };
+}

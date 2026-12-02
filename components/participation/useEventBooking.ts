@@ -295,7 +295,7 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
       /** Before any discount: the price a new ticket of this type costs. */
       fullPriceLabel: formatInr(fullPrice),
       /** Picking a type, when the event sells several. Another type drops an applied code: it's priced afresh. */
-      tiers: tiers.length > 1 && !due ? { list: tiers, selected: tier?.id, choose: (id: string) => { setChosenTier(id); setCoupon(null); } } : undefined,
+      tiers: tiers.length > 1 && !due ? { list: tiers, selected: tier?.id, picked: Boolean(chosenTier || hold?.ticketTier), choose: (id: string) => { setChosenTier(id); setCoupon(null); } } : undefined,
       /** Discount codes are for new online tickets, not a ticket already issued with a price due. */
       coupons: payOnline && !due ? { applied: coupon, apply: applyCoupon, remove: () => setCoupon(null) } : undefined,
       mode: payOnWhatsapp && !due ? "whatsapp" as const : "online" as const,
