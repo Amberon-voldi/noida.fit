@@ -1,47 +1,166 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 320" width="200" height="320">
-  <!-- Original artwork for noida.fit's Doomverse event: a hooded, caped figure. Not a depiction of any licensed character. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 400" width="240" height="400">
+  <!-- Original artwork for noida.fit's Doomverse event: a hooded, caped sorcerer in armour. Not a depiction of any licensed character. -->
   <defs>
-    <linearGradient id="cape" x1="0" y1="0" x2="0" y2="1">
+    <radialGradient id="aura" cx=".5" cy=".42" r=".55">
+      <stop offset="0" stop-color="#3f9a63" stop-opacity=".38"/>
+      <stop offset=".6" stop-color="#1f5c3a" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#1f5c3a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="capeBack" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f5c3a"/>
+      <stop offset=".6" stop-color="#143823"/>
+      <stop offset="1" stop-color="#08170e"/>
+    </linearGradient>
+    <linearGradient id="capeFront" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#2b7247"/>
       <stop offset=".55" stop-color="#1f5c3a"/>
-      <stop offset="1" stop-color="#0d2a19"/>
+      <stop offset="1" stop-color="#123522"/>
     </linearGradient>
     <linearGradient id="hood" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#3f9a63"/>
-      <stop offset="1" stop-color="#143823"/>
+      <stop offset="0" stop-color="#4fae74"/>
+      <stop offset=".45" stop-color="#2b7247"/>
+      <stop offset="1" stop-color="#0f2a1b"/>
     </linearGradient>
-    <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#c9cfd3"/>
-      <stop offset=".5" stop-color="#6d757b"/>
-      <stop offset="1" stop-color="#2e3337"/>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e3e8ea"/>
+      <stop offset=".35" stop-color="#9aa1a8"/>
+      <stop offset=".7" stop-color="#596167"/>
+      <stop offset="1" stop-color="#2a2f33"/>
     </linearGradient>
-    <radialGradient id="eyes" cx=".5" cy=".5" r=".5">
-      <stop offset="0" stop-color="#d9f2e2"/>
-      <stop offset=".4" stop-color="#74c193"/>
-      <stop offset="1" stop-color="#74c193" stop-opacity="0"/>
+    <linearGradient id="steelDark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7d858b"/>
+      <stop offset="1" stop-color="#22272a"/>
+    </linearGradient>
+    <radialGradient id="eye" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#f1fff6"/>
+      <stop offset=".35" stop-color="#8fe0ae"/>
+      <stop offset="1" stop-color="#3f9a63" stop-opacity="0"/>
     </radialGradient>
+    <radialGradient id="orb" cx=".42" cy=".38" r=".6">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".3" stop-color="#b9f0cd"/>
+      <stop offset=".7" stop-color="#3f9a63"/>
+      <stop offset="1" stop-color="#143823"/>
+    </radialGradient>
+    <radialGradient id="orbGlow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#8fe0ae" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#3f9a63" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="1.2" numOctaves="2" seed="7" result="noise"/>
+      <feColorMatrix in="noise" type="saturate" values="0" result="grey"/>
+      <feComponentTransfer in="grey" result="soft"><feFuncR type="linear" slope=".35" intercept=".72"/><feFuncG type="linear" slope=".35" intercept=".72"/><feFuncB type="linear" slope=".35" intercept=".72"/></feComponentTransfer>
+      <feBlend in="SourceGraphic" in2="soft" mode="multiply" result="textured"/>
+      <feComposite in="textured" in2="SourceGraphic" operator="in"/>
+    </filter>
+    <filter id="blur6"><feGaussianBlur stdDeviation="6"/></filter>
     <style>
-      .billow { transform-origin: 100px 60px; animation: billow 5.5s ease-in-out infinite; }
-      @keyframes billow { 0%, 100% { transform: skewX(0deg) scaleX(1); } 50% { transform: skewX(-4deg) scaleX(1.04); } }
+      .billow { transform-origin: 120px 110px; animation: billow 6s ease-in-out infinite; }
+      @keyframes billow { 0%, 100% { transform: skewX(0deg) scaleX(1); } 50% { transform: skewX(-3deg) scaleX(1.035); } }
       .glow { animation: glow 3.2s ease-in-out infinite; }
-      @keyframes glow { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
-      @media (prefers-reduced-motion: reduce) { .billow, .glow { animation: none; } }
+      @keyframes glow { 0%, 100% { opacity: .6; } 50% { opacity: 1; } }
+      .orb { transform-origin: 198px 244px; animation: orb 2.4s ease-in-out infinite; }
+      @keyframes orb { 0%, 100% { transform: scale(1); opacity: .9; } 50% { transform: scale(1.12); opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .billow, .glow, .orb { animation: none; } }
     </style>
   </defs>
-  <!-- Cape: wide, tattered at the hem. -->
-  <g class="billow">
-    <path fill="url(#cape)" d="M100 52 C70 56 56 88 52 124 C44 186 26 246 6 304 L22 298 L30 314 L46 300 L58 318 L74 302 L88 316 L100 304 L114 318 L128 302 L142 316 L156 300 L170 314 L180 298 L196 306 C176 248 158 188 150 124 C146 88 130 56 100 52 Z"/>
-    <path fill="#0a1a10" opacity=".45" d="M100 60 C88 120 84 200 74 302 L88 316 L100 304 C102 220 104 140 100 60 Z"/>
-    <path fill="#0a1a10" opacity=".3" d="M128 80 C136 150 150 230 170 314 L180 298 L196 306 C176 248 158 188 150 124 C146 100 138 86 128 80 Z"/>
+
+  <!-- Sorcery aura. -->
+  <ellipse cx="120" cy="200" rx="118" ry="190" fill="url(#aura)"/>
+
+  <!-- Back of the cape: wide, swept, torn at the hem. -->
+  <g class="billow" filter="url(#grain)">
+    <path fill="url(#capeBack)" d="M120 98 C92 100 70 114 60 142 C46 194 30 266 10 372 L22 364 L28 388 L42 368 L52 394 L64 372 L76 390 L88 370 L98 384 L112 372 L128 372 L140 382 L152 368 L164 390 L176 370 L188 394 L198 368 L210 388 L218 364 L230 372 C210 266 194 194 180 142 C170 114 148 100 120 98 Z"/>
+    <!-- Deep folds. -->
+    <g fill="#06140b" opacity=".45">
+      <path d="M66 168 C56 238 44 310 34 376 L42 368 L52 394 C58 318 66 244 76 178 Z"/>
+      <path d="M174 168 C184 238 196 310 206 376 L198 368 L188 394 C182 318 174 244 164 178 Z"/>
+      <path d="M88 190 C82 260 78 320 76 390 L88 370 C90 310 94 250 98 196 Z"/>
+      <path d="M152 190 C158 260 162 320 164 390 L152 368 C150 310 146 250 142 196 Z"/>
+    </g>
+    <!-- Rim light along the ridges. -->
+    <g fill="none" stroke="#5fbf86" stroke-linecap="round" opacity=".35">
+      <path stroke-width="2" d="M60 150 C48 210 36 290 22 364"/>
+      <path stroke-width="1.5" d="M80 170 C72 240 64 310 56 386"/>
+      <path stroke-width="1.5" d="M184 160 C192 230 200 300 210 384"/>
+    </g>
   </g>
-  <!-- Steel pauldrons under the hood. -->
-  <path fill="url(#steel)" d="M64 104 C76 92 124 92 136 104 L144 128 C128 120 72 120 56 128 Z"/>
-  <!-- Hood. -->
-  <path fill="url(#hood)" d="M100 8 C76 8 62 30 62 58 C62 80 70 98 80 108 L120 108 C130 98 138 80 138 58 C138 30 124 8 100 8 Z"/>
-  <path fill="#06100a" d="M100 34 C86 34 78 48 78 62 C78 80 88 94 100 98 C112 94 122 80 122 62 C122 48 114 34 100 34 Z"/>
-  <!-- Two faint eyes in the dark of the hood. -->
+
+  <!-- Armoured legs and boots, between the front panels. -->
+  <path fill="url(#steelDark)" d="M104 214 L136 214 L140 256 L134 352 L124 352 L120 270 L116 352 L106 352 L100 256 Z"/>
+  <g fill="url(#steel)">
+    <path d="M104 286 C108 280 116 280 118 288 L117 300 C112 296 107 296 103 300 Z"/>
+    <path d="M122 288 C124 280 132 280 136 286 L137 300 C133 296 128 296 123 300 Z"/>
+    <path d="M100 350 L118 350 L120 372 L96 374 C94 366 96 356 100 350 Z"/>
+    <path d="M122 350 L140 350 C144 356 146 366 144 374 L120 372 Z"/>
+  </g>
+  <g stroke="#1a1e20" stroke-width="1" opacity=".7">
+    <path d="M106 240 L118 240 M122 240 L134 240 M107 320 L117 320 M123 320 L133 320"/>
+  </g>
+
+  <!-- Breastplate, belt and a green clasp. -->
+  <path fill="url(#steel)" d="M98 138 C108 132 132 132 142 138 L146 196 C136 204 104 204 94 196 Z"/>
+  <path fill="none" stroke="#2a2f33" stroke-width="1.5" d="M120 140 L120 198 M100 160 C110 166 130 166 140 160 M98 180 C110 186 130 186 142 180"/>
+  <path fill="#ffffff" opacity=".35" d="M104 142 C108 140 114 139 118 139 L116 150 C111 151 107 152 104 154 Z"/>
+  <rect x="94" y="200" width="52" height="14" rx="2" fill="url(#steelDark)"/>
+  <rect x="94" y="200" width="52" height="3" fill="#c9cfd3" opacity=".5"/>
+  <circle cx="120" cy="207" r="6.5" fill="#0f2a1b" stroke="#c9cfd3" stroke-width="1.5"/>
+  <circle cx="120" cy="207" r="3.5" fill="#74c193" class="glow"/>
+  <path fill="url(#steelDark)" d="M96 214 L112 214 L110 246 L98 244 Z M128 214 L144 214 L142 244 L130 246 Z"/>
+
+  <!-- Front panels of the cape, falling from the shoulders. The right one drapes over the raised arm. -->
+  <g filter="url(#grain)">
+    <path fill="url(#capeFront)" d="M84 134 C76 150 72 176 72 210 C72 270 78 320 86 366 L94 356 L98 372 L104 358 C100 300 98 240 100 186 C100 166 102 150 106 140 Z"/>
+    <path fill="url(#capeFront)" d="M156 134 C164 146 172 168 178 196 C184 220 190 236 192 250 C184 256 178 262 176 270 C174 300 168 330 160 364 L152 354 L148 370 L140 358 C142 300 142 240 140 186 C140 166 138 150 134 140 Z"/>
+    <path fill="#0a1d12" opacity=".5" d="M86 160 C82 220 84 300 92 360 L94 356 C90 300 90 230 94 166 Z"/>
+    <path fill="none" stroke="#6fd197" stroke-width="1.5" stroke-linecap="round" opacity=".45" d="M84 140 C76 170 74 230 80 300"/>
+  </g>
+
+  <!-- Gauntlet holding an orb of green sorcery. -->
+  <path fill="url(#steel)" d="M176 248 C182 238 194 236 200 242 L204 256 C198 262 186 264 180 260 Z"/>
+  <path fill="none" stroke="#2a2f33" stroke-width="1" d="M182 246 L198 244 M181 252 L201 250"/>
+  <g class="orb">
+    <circle cx="198" cy="232" r="22" fill="url(#orbGlow)" filter="url(#blur6)"/>
+    <circle cx="198" cy="232" r="11" fill="url(#orb)"/>
+    <path fill="none" stroke="#d9f2e2" stroke-width="1" opacity=".8" d="M190 226 C196 222 204 224 206 230"/>
+  </g>
+
+  <!-- Pauldrons with rivets. -->
+  <path fill="url(#steel)" d="M76 136 C86 118 154 118 164 136 L172 160 C152 148 88 148 68 160 Z"/>
+  <path fill="none" stroke="#2a2f33" stroke-width="1.2" d="M74 148 C92 140 148 140 166 148"/>
+  <g fill="#e3e8ea">
+    <circle cx="82" cy="146" r="1.6"/><circle cx="96" cy="141" r="1.6"/><circle cx="144" cy="141" r="1.6"/><circle cx="158" cy="146" r="1.6"/>
+  </g>
+
+  <!-- Clasp and chain at the throat. -->
+  <path fill="none" stroke="#9aa1a8" stroke-width="2" d="M100 128 C110 136 130 136 140 128"/>
+  <circle cx="99" cy="127" r="7" fill="url(#steel)" stroke="#2a2f33" stroke-width="1"/>
+  <circle cx="141" cy="127" r="7" fill="url(#steel)" stroke="#2a2f33" stroke-width="1"/>
+  <circle cx="99" cy="127" r="2.5" fill="#3f9a63"/>
+  <circle cx="141" cy="127" r="2.5" fill="#3f9a63"/>
+
+  <!-- Hood: deep folds, a void inside, rim-lit edge. -->
+  <g filter="url(#grain)">
+    <path fill="url(#hood)" d="M120 14 C90 14 72 40 70 74 C68 100 80 116 92 126 L148 126 C160 116 172 100 170 74 C168 40 150 14 120 14 Z"/>
+    <path fill="#0f2a1b" opacity=".55" d="M120 14 C108 18 98 30 94 46 C104 36 112 32 120 32 C128 32 136 36 146 46 C142 30 132 18 120 14 Z"/>
+    <path fill="#0a1d12" opacity=".5" d="M76 92 C80 108 88 120 98 126 L92 126 C82 118 74 106 72 92 Z"/>
+  </g>
+  <path fill="#020604" d="M120 42 C102 42 92 58 92 78 C92 100 106 116 120 120 C134 116 148 100 148 78 C148 58 138 42 120 42 Z"/>
+  <path fill="none" stroke="#8fe0ae" stroke-width="2" stroke-linecap="round" opacity=".55" d="M76 70 C78 44 96 20 120 16"/>
+  <path fill="none" stroke="#3f9a63" stroke-width="1.5" opacity=".6" d="M94 60 C100 48 110 44 120 44 C130 44 140 48 146 60"/>
+
+  <!-- Eyes in the dark of the hood. -->
   <g class="glow">
-    <ellipse cx="91" cy="62" rx="7" ry="3" fill="url(#eyes)"/>
-    <ellipse cx="109" cy="62" rx="7" ry="3" fill="url(#eyes)"/>
+    <ellipse cx="109" cy="80" rx="9" ry="4" fill="url(#eye)"/>
+    <ellipse cx="131" cy="80" rx="9" ry="4" fill="url(#eye)"/>
+    <ellipse cx="109" cy="80" rx="3.5" ry="1.4" fill="#f1fff6"/>
+    <ellipse cx="131" cy="80" rx="3.5" ry="1.4" fill="#f1fff6"/>
+  </g>
+
+  <!-- Rubble underfoot. -->
+  <g>
+    <path fill="#0c110e" d="M40 400 L52 384 L72 380 L84 388 L100 376 L120 384 L136 374 L156 386 L170 380 L188 388 L202 384 L214 400 Z"/>
+    <path fill="none" stroke="#3a4a40" stroke-width="1.2" d="M52 384 L72 380 L84 388 M100 376 L120 384 L136 374 M156 386 L170 380 L188 388"/>
+    <path fill="#151c18" d="M66 392 L76 384 L86 390 L80 398 Z M146 394 L158 386 L168 392 L160 399 Z"/>
   </g>
 </svg>
