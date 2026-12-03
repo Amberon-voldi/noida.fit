@@ -43,7 +43,7 @@ test("deterministic IDs stay private and separate users and entity types",()=>{
 });
 test("check-in window bounds and malformed times",()=>{
   const w=eventWindow({startsAt:"2026-10-01T06:00:00+05:30",endsAt:"2026-10-01T07:00:00+05:30"});
-  assert.equal(w.start-w.opensAt,30*60_000);assert.equal(w.closesAt-w.end,60*60_000);
+  assert.equal(w.start-w.opensAt,90*60_000);assert.equal(w.closesAt-w.end,60*60_000);
   assert.throws(()=>eventWindow({startsAt:"junk",endsAt:"junk"}),HttpError);
 });
 test("CSRF protection rejects missing/cross origins and callbacks cannot escape site",()=>{

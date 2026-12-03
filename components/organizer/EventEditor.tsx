@@ -184,7 +184,7 @@ export function EventEditor({ mode, clubs, venues, initial, eventId, expectedUpd
             : <label className={labelClass}>Ends<input type="time" required value={values.endTime} onChange={change => set("endTime", change.target.value)} className={field} /></label>}
         </div>
         <label className="flex items-center gap-3 text-sm font-semibold text-white"><input type="checkbox" checked={openEnded} onChange={change => setOpenEnded(change.target.checked)} className="size-5 accent-velocity" />No end time</label>
-        <p className={hint}>Times are India time (IST). Check-in opens 30 minutes before the start.</p>
+        <p className={hint}>Times are India time (IST). Check-in opens 90 minutes before the start.</p>
         <label className={labelClass}>Venue<select required value={values.venueSlug} onChange={change => set("venueSlug", change.target.value)} className={field}><option value="" disabled>Choose a venue</option>{venues.map(place => <option key={place.slug} value={place.slug}>{place.name}{place.detail ? ` · ${place.detail}` : ""}</option>)}</select><span className={hint}>Missing a venue? Ask the NOIDA.FIT team to add it.</span></label>
       </fieldset>
 

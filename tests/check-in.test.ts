@@ -125,7 +125,7 @@ test("new attendance rejects expired/forged/legacy/profile QRs, wrong-event RSVP
     if (condition === "legacy") token = signed({ v: 1, purpose: "event-checkin", eventId: "event", iat: Date.now() - 10, exp: Date.now() + 10000 });
     if (condition === "profile") token = "https://noida.fit/@private-participant";
     if (condition === "wrong-rsvp") rows.delete(`rsvps/${service.rsvpDocumentId("event", participantId)}`);
-    if (condition === "early") Object.assign(rows.get("events/event")!, { startsAt: new Date(Date.now() + 90 * 60_000).toISOString(), endsAt: new Date(Date.now() + 150 * 60_000).toISOString() });
+    if (condition === "early") Object.assign(rows.get("events/event")!, { startsAt: new Date(Date.now() + 150 * 60_000).toISOString(), endsAt: new Date(Date.now() + 210 * 60_000).toISOString() });
     if (condition === "closed") Object.assign(rows.get("events/event")!, { startsAt: new Date(Date.now() - 180 * 60_000).toISOString(), endsAt: new Date(Date.now() - 90 * 60_000).toISOString() });
     if (condition === "cancelled") rows.get("events/event")!.status = "cancelled";
     if (condition === "inactive") memberEnabled = false;

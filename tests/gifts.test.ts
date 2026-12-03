@@ -189,7 +189,7 @@ test("a guest claim that finds no free seat leaves no pass behind", async () => 
 
 test("the desk checks a guest in from their pass, and the guest list names them with their number", async () => {
   reset({ capacity: 5 });
-  // Check-in opens 30 minutes before the start.
+  // Check-in opens 90 minutes before the start.
   const start = Date.now() + 10 * 60_000;
   Object.assign(rows.get("events/paid")!, { startsAt: new Date(start).toISOString(), endsAt: new Date(start + 60 * 60_000).toISOString() });
   const link = await create({ allowGuests: true, label: "Asha" });

@@ -64,7 +64,7 @@ function failureFor(code: string | undefined, message: string, details: { amount
     }
     case "CHECKIN_TOKEN_EXPIRED": return { outcome: "expired", title: "QR expired", detail: "Ask them to refresh the check-in QR on their .fit ID, then scan again." };
     case "CHECKIN_TOKEN_INVALID": return { outcome: "error", title: "Not a valid check-in QR", detail: "Ask them to open their .fit ID and show the check-in side of the card, or open their guest pass." };
-    case "CHECKIN_CLOSED": return { outcome: "error", title: "Check-in is closed", detail: "New check-ins open 30 minutes before the start and close an hour after the end." };
+    case "CHECKIN_CLOSED": return { outcome: "error", title: "Check-in is closed", detail: "New check-ins open 90 minutes before the start and close an hour after the end." };
     default: return { outcome: "error", title: "Could not check in", detail: message };
   }
 }
@@ -179,7 +179,7 @@ export function OrganizerCheckInForm({ event }: { event: OperatorEvent }) {
   const attendance = typeof checkedIn === "number"
     ? `${checkedIn}${typeof event.confirmedRsvps === "number" ? ` of ${event.confirmedRsvps}` : ""} checked in`
     : "Hold each QR inside the frame";
-  const windowNote = event.checkInWindow === "not-open" ? "Check-in has not opened yet. Scans are refused until 30 minutes before the start."
+  const windowNote = event.checkInWindow === "not-open" ? "Check-in has not opened yet. Scans are refused until 90 minutes before the start."
     : event.checkInWindow === "closed" ? "Check-in has closed. Scans can only confirm people already checked in."
     : event.checkInWindow !== "open" ? "This event is not taking check-ins." : "";
   const overlay = <div className="mx-auto w-full max-w-xl space-y-2" aria-live="polite" aria-atomic="true">
@@ -197,7 +197,7 @@ export function OrganizerCheckInForm({ event }: { event: OperatorEvent }) {
   // The first tap (starting the camera) lets the desk play its scan sounds.
   return <div className="min-w-0 space-y-4" onPointerDownCapture={unlockScanSound}>
     {event.checkInWindow !== "open" && <p className="rounded-lg border border-amber-400/50 bg-amber-400/10 p-3 text-sm text-amber-200" role="note">
-      {event.checkInWindow === "not-open" ? "Check-in opens 30 minutes before the start. You can test the scanner now; new check-ins are refused until then."
+      {event.checkInWindow === "not-open" ? "Check-in opens 90 minutes before the start. You can test the scanner now; new check-ins are refused until then."
         : event.checkInWindow === "closed" ? "Check-in has closed for this event. Scans can only confirm people already checked in."
         : "This event is not taking check-ins."}
     </p>}

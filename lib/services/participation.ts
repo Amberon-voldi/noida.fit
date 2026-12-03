@@ -147,13 +147,16 @@ async function requireItem(itemType: SavedItemType, itemId: string): Promise<voi
   if (item.status !== "published") throw new HttpError(409, "ITEM_UNAVAILABLE", "That item is not available");
 }
 
+/** Check-in opens this long before an event starts, so gates and kit collection can run ahead of the programme. */
+export const CHECKIN_OPENS_BEFORE_MS = 90 * 60_000;
+
 export function eventWindow(event: { startsAt: string; endsAt: string }) {
   const start = Date.parse(event.startsAt);
   const end = Date.parse(event.endsAt);
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
     throw new HttpError(409, "EVENT_DATES_INVALID", "The organizer needs to confirm this event’s schedule");
   }
-  return { start, end, opensAt: start - 30 * 60_000, closesAt: end + 60 * 60_000 };
+  return { start, end, opensAt: start - CHECKIN_OPENS_BEFORE_MS, closesAt: end + 60 * 60_000 };
 }
 
 export type ParticipationControls = Pick<AccountParticipation, "rsvps" | "savedItems" | "memberships">;
