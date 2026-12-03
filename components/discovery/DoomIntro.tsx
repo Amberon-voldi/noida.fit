@@ -6,7 +6,7 @@ import "./doom-intro.css";
  * event; never with reduced motion. Any tap, key or wheel skips it. It must stay self-contained: it is
  * serialised with toString().
  */
-function boot(key: string, length: number, images: string[]) {
+function boot(key: string, length: number, reveal: number, images: string[]) {
   const intro = document.currentScript?.previousElementSibling as HTMLElement | null;
   try {
     if (!intro || sessionStorage.getItem(key) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -25,10 +25,12 @@ function boot(key: string, length: number, images: string[]) {
     removeEventListener("wheel", skip);
     intro.removeAttribute("data-play");
     intro.removeAttribute("data-skip");
+    intro.removeAttribute("data-reveal");
   };
   const skip = () => {
     if (done || intro.hasAttribute("data-skip")) return;
     intro.setAttribute("data-skip", "");
+    intro.setAttribute("data-reveal", "");
     setTimeout(finish, 260);
   };
   intro.addEventListener("pointerdown", skip);
@@ -39,10 +41,18 @@ function boot(key: string, length: number, images: string[]) {
     if (started || done) return;
     started = true;
     intro.removeAttribute("data-wait");
+    setTimeout(() => intro.setAttribute("data-reveal", ""), reveal);
     setTimeout(finish, length);
   };
-  Promise.all(images.map(src => { const image = new Image(); image.src = src; return image.decode().catch(() => undefined); })).then(start);
-  setTimeout(start, 1500);
+  // Start once the page has loaded its code and the images are decoded, so the animation never competes with the
+  // page booting; a slow phone waits at most 1.2s on the dark first frame. Two frames' wait lets it start on a clean frame.
+  const ready = Promise.all([
+    ...images.map(src => { const image = new Image(); image.src = src; return image.decode().catch(() => undefined); }),
+    new Promise<void>(resolve => { if (document.readyState !== "loading") resolve(); else addEventListener("DOMContentLoaded", () => resolve(), { once: true }); }),
+  ]);
+  const go = () => requestAnimationFrame(() => requestAnimationFrame(start));
+  ready.then(go);
+  setTimeout(go, 1200);
 }
 
 const IMAGES = ["/images/doomverse/doomverse-logo.webp", "/images/doomverse/doom-cloak.webp"];
@@ -55,12 +65,13 @@ const SPARKS = Array.from({ length: 16 }, (_, index) => {
 
 /** The Doomverse entrance: a rift tearing open, AVENGERS vs DOOM panels slamming in, then the event logo. */
 export function DoomIntro({ id, date, venue }: { id: string; date: string; venue: string }) {
-  // The 4.2s timeline in doom-intro.css, started 1020ms in (where the rift opens).
-  const length = 3180;
-  const script = `(${boot.toString()})(${JSON.stringify(`doom-intro:${id}`)},${length},${JSON.stringify(IMAGES)})`;
+  // The 4.2s timeline in doom-intro.css, started 1020ms in (where the rift opens). The page underneath is painted
+  // while the logo holds still over it (about 1.9s in), well before the curtain parts at 2.4s.
+  const length = 3180, reveal = 1900;
+  const script = `(${boot.toString()})(${JSON.stringify(`doom-intro:${id}`)},${length},${reveal},${JSON.stringify(IMAGES)})`;
   return <>
     {/* The event logo lands at the title slam, so fetch it straight away. */}
-    {IMAGES.map(src => <link key={src} rel="preload" as="image" href={src} />)}
+    {IMAGES.map(src => <link key={src} rel="preload" as="image" href={src} fetchPriority="high" />)}
     <div className="doom-intro" aria-hidden="true" suppressHydrationWarning>
       <div className="di-shutter di-shutter-top" />
       <div className="di-shutter di-shutter-bottom" />
