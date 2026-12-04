@@ -13,7 +13,7 @@ import { DoomIntro } from "@/components/discovery/DoomIntro";
 import { DoomsdayClock } from "@/components/discovery/DoomsdayClock";
 import "./event-page.css";
 import { Suspense } from "react";
-import { GoingSection, RecapSection } from "@/components/social/GoingSection";
+import { RecapSection } from "@/components/social/GoingSection";
 import { Countdown } from "@/components/social/Countdown";
 import { PageBeacon } from "@/components/analytics/PageBeacon";
 import { PaymentReturnNotice } from "@/components/participation/PaymentReturnNotice";
@@ -126,7 +126,6 @@ export default async function EventPage({ params, searchParams }: Props) {
             : <p role="status" className="rounded-lg border border-border-strong bg-surface px-4 py-3 text-sm text-text-secondary">{event.status === "cancelled" ? "This gathering has been cancelled." : "This gathering has ended."}</p>)}
           <EventFacts date={formatDate(event.date)} time={event.openEnded ? `${event.startTime} onwards` : `${event.startTime} – ${event.endTime}`} cost={tierPriceLabel(tiers, event.price)} level={event.level ?? "Ask the host"} />
           {doom && <DoomVersus capacity={event.capacity} teams={upcoming && !event.demo && event.status !== "cancelled" ? teamTiers : undefined} />}
-          {upcoming && !event.demo && event.status !== "cancelled" && <Suspense fallback={null}><GoingSection event={event} /></Suspense>}
           <section aria-labelledby="event-about-heading"><h2 id="event-about-heading" className="text-xl font-bold">{label.about}</h2><p className="mt-3 whitespace-pre-line leading-relaxed text-text-secondary">{event.description}</p></section>
           {event.routeOverview && <section aria-labelledby="route-heading"><h2 id="route-heading" className="text-xl font-bold">{label.route}</h2><p className="mt-3 leading-relaxed text-text-secondary">{event.routeOverview}</p></section>}
           {!!event.whatToBring?.length && <section aria-labelledby="bring-heading"><h2 id="bring-heading" className="text-xl font-bold">{label.bring}</h2><ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-text-secondary">{event.whatToBring.map((item) => <li key={item}>{item}</li>)}</ul></section>}
