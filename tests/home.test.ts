@@ -22,6 +22,14 @@ test("home uses bounded chronological published sessions within the next seven I
   assert.deepEqual(data.events.map(item => item.id), before, "never reorder the shared request directory");
 });
 
+test("a quiet week is topped up with the next sessions after it, in date order", () => {
+  const data = empty();
+  data.events = [event("far", "2026-10-20"), event("tomorrow", "2026-10-08"), event("next-month", "2026-11-02")];
+  const result = homeHighlights(data, now);
+  assert.deepEqual(result.events.map(item => item.id), ["tomorrow", "far", "next-month"]);
+  assert.equal(result.eventWindow, "upcoming", "the note says upcoming once a slot reaches past this week");
+});
+
 test("home shows honest future-session fallback when the next seven days are empty", () => {
   const data = empty(); data.events = [event("future", "2026-10-20")];
   const result = homeHighlights(data, now);

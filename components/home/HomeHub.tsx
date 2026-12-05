@@ -5,6 +5,10 @@ import { CommunityCard } from "@/components/cards/CommunityCard";
 import { PlaceCard } from "@/components/cards/PlaceCard";
 import { SearchForm } from "@/components/discovery/SearchForm";
 import type { HomeHighlights } from "@/lib/home";
+import { HomeSpotlight } from "./HomeSpotlight";
+import { formatDate } from "@/lib/config";
+import { pageThemeFor } from "@/lib/burst-theme";
+import { tierPriceLabel } from "@/lib/ticket-tiers";
 import "./home-hub.css";
 
 export interface HomeHubProps {
@@ -22,7 +26,12 @@ export function HomeHub({ highlights, memberName }: HomeHubProps) {
   const sharedPlaceNote = places.length > 0 && places.every(place => place.publicHours && place.publicHours === places[0].publicHours)
     ? places[0].publicHours
     : undefined;
+  const spotlight = highlights?.spotlight;
+  const spotlightTheme = spotlight ? pageThemeFor(spotlight) : null;
   return <div className="home-hub">
+    {spotlight && <HomeSpotlight slug={spotlight.slug} title={spotlight.title} dateLabel={formatDate(spotlight.date)} startTime={spotlight.startTime} venueName={spotlight.venueName}
+      startsAt={spotlight.startsAt} endsAt={spotlight.endsAt} priceLabel={tierPriceLabel(spotlight.tiers ?? [], spotlight.price)} theme={spotlightTheme}
+      logo={spotlightTheme === "doom" ? "/images/doomverse/doomverse-wordmark.webp" : undefined} />}
     <header className="hub-header">
       <h1 id="home-heading">{memberName ? `Hi, ${memberName}.` : "Find your next session."}</h1>
       <p className="hub-tagline">{memberName

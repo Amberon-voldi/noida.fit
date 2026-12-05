@@ -49,3 +49,31 @@
   .hub-search { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px; }
   .hub-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* Featured-session banner at the top of home (HomeSpotlight). */
+.hub-spotlight { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 14px; margin-bottom: 18px; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--foreground); text-decoration: none; transition: border-color var(--motion-standard), transform var(--motion-standard) var(--ease-out); }
+.hub-spotlight:hover { border-color: var(--accent-velocity); }
+.hub-spotlight:focus-visible { outline: 2px solid var(--accent-velocity-glow); outline-offset: 3px; }
+.hub-spotlight-main { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.hub-spotlight-title { font-size: 1rem; font-weight: 800; letter-spacing: -.01em; }
+.hub-spotlight-logo { display: block; width: min(100%, 210px); aspect-ratio: 1092 / 222; background: center left / contain no-repeat; }
+.hub-spotlight-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; color: var(--text-secondary); font-size: .75rem; font-weight: 600; }
+.hub-spotlight-venue { display: inline-flex; align-items: center; gap: 4px; }
+.hub-spotlight-venue svg { width: 12px; height: 12px; }
+.hub-spotlight-clock { display: flex; gap: 4px; }
+.hub-spotlight-unit { display: flex; align-items: baseline; gap: 1px; padding: 4px 6px; border: 1px solid var(--border-subtle); border-radius: 6px; background: var(--background); }
+.hub-spotlight-unit b { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 1rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: var(--accent-velocity); }
+.hub-spotlight-unit small { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: .625rem; font-weight: 700; color: var(--text-secondary); }
+.hub-spotlight-live { color: var(--accent-velocity); font-size: .8125rem; }
+.hub-spotlight-cta { grid-column: 1 / -1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border-radius: var(--radius-md); background: var(--accent-velocity); color: #0b0f06; font-size: .8125rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+.hub-spotlight-cta svg { width: 15px; height: 15px; }
+@media (min-width: 640px) {
+  .hub-spotlight { grid-template-columns: minmax(0, 1fr) auto auto; padding: 14px 18px; }
+  .hub-spotlight-cta { grid-column: auto; padding-inline: 16px; }
+}
+/* Doomverse styling: smoke-dark with Doom's green. */
+.hub-spotlight[data-theme="doom"] { border-color: #3a4a40; background: radial-gradient(120% 140% at 0% 100%, rgb(31 92 58 / .45), transparent 60%), linear-gradient(160deg, #101512, #070908); }
+.hub-spotlight[data-theme="doom"]:hover { border-color: #4fae74; }
+.hub-spotlight[data-theme="doom"] .hub-spotlight-unit { border-color: #26302b; background: #070908; }
+.hub-spotlight[data-theme="doom"] .hub-spotlight-unit b { color: #74c193; }
+.hub-spotlight[data-theme="doom"] .hub-spotlight-cta { background: linear-gradient(180deg, #3f9a63, #2b7247); color: #f1f5f2; text-shadow: 0 1px 0 rgb(0 0 0 / .35); }
