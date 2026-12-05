@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { TicketTier } from "@/lib/ticket-tiers";
 import { formatInr } from "@/lib/pricing";
-import { LEGAL_ENTITY_DESCRIPTION, LEGAL_ENTITY_NAME, LEGAL_PHONE, PRIVACY_CONTACT, REGISTERED_ADDRESS } from "@/lib/privacy";
+import { LEGAL_PHONE, PRIVACY_CONTACT } from "@/lib/privacy";
 
 interface Props {
   priceLabel: string;
@@ -43,7 +43,7 @@ export function EventBookingInfo({ priceLabel, capacity, communityName, communit
         <h2 id="organiser-heading" className="text-xl font-bold">Organiser &amp; contact</h2>
         <dl className="mt-3 space-y-3 text-sm leading-relaxed text-text-secondary">
           <div><dt className="font-semibold text-white">Event organiser</dt><dd><Link href={`/community/${communitySlug}`} className={linkClass}>{communityName}</Link></dd></div>
-          <div><dt className="font-semibold text-white">Sold by</dt><dd>NOIDA.FIT ({LEGAL_ENTITY_NAME}, {LEGAL_ENTITY_DESCRIPTION}), {REGISTERED_ADDRESS}</dd></div>
+          <div><dt className="font-semibold text-white">Sold by</dt><dd>noida.fit, Sector 75, Noida</dd></div>
           <div><dt className="font-semibold text-white">Contact</dt><dd><a href={`mailto:${PRIVACY_CONTACT}`} className={linkClass}>{PRIVACY_CONTACT}</a> · <a href={`tel:+91${LEGAL_PHONE}`} className={linkClass}>+91 {LEGAL_PHONE}</a></dd></div>
         </dl>
       </section>
