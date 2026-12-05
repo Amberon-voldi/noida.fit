@@ -16,11 +16,18 @@
 .hub-quick-plans { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .hub-quick-plans a { display: inline-flex; align-items: center; gap: 6px; font-size: .8125rem; font-weight: 600; color: var(--text-secondary); }
 .hub-quick-plans a:hover { color: var(--foreground); }
-.hub-activities { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 12px 16px; min-width: 0; }
-.hub-activities > a { display: inline-flex; align-items: center; justify-content: center; gap: 8px; max-width: 100%; padding: 8px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface); font-size: .8125rem; font-weight: 600; }
+/* Activities: one row of compact chips. On phones the row scrolls sideways (edge to edge) instead of wrapping
+   into several tall rows; from 640px it wraps. */
+.hub-activities { display: flex; flex-wrap: nowrap; gap: 6px; margin-inline: -16px; padding: 10px 16px 14px; min-width: 0; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 16px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.hub-activities::-webkit-scrollbar { display: none; }
+.hub-activities > a { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; min-height: 36px !important; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: 999px; background: var(--surface); font-size: .8125rem; font-weight: 600; white-space: nowrap; scroll-snap-align: start; overflow-wrap: normal !important; }
+.hub-activities > a { position: relative; }
+.hub-activities > a::after { content: ""; position: absolute; inset: -4px 0; } /* 44px tall tap area */
+.hub-activities > a > span { font-size: .9375rem; line-height: 1; }
 .hub-activities > a > svg { flex-shrink: 0; }
 .hub-activities > a:hover { border-color: var(--accent-velocity); color: var(--accent-velocity); }
 .hub-activities .hub-all-activities { color: var(--text-secondary); background: transparent; }
+@media (min-width: 640px) { .hub-activities { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; overflow: visible; } }
 .hub-demo-note { margin-bottom: 16px; color: var(--text-secondary); font-size: .8125rem; line-height: 1.6; }
 .hub-demo-note strong { font-weight: 600; }
 .hub-section { min-width: 0; }
