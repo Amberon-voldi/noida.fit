@@ -14,13 +14,12 @@ interface Props {
   venueName: string;
   startsAt?: string;
   endsAt?: string;
-  priceLabel: string;
   theme?: "doom" | null;
   logo?: string;
 }
 
 /** A slim banner at the top of home for one featured session: what, when, where, and a live countdown. */
-export function HomeSpotlight({ slug, title, dateLabel, startTime, venueName, startsAt, endsAt, priceLabel, theme, logo }: Props) {
+export function HomeSpotlight({ slug, title, dateLabel, startTime, venueName, startsAt, endsAt, theme, logo }: Props) {
   const start = Date.parse(startsAt ?? ""), end = Date.parse(endsAt ?? "");
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
@@ -34,7 +33,7 @@ export function HomeSpotlight({ slug, title, dateLabel, startTime, venueName, st
   const left = now === null || !Number.isFinite(start) ? null : Math.max(0, Math.floor((start - now) / 1000));
   const units = left === null ? null : [Math.floor(left / 86400), Math.floor(left / 3600) % 24, Math.floor(left / 60) % 60, left % 60];
   return (
-    <Link href={`/event/${slug}`} className="hub-spotlight" data-theme={theme ?? undefined} aria-label={`${title}, ${dateLabel} at ${startTime}, ${venueName}. Get tickets.`}>
+    <Link href={`/event/${slug}`} className="hub-spotlight" data-theme={theme ?? undefined} aria-label={`${title}, ${dateLabel} at ${startTime}, ${venueName}. View event.`}>
       <span className="hub-spotlight-main">
         {logo
           ? <span className="hub-spotlight-logo" role="img" aria-hidden="true" style={{ backgroundImage: `url(${logo})` }} />
@@ -45,7 +44,7 @@ export function HomeSpotlight({ slug, title, dateLabel, startTime, venueName, st
         {live ? <b className="hub-spotlight-live">Happening now</b>
           : names.map((name, index) => <span key={name} className="hub-spotlight-unit"><b>{units ? pad(units[index]) : "--"}</b><small>{name}</small></span>)}
       </span>
-      <span className="hub-spotlight-cta">Tickets {priceLabel}<ArrowRight aria-hidden="true" /></span>
+      <span className="hub-spotlight-cta">View event<ArrowRight aria-hidden="true" /></span>
     </Link>
   );
 }

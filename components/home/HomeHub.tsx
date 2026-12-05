@@ -8,7 +8,6 @@ import type { HomeHighlights } from "@/lib/home";
 import { HomeSpotlight } from "./HomeSpotlight";
 import { formatDate } from "@/lib/config";
 import { pageThemeFor } from "@/lib/burst-theme";
-import { tierPriceLabel } from "@/lib/ticket-tiers";
 import "./home-hub.css";
 
 export interface HomeHubProps {
@@ -30,7 +29,7 @@ export function HomeHub({ highlights, memberName }: HomeHubProps) {
   const spotlightTheme = spotlight ? pageThemeFor(spotlight) : null;
   return <div className="home-hub">
     {spotlight && <HomeSpotlight slug={spotlight.slug} title={spotlight.title} dateLabel={formatDate(spotlight.date)} startTime={spotlight.startTime} venueName={spotlight.venueName}
-      startsAt={spotlight.startsAt} endsAt={spotlight.endsAt} priceLabel={tierPriceLabel(spotlight.tiers ?? [], spotlight.price)} theme={spotlightTheme}
+      startsAt={spotlight.startsAt} endsAt={spotlight.endsAt} theme={spotlightTheme}
       logo={spotlightTheme === "doom" ? "/images/doomverse/doomverse-wordmark.webp" : undefined} />}
     <header className="hub-header">
       <h1 id="home-heading">{memberName ? `Hi, ${memberName}.` : "Find your next session."}</h1>
