@@ -1,6 +1,7 @@
 import { getDirectory, getUpcomingEvents } from "@/lib/data";
 import { jsonError } from "@/lib/http";
 import { PAID_TICKET_BOOKING } from "@/lib/pricing";
+import { isPayuConfigured } from "@/lib/payments/payu";
 
 export const runtime = "nodejs";
 
@@ -18,6 +19,8 @@ export async function GET() {
       places: directory.places,
       events,
       paidBooking: PAID_TICKET_BOOKING,
+      // Online checkout is offered only when PayU is set up on the server.
+      payOnline: isPayuConfigured(),
     }, { headers: { "Cache-Control": "public, max-age=30, stale-while-revalidate=300" } });
   } catch (error) {
     return jsonError(error, "Sessions, clubs and places could not be loaded. Pull to refresh.");

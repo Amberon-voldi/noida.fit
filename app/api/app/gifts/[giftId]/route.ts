@@ -11,8 +11,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ gif
     const user = await getCurrentAppwriteUser();
     const view = await getGiftView(giftId, user?.$id);
     if (!view) throw new HttpError(404, "GIFT_NOT_FOUND", "That gift link was not found.");
-    // Guest passes on the link belong to people without accounts; a signed-in member claims their own spot.
-    return jsonOk({ link: { id: view.link.id, label: view.link.label, note: view.link.note, spots: view.link.spots, claimed: view.link.claimed }, event: view.event, state: view.state });
+    // As the website's gift page: guest claims (allowGuests, the one-tap preset) and the passes claimed so far.
+    return jsonOk({ link: view.link, event: view.event, state: view.state, passes: view.passes });
   } catch (error) {
     return jsonError(error, "This gift couldn’t be loaded. Try again.");
   }
