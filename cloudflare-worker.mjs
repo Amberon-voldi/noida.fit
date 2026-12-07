@@ -7,7 +7,7 @@ export { DOQueueHandler, DOShardedTagCache, BucketCachePurge } from "./.open-nex
 
 const JOBS = ["/api/cron/booking-nudges"];
 
-export default {
+const worker = {
   fetch: handler.fetch,
   async scheduled(_controller, env, ctx) {
     if (!env.CRON_SECRET) return;
@@ -18,3 +18,5 @@ export default {
     }
   },
 };
+
+export default worker;
