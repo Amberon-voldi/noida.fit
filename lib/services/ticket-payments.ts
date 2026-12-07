@@ -11,7 +11,8 @@ import { after } from "next/server";
 import { couponIdOf } from "@/lib/coupons";
 import { tierIdOf } from "@/lib/ticket-tiers";
 import { claimOnce } from "@/lib/metrics";
-import { confirmTicketPayment, documentIdSchema, getTicketEvent, getUserRsvp, holdTicket, reserveTicket, type RSVP } from "@/lib/services/participation";
+import { cleanFriends, friendsSchema, holdFriendsForPayment } from "@/lib/services/friends";
+import { confirmFriendSeats, confirmTicketPayment, documentIdSchema, friendSeatsForPayment, getTicketEvent, getUserRsvp, holdTicket, reserveTicket, type RSVP } from "@/lib/services/participation";
 
 /** `amount` (paise) is the price the member confirmed: the page price for a new ticket, the issued price for a held one. */
 export const ticketPaymentInputSchema = z.object({
@@ -22,6 +23,8 @@ export const ticketPaymentInputSchema = z.object({
   coupon: z.string().trim().max(40).optional(),
   /** The ticket type, for events that sell several. */
   tier: z.string().regex(/^[a-z0-9]{6}$/).optional(),
+  /** Friends the member pays for with their own ticket (lib/services/friends.ts), each at the type's full price. */
+  friends: friendsSchema.optional(),
 }).strict();
 
 export const PAYU_RETURN_PATH = "/api/payments/payu/return";
@@ -40,11 +43,15 @@ export async function startTicketPayment(user: Pick<AuthUser, "id" | "name" | "e
   if (event.demo) throw new HttpError(409, "DEMO_EVENT", "This is a demo listing, so it can’t take a payment");
   // Before holding a seat for a payment PayU would refuse.
   assertPayableEmail(user.email);
+  const friends = cleanFriends(input.friends ?? [], phone);
   const ticket = await holdTicket(user.id, input.eventId, input.amount, input.coupon || undefined, input.tier);
   if (!ticket.amount) throw new HttpError(409, "NO_TICKET_DUE", "You already have a free RSVP for this event");
   if (ticket.paymentStatus === "paid") throw new HttpError(409, "TICKET_PAID", "Your ticket is already paid for");
+  const txnid = newTxnId();
+  // The friends' seats are held with this payment's ID, so settling it confirms them with the member's ticket.
+  const friendsTotal = await holdFriendsForPayment(user.id, input.eventId, friends, txnid, tierIdOf(ticket.refTags));
   return payuCheckoutForm({
-    txnid: newTxnId(), amount: ticket.amount, productinfo: event.title, firstname: user.name, email: user.email, phone,
+    txnid, amount: ticket.amount + friendsTotal, productinfo: friends.length ? `${event.title} x ${friends.length + 1}` : event.title, firstname: user.name, email: user.email, phone,
     returnUrl: `${origin}${PAYU_RETURN_PATH}`, eventId: input.eventId, userId: user.id,
     tierId: tierIdOf(ticket.refTags), couponId: couponIdOf(ticket.refTags),
   });
@@ -97,7 +104,12 @@ export async function settlePayuTransaction(txnid: string): Promise<{ outcome: P
   try {
     if (!eventId || !userId) throw new HttpError(404, "TICKET_NOT_FOUND", "The payment names no ticket");
     const before = await getUserRsvp(eventId, userId).catch(() => null);
-    const ticket = await confirmTicketPayment(eventId, userId, transaction.amount, `payu:${txnid}:${mihpayid}`, transaction.tags);
+    const paymentRef = `payu:${txnid}:${mihpayid}`;
+    // A payment can cover friends' tickets too: their held prices come off before the member's ticket is matched.
+    const friends = await friendSeatsForPayment(eventId, userId, txnid, paymentRef);
+    const friendsTotal = friends.reduce((sum, seat) => sum + (seat.amount ?? 0), 0);
+    const ticket = await confirmTicketPayment(eventId, userId, transaction.amount - friendsTotal, paymentRef, transaction.tags);
+    if (friends.length) await confirmFriendSeats(eventId, userId, txnid, paymentRef);
     // The ticket email goes once, when this payment first confirms it (the return page and webhook both settle).
     // The return page and the webhook can settle at the same moment: a one-time marker lets only one send it.
     if (before?.paymentStatus !== "paid") emailAfterResponse(async () => { if (await claimOnce(`ticket-email:${eventId}:${userId}`)) await sendTicketPaidEmail(userId, ticket); });

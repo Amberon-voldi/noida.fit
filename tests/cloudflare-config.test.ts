@@ -7,7 +7,12 @@ const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url),
 
 test("Cloudflare uses explicit OpenNext output and no nonexistent self binding", () => {
   assert.equal(config.name, "noida-fit");
-  assert.equal(config.main, ".open-next/worker.js");
+  // The entry wraps OpenNext's worker to add the cron trigger (scheduled jobs through their protected routes).
+  assert.equal(config.main, "cloudflare-worker.mjs");
+  const entry = readFileSync(new URL("../cloudflare-worker.mjs", import.meta.url), "utf8");
+  assert.match(entry, /from "\.\/\.open-next\/worker\.js"/);
+  assert.match(entry, /DOQueueHandler, DOShardedTagCache, BucketCachePurge/);
+  assert.deepEqual(config.triggers.crons, ["*/5 * * * *"]);
   assert.equal(config.assets.directory, ".open-next/assets");
   assert.equal(config.assets.binding, "ASSETS");
   assert.ok(config.compatibility_flags.includes("nodejs_compat"));

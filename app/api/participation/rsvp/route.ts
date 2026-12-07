@@ -1,11 +1,11 @@
 import { cancelRsvp, createRsvp, eventInputSchema, rsvpInputSchema } from "@/lib/participation";
-import { jsonError, jsonOk, readJson, requireMutationUser, requireVerifiedMutationUser } from "@/lib/http";
+import { jsonError, jsonOk, readJson, requireMutationUser } from "@/lib/http";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
-    const user = await requireVerifiedMutationUser(request, "rsvp");
+    const user = await requireMutationUser(request, "rsvp");
     // Free events only; a paid event's ticket is held and confirmed through /api/payments/payu.
     const { eventId } = await readJson(request, rsvpInputSchema);
     const rsvp = await createRsvp(user.id, eventId);

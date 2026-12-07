@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 
 export type BeaconKind = "event" | "community";
-export type BeaconMetric = "view" | "cta" | "pay";
+export type BeaconMetric = "view" | "cta" | "ready" | "joined" | "pay";
 
 /** Sends one metric without holding anything up: a beacon the browser delivers in the background. */
 export function trackMetric(kind: BeaconKind, target: string, metric: BeaconMetric): void {

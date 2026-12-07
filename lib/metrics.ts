@@ -15,7 +15,9 @@ import { getClientKey } from "@/lib/http";
 
 export const METRIC_KINDS = ["event", "community"] as const;
 export type MetricKind = (typeof METRIC_KINDS)[number];
-export const METRIC_NAMES = ["view", "cta", "pay"] as const;
+/** view: page seen; cta: Get ticket / RSVP tapped; ready: past sign-in, booking (checkout opened or RSVP sent);
+ * joined: a new account made to book; pay: Pay tapped. The drop from cta to ready is the sign-in step. */
+export const METRIC_NAMES = ["view", "cta", "ready", "joined", "pay"] as const;
 export type MetricName = (typeof METRIC_NAMES)[number];
 
 export const METRICS_COLLECTION = process.env.NEXT_PUBLIC_APPWRITE_METRICS_COLLECTION_ID || "page_metrics";
@@ -74,8 +76,8 @@ export async function recordMetric(request: Request, kind: MetricKind, target: s
   }
 }
 
-export interface MetricTotals { view: number; view_people: number; cta: number; cta_people: number; pay: number; pay_people: number }
-const empty = (): MetricTotals => ({ view: 0, view_people: 0, cta: 0, cta_people: 0, pay: 0, pay_people: 0 });
+export interface MetricTotals { view: number; view_people: number; cta: number; cta_people: number; ready: number; ready_people: number; joined: number; joined_people: number; pay: number; pay_people: number }
+const empty = (): MetricTotals => ({ view: 0, view_people: 0, cta: 0, cta_people: 0, ready: 0, ready_people: 0, joined: 0, joined_people: 0, pay: 0, pay_people: 0 });
 
 /** Totals per page over the last `days` days (IST), or null when the metrics tables aren't set up. */
 export async function readMetrics(kind: MetricKind, days = 30): Promise<Map<string, MetricTotals> | null> {
@@ -129,7 +131,7 @@ export async function readPageMetrics(kind: MetricKind, target: string, days = 3
   try {
     const page = await databases.listDocuments<{ metric: string; count: number } & import("node-appwrite").Models.Document>({
       databaseId, collectionId: METRICS_COLLECTION,
-      // One row per metric a day: 6 metrics × 30 days fits one page.
+      // One row per metric a day: 10 metrics × 30 days fits one page.
       queries: [Query.equal("kind", kind), Query.equal("target", target), Query.greaterThanEqual("date", since), Query.limit(500)],
     });
     for (const row of page.documents) if (row.metric in totals) totals[row.metric as keyof MetricTotals] += row.count;

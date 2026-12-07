@@ -49,7 +49,7 @@ export function VerifyEmail({ userId, secret }: { userId: string; secret: string
     return <div className="text-center">
       <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-velocity/40 text-velocity"><CircleCheck size={22} aria-hidden="true" /></span>
       <h1 className="mb-3 text-2xl font-bold text-white">Email verified</h1>
-      <p role="status" className="text-sm text-text-secondary">You can now RSVP, save, follow and check in.</p>
+      <p role="status" className="text-sm text-text-secondary">Your email is verified and your .fit ID is secured.</p>
       <Link href="/account" className="button-primary mt-6 w-full">Go to my account</Link>
     </div>;
   }

@@ -218,11 +218,13 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
           {(pricing.kind === "paid" ? [
             { label: "Visited the page", people: activity.view_people, detail: `${activity.view} view${activity.view === 1 ? "" : "s"}` },
             { label: "Tapped Get ticket", people: activity.cta_people, detail: `${activity.cta} tap${activity.cta === 1 ? "" : "s"}` },
+            { label: "Signed in, at checkout", people: activity.ready_people ?? 0, detail: activity.joined_people ? `${activity.joined_people} new account${activity.joined_people === 1 ? "" : "s"}` : "" },
             { label: "Tapped Pay", people: activity.pay_people, detail: `${activity.pay} tap${activity.pay === 1 ? "" : "s"}` },
             { label: "Paid", people: paidCount, detail: formatInr(summary.revenue) },
           ] : [
             { label: "Visited the page", people: activity.view_people, detail: `${activity.view} view${activity.view === 1 ? "" : "s"}` },
             { label: "Tapped RSVP", people: activity.cta_people, detail: `${activity.cta} tap${activity.cta === 1 ? "" : "s"}` },
+            { label: "Signed in, RSVPing", people: activity.ready_people ?? 0, detail: activity.joined_people ? `${activity.joined_people} new account${activity.joined_people === 1 ? "" : "s"}` : "" },
             { label: "Going", people: summary.confirmedRsvps, detail: summary.giftsClaimed ? `${summary.giftsClaimed} gifted` : "" },
           ]).map((step, index, steps) => {
             const top = Math.max(1, steps[0].people);

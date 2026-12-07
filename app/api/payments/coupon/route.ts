@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { HttpError, jsonError, jsonOk, readJson, requireVerifiedMutationUser } from "@/lib/http";
+import { HttpError, jsonError, jsonOk, readJson, requireMutationUser } from "@/lib/http";
 import { formatInr } from "@/lib/pricing";
 import { documentIdSchema, getTicketEvent, quoteTicketCoupon } from "@/lib/services/participation";
 
@@ -13,7 +13,7 @@ const inputSchema = z.object({ eventId: documentIdSchema, code: z.string().trim(
  */
 export async function POST(request: Request) {
   try {
-    const user = await requireVerifiedMutationUser(request, "ticket-coupon", 10);
+    const user = await requireMutationUser(request, "ticket-coupon", 10);
     const input = await readJson(request, inputSchema);
     if ((await getTicketEvent(input.eventId)).demo) throw new HttpError(409, "DEMO_EVENT", "This is a demo listing, so it can’t take a payment");
     const quote = await quoteTicketCoupon(user.id, input.eventId, input.code, input.tier);

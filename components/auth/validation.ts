@@ -22,6 +22,20 @@ export const signupSchema = loginSchema.extend({
   acceptPrivacy: z.literal(true),
 });
 
+/**
+ * Booking without a password (the event checkout): name, email and mobile number, and the same two separate
+ * consents as sign-up. The account is made with a random password; the member sets their own from "Forgot
+ * password" when they want to sign in on another device.
+ */
+export const quickSignupSchema = z.object({
+  name: displayNameSchema,
+  email: emailSchema,
+  phone: z.string().trim().max(20),
+  acceptTerms: z.literal(true),
+  acceptPrivacy: z.literal(true),
+  callbackUrl: z.string().max(2048).optional(),
+}).strict();
+
 export const recoveryRequestSchema = z.object({ email: emailSchema }).strict();
 
 /** The auth form's first step: just the email, to learn whether to sign in or sign up. */

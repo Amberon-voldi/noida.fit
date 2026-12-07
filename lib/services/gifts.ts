@@ -26,7 +26,7 @@ export const MAX_GIFT_LINKS = 50;
 interface GiftRow { eventId: string; createdBy: string; label?: string; note?: string; spots: number; allowGuests?: boolean; phone?: string; status: string; createdAt: string; }
 interface TicketRow { eventId: string; userId: string; status: string; seatNumber?: number; paymentStatus?: string; paymentRef?: string; createdAt?: string; }
 /** A guest who claimed without an account. The row ID is their guest pass ID. */
-interface GuestRow { eventId: string; linkId: string; name: string; phone: string; createdAt: string; }
+export interface GuestRow { eventId: string; linkId: string; name: string; phone: string; createdAt: string; }
 
 /** Link IDs are the secret in the URL: 144 random bits, and the table is readable only by the server. */
 export const giftIdSchema = z.string().regex(/^g[A-Za-z0-9_-]{24}$/);
@@ -71,7 +71,7 @@ async function withTable<T>(variable: string, run: (table: string) => Promise<T>
   }
 }
 const withGiftTable = <T>(run: (table: string) => Promise<T>) => withTable("NEXT_PUBLIC_APPWRITE_GIFT_LINKS_COLLECTION_ID", run);
-const withGuestTable = <T>(run: (table: string) => Promise<T>) => withTable("NEXT_PUBLIC_APPWRITE_GIFT_GUESTS_COLLECTION_ID", run);
+export const withGuestTable = <T>(run: (table: string) => Promise<T>) => withTable("NEXT_PUBLIC_APPWRITE_GIFT_GUESTS_COLLECTION_ID", run);
 
 /** A table's rows for these events, in batches of Appwrite's 100-value `equal` limit. Empty when the table isn't set up. */
 async function rowsForEvents<T extends object>(withRows: typeof withGiftTable, eventIds: string[]): Promise<AppwriteDocument<T>[]> {

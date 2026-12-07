@@ -1,7 +1,8 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "noida-fit",
-  "main": ".open-next/worker.js",
+  "main": "cloudflare-worker.mjs",
+  "triggers": { "crons": ["*/5 * * * *"] },
   "compatibility_date": "2026-10-03",
   "compatibility_flags": ["nodejs_compat"],
   "keep_vars": true,

@@ -170,7 +170,7 @@ export async function requireMutationUser(request: Request, bucket: string, maxR
 
 export const EMAIL_UNVERIFIED_MESSAGE = "Verify your email first. Use the link we sent you, or resend it from the banner at the top of the page.";
 
-/** Taking part (RSVP, follow, save, check-in) needs a verified email; undoing it does not. */
+/** Organizer tools need a verified email; members book, RSVP, save and follow without one. */
 export async function requireVerifiedMutationUser(request: Request, bucket: string, maxRequests = 5) {
   const user = await requireMutationUser(request, bucket, maxRequests);
   if (!user.emailVerified) throw new HttpError(403, "EMAIL_UNVERIFIED", EMAIL_UNVERIFIED_MESSAGE);

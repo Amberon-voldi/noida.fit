@@ -90,11 +90,13 @@ function EventDetail({ event, metrics }: { event: EventSales; metrics?: MetricTo
     {metrics !== null && <Funnel steps={event.paid ? [
       { label: "Visited the page", people: m?.view_people ?? 0, note: `${m?.view ?? 0} views` },
       { label: "Tapped Get ticket", people: m?.cta_people ?? 0, note: `${m?.cta ?? 0} taps` },
+      { label: "Signed in, at checkout", people: m?.ready_people ?? 0, note: `${m?.joined_people ?? 0} new accounts` },
       { label: "Tapped Pay", people: m?.pay_people ?? 0, note: `${m?.pay ?? 0} taps` },
       { label: "Paid", people: event.paidTickets },
     ] : [
       { label: "Visited the page", people: m?.view_people ?? 0, note: `${m?.view ?? 0} views` },
       { label: "Tapped RSVP", people: m?.cta_people ?? 0, note: `${m?.cta ?? 0} taps` },
+      { label: "Signed in, RSVPing", people: m?.ready_people ?? 0, note: `${m?.joined_people ?? 0} new accounts` },
       { label: "Going", people: event.going },
     ]} />}
     {event.paid && <DailyChart days={event.daily} />}

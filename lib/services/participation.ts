@@ -622,6 +622,106 @@ async function releaseLapsedHold(id: string): Promise<boolean> {
   return true;
 }
 
+/** A friend's seat at a session the member booked: the paymentRef prefix every seat a member bought for friends carries. */
+export const friendRef = (buyerId: string) => `buddy:${buyerId}`;
+
+/**
+ * A free session's seat for a friend the member brings, held under the friend's guest holder ID and tagged
+ * with the member's friendRef. Returns the existing seat when the friend already has one.
+ */
+export async function claimFriendSeat(holderId: string, eventId: string, buyerId: string): Promise<{ rsvp: RSVP; fresh: boolean }> {
+  documentIdSchema.parse(holderId);
+  const event = await getEvent(eventId);
+  const closes = signupClosesAt(event);
+  if (Date.now() >= closes) throw new HttpError(409, "EVENT_STARTED", "RSVP is closed for this event");
+  if (eventPricing(event).kind === "paid") throw new HttpError(409, "PAYMENT_REQUIRED", "Friends' tickets for this event are bought at checkout.");
+  const existing = await getUserRsvp(eventId, holderId);
+  if (existing?.status === "confirmed") return { rsvp: existing, fresh: false };
+  return { rsvp: await allocateSeat(event, eventId, holderId, { status: "confirmed", paymentRef: friendRef(buyerId) }, closes), fresh: true };
+}
+
+/** What a friend's ticket of this type costs (paise): the full price; discount codes are for the member's own ticket. */
+export async function friendTicketPrice(eventId: string, tierId?: string): Promise<number> {
+  return ticketPrice(await getEvent(eventId), tierId).amount;
+}
+
+/**
+ * Holds a friend's seat while the member pays for it with their own ticket: status "pending" like any hold,
+ * priced at the type's full price and tagged "buddy:<member>:<txnid>" so settling that payment confirms it.
+ * A friend who already has a confirmed seat can't be bought another (FRIEND_ALREADY_GOING).
+ */
+export async function holdFriendSeat(holderId: string, eventId: string, buyerId: string, txnid: string, tierId?: string): Promise<RSVP> {
+  documentIdSchema.parse(holderId);
+  const event = await getEvent(eventId);
+  const closes = signupClosesAt(event);
+  if (Date.now() >= closes) throw new HttpError(409, "EVENT_STARTED", "Ticket sales have closed for this event");
+  const full = ticketPrice(event, tierId);
+  const paymentRef = `${friendRef(buyerId)}:${txnid}${full.tierId ? tierTag(full.tierId) : ""}`;
+  const id = rsvpDocumentId(eventId, holderId);
+  const existing = await getAppwriteDocument<TicketRow>(collections.rsvps, id);
+  if (existing?.status === "confirmed") throw new HttpError(409, "FRIEND_ALREADY_GOING", "One of your friends already has a spot at this session. Remove them and try again.");
+  const fields = { status: "pending" as const, amount: full.amount, paymentStatus: "pending" as const, paymentRef, createdAt: new Date().toISOString() };
+  if (existing) {
+    try {
+      await updateAppwriteDocument(collections.rsvps, id, fields);
+      return rsvpDto({ ...existing, ...fields });
+    } catch (error) {
+      if (!isCode(error, 404)) throw error;
+    }
+  }
+  const { createdAt: _createdAt, ...seat } = fields;
+  void _createdAt;
+  return allocateSeat(event, eventId, holderId, seat, closes);
+}
+
+/**
+ * The friends' seats one payment covers: holds tagged "buddy:<member>:<txnid>", and seats it already
+ * confirmed (paymentRef "<payment>;b=<member>…"). Their amounts add up to the friends' share of the payment.
+ */
+export async function friendSeatsForPayment(eventId: string, buyerId: string, txnid: string, paymentRef: string): Promise<Array<RSVP & { paid: boolean; rowId: string; ref: string }>> {
+  const hold = `${friendRef(buyerId)}:${txnid}`;
+  const paid = `${paymentRef};b=${buyerId}`;
+  const rows = await listAppwriteDocuments<TicketRow>(collections.rsvps, [Query.equal("eventId", eventId)]);
+  return rows.flatMap((row): Array<RSVP & { paid: boolean; rowId: string; ref: string }> => {
+    const ref = row.paymentRef ?? "";
+    if (ref.startsWith(paid)) return [{ ...rsvpDto(row), paid: true, rowId: row.$id, ref }];
+    if (ref === hold || ref.startsWith(`${hold};`)) return [{ ...rsvpDto(row), paid: false, rowId: row.$id, ref }];
+    return [];
+  });
+}
+
+/** Every seat a member holds or bought for friends at one session, paid or not. */
+export async function friendSeatsOf(eventId: string, buyerId: string): Promise<RSVP[]> {
+  const prefix = friendRef(buyerId);
+  const rows = await listAppwriteDocuments<TicketRow>(collections.rsvps, [Query.equal("eventId", eventId)]);
+  return rows.filter(row => row.paymentRef === prefix || row.paymentRef?.startsWith(`${prefix}:`) || row.paymentRef?.includes(`;b=${buyerId}`)).map(rsvpDto);
+}
+
+/**
+ * Confirms the friends' seats a payment covered, once PayU confirms it: each becomes a paid ticket whose
+ * paymentRef names the payment and, after ";b=", the member who bought it. Safe to repeat.
+ */
+export async function confirmFriendSeats(eventId: string, buyerId: string, txnid: string, paymentRef: string): Promise<RSVP[]> {
+  const seats = await friendSeatsForPayment(eventId, buyerId, txnid, paymentRef);
+  const confirmed: RSVP[] = [];
+  for (const seat of seats) {
+    if (seat.paid) { confirmed.push(seat); continue; }
+    const tags = /(?:;[tc]=[a-z0-9]+)+$/.exec(seat.ref)?.[0] ?? "";
+    const paidRef = `${paymentRef};b=${buyerId}${tags}`.slice(0, 128);
+    await updateAppwriteDocument(collections.rsvps, seat.rowId, { status: "confirmed", paymentStatus: "paid", paymentRef: paidRef });
+    confirmed.push({ ...seat, status: "confirmed", paymentStatus: "paid" });
+  }
+  return confirmed;
+}
+
+/** Gives back the unpaid holds a member took for friends on an earlier checkout that are not in this one. */
+export async function releaseFriendHolds(eventId: string, buyerId: string, keepHolderIds: string[]): Promise<void> {
+  const prefix = `${friendRef(buyerId)}:`;
+  const rows = await listAppwriteDocuments<TicketRow>(collections.rsvps, [Query.equal("eventId", eventId)]);
+  await Promise.all(rows.filter(row => row.status === "pending" && row.paymentStatus !== "paid" && row.paymentRef?.startsWith(prefix) && !keepHolderIds.includes(row.userId))
+    .map(row => deleteIfPresent(collections.rsvps, row.$id)));
+}
+
 export async function cancelRsvp(userId: string, eventId: string): Promise<void> {
   documentIdSchema.parse(userId);
   const event = await getEvent(eventId, false);
