@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { loginUrl, refreshParticipation, useParticipation } from "./useParticipation";
+import type { QuickDetailsInput } from "./QuickDetails";
 import { indiaDateTime } from "@/lib/calendar";
 import { formatInr, parseEventPrice, ticketHoldEndsAt } from "@/lib/pricing";
 import type { TicketTier } from "@/lib/ticket-tiers";
@@ -41,6 +42,33 @@ export interface CouponResult { error: string | null; coupon?: AppliedCoupon }
 export interface TicketContact {
   name: string;
   phone: string;
+}
+
+/** A friend the member pays for at checkout: their name and 10-digit mobile number. */
+export interface FriendInput {
+  name: string;
+  phone: string;
+}
+
+/** Friends per member per session (lib/services/friends.ts MAX_FRIENDS). */
+export const MAX_FRIENDS = 5;
+
+/** What the instant account came to: the message to show and, for an email that already has an account, a sign-in to offer. */
+export interface QuickDetailsError {
+  message: string;
+  /** The email already has a .fit ID: sign in with it, then come back to book. */
+  signInEmail?: string;
+}
+
+/** Events whose `book=1` return has been handled on this page, so the two booking controls act on it once. */
+const resumed = new Set<string>();
+
+/** Drops `book` from the address, so a refresh or a shared link doesn't book again. */
+function clearBookParam(): void {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("book")) return;
+  url.searchParams.delete("book");
+  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
 }
 
 const GATEWAY = /^https:\/\/(?:test|secure)\.payu\.in\/_payment$/;
@@ -85,6 +113,11 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
   // Cancelling gives the spot away, so it takes a second, deliberate tap.
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  /** The "Your details" step for someone signed out: an instant account, then the booking. */
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsError, setDetailsError] = useState<QuickDetailsError | null>(null);
+  /** The name and number given on the details step, to fill in the ticket step that follows. */
+  const [quickContact, setQuickContact] = useState<FriendInput | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [appliedCoupon, setCoupon] = useState<AppliedCoupon | null>(null);
   const coupon = appliedCoupon;
@@ -133,6 +166,7 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
   /** A free event's RSVP, or cancelling. A paid event's ticket goes through pay(). */
   async function request(method: "POST" | "DELETE"): Promise<void> {
     const ticketed = Boolean(booking?.amount);
+    if (method === "POST") trackMetric("event", eventId, "ready");
     setPending(true);
     try {
       const response = await fetch("/api/participation/rsvp", {
@@ -142,7 +176,7 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
         body: JSON.stringify({ eventId }),
       });
       if (response.status === 401) {
-        router.push(loginUrl());
+        router.push(loginUrl({ book: method === "POST" }));
         return;
       }
       const data = await response.json().catch(() => null) as { rsvped?: boolean; error?: string; code?: string } | null;
@@ -163,7 +197,8 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
 
   /** Holds the seat, then hands the browser to PayU. Stays pending while the page unloads. */
   /** `applied`: a code applied in the same tap as Pay, before its state has landed. */
-  async function pay(phone: string, applied?: AppliedCoupon): Promise<void> {
+  /** `friends`: paid for with this ticket, each at the ticket type's full price. */
+  async function pay(phone: string, applied?: AppliedCoupon, friends: FriendInput[] = []): Promise<void> {
     const coupon = applied ?? appliedCoupon;
     trackMetric("event", eventId, "pay");
     setPending(true);
@@ -173,11 +208,11 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ eventId, phone, ...(tier && !due ? { tier: tier.id } : {}), ...(coupon ? { amount: coupon.amount, coupon: coupon.code } : { amount: holdApplies ? hold!.amount : due || fullPrice }) }),
+        body: JSON.stringify({ eventId, phone, ...(tier && !due ? { tier: tier.id } : {}), ...(friends.length && !due ? { friends } : {}), ...(coupon ? { amount: coupon.amount, coupon: coupon.code } : { amount: holdApplies ? hold!.amount : due || fullPrice }) }),
       });
       if (response.status === 401) {
         setPending(false);
-        router.push(loginUrl());
+        router.push(loginUrl({ book: true }));
         return;
       }
       const data = await response.json().catch(() => null) as { action?: string; fields?: Record<string, string>; error?: string; code?: string } | null;
@@ -210,7 +245,7 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
       });
       if (response.status === 401) {
         setPending(false);
-        router.push(loginUrl());
+        router.push(loginUrl({ book: true }));
         return;
       }
       const data = await response.json().catch(() => null) as { rsvped?: boolean; error?: string; code?: string } | null;
@@ -241,7 +276,7 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ eventId, code, ...(tier ? { tier: tier.id } : {}) }),
       });
-      if (response.status === 401) { router.push(loginUrl()); return { error: "Sign in to use a discount code" }; }
+      if (response.status === 401) { router.push(loginUrl({ book: true })); return { error: "Sign in to use a discount code" }; }
       const data = await response.json().catch(() => null) as (Partial<AppliedCoupon> & { error?: string }) | null;
       if (!response.ok || !data?.code || typeof data.amount !== "number") return { error: data?.error || "That discount code couldn’t be applied" };
       const applied = { code: data.code, amount: data.amount, label: data.label ?? "Discount", priceLabel: data.priceLabel ?? formatInr(data.amount) };
@@ -259,20 +294,89 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
     window.dispatchEvent(new Event(CHECKOUT_OPEN_EVENT));
   }
 
-  /** The one button: sign in, RSVP, open the ticket summary (to pay or book), or (on a second tap) cancel. */
+  /** A signed-in member starts booking: the ticket summary for a paid session, the RSVP for a free one. */
+  function book(): void {
+    if (paid) {
+      if (!sellsTickets) return;
+      trackMetric("event", eventId, "ready");
+      openCheckout();
+      return;
+    }
+    void request("POST");
+  }
+
+  /** The one button: your details (signed out), RSVP, open the ticket summary (to pay or book), or (on a second tap) cancel. */
   function act(): void {
-    // Get ticket / RSVP taps, signed in or not (signing in is a step of the same intent).
+    // Get ticket / RSVP taps, signed in or not (the details step is a step of the same intent).
     if (!booking && !started && !confirmCancel) trackMetric("event", eventId, "cta");
-    if (!state.authenticated && !state.error) { router.push(loginUrl()); return; }
+    if (!state.authenticated && !state.error) {
+      if (paid && !sellsTickets) return;
+      setDetailsError(null);
+      setDetailsOpen(true);
+      return;
+    }
     if (booking) {
       if (!confirmCancel) { setConfirmCancel(true); return; }
       setConfirmCancel(false);
       void request("DELETE");
       return;
     }
-    if (paid) { if (sellsTickets) openCheckout(); return; }
-    void request("POST");
+    book();
   }
+
+  /** Makes the instant account from the details step (the session cookie is set), then books straight away. */
+  async function quickJoin(details: QuickDetailsInput): Promise<void> {
+    if (pending) return;
+    setPending(true);
+    setDetailsError(null);
+    try {
+      const response = await fetch("/api/auth/quick", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...details, acceptTerms: true, acceptPrivacy: true }),
+      });
+      const data = await response.json().catch(() => null) as { ok?: boolean; error?: string; code?: string } | null;
+      if (!response.ok || !data?.ok) {
+        setDetailsError(data?.code === "ACCOUNT_EXISTS"
+          ? { message: data.error || "You already have a .fit ID with this email. Sign in to book.", signInEmail: details.email }
+          : { message: data?.error || "We couldn’t set up your booking. Try again." });
+        setPending(false);
+        return;
+      }
+    } catch {
+      setDetailsError({ message: "We couldn’t reach noida.fit. Check your connection and try again." });
+      setPending(false);
+      return;
+    }
+    trackMetric("event", eventId, "joined");
+    // This booking is the one a `book=1` return would start: don't start it twice.
+    resumed.add(eventId);
+    clearBookParam();
+    // The navbar and every booking control pick up the new session.
+    window.dispatchEvent(new Event("noidafit:session"));
+    setDetailsOpen(false);
+    setPending(false);
+    if (paid) {
+      setQuickContact({ name: details.name.trim(), phone: details.phone });
+      book();
+      router.refresh();
+      return;
+    }
+    await request("POST");
+  }
+
+  // Back from signing in (or from a reminder email) with `book=1`: carry on booking, once.
+  useEffect(() => {
+    if (!state.loaded || !state.authenticated || resumed.has(eventId)) return;
+    if (new URL(window.location.href).searchParams.get("book") !== "1") return;
+    resumed.add(eventId);
+    clearBookParam();
+    if (booking || started) return;
+    book();
+    // book() reads this render's state, which the conditions above have just checked.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.loaded, state.authenticated, eventId, booking, started]);
 
   /** A spot booked to pay on WhatsApp is confirmed, though its ticket isn't paid for yet. */
   const bookedLabel = !booking ? "" : !booking.amount ? "You're going" : due && booking.whatsapp ? "Spot confirmed" : "Ticket booked";
@@ -282,7 +386,10 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
     : paid && !sellsTickets ? "Tickets not on sale"
     : hold && payOnline ? "Complete payment"
     : paid ? "Get ticket"
-    : state.loaded && !state.authenticated && !state.error ? "Sign in to RSVP" : "RSVP";
+    : "RSVP";
+
+  /** What this ticket alone costs (paise): with the code applied, the held price, the amount due, or the full price. */
+  const ownAmount = coupon ? coupon.amount : holdApplies ? hold!.amount! : due || fullPrice;
 
   return {
     pricing, booking, bookedLabel, hold, holdUntil, due, pending, feedback, confirmCancel, label, act, showFeedback,
@@ -291,7 +398,13 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
     payDue: due && payOnline && !started ? openCheckout : undefined,
     checkout: {
       open: checkoutOpen, error: checkoutError,
-      priceLabel: coupon ? coupon.priceLabel : holdApplies ? formatInr(hold!.amount!) : due ? formatInr(due) : formatInr(fullPrice),
+      priceLabel: coupon ? coupon.priceLabel : formatInr(ownAmount),
+      /** The same, in paise, for the total with friends. */
+      amount: ownAmount,
+      /** Friends paid for in the same checkout: online only, and not for a ticket already issued with a price due. */
+      friends: payOnline && !payOnWhatsapp && !due ? { price: fullPrice, max: MAX_FRIENDS } : undefined,
+      /** The name and number from the details step, when the member has just joined. */
+      contact: quickContact ?? undefined,
       /** Before any discount: the price a new ticket of this type costs. */
       fullPriceLabel: formatInr(fullPrice),
       /** Picking a type, when the event sells several. Another type drops an applied code: it's priced afresh. */
@@ -300,7 +413,13 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
       coupons: payOnline && !due ? { applied: coupon, apply: applyCoupon, remove: () => setCoupon(null) } : undefined,
       mode: payOnWhatsapp && !due ? "whatsapp" as const : "online" as const,
       close: () => setCheckoutOpen(false),
-      confirm: (contact: TicketContact, applied?: AppliedCoupon) => void (payOnWhatsapp && !due ? reserve(contact) : pay(contact.phone, applied)),
+      confirm: (contact: TicketContact, applied?: AppliedCoupon, friends?: FriendInput[]) => void (payOnWhatsapp && !due ? reserve(contact) : pay(contact.phone, applied, friends)),
+    },
+    /** The "Your details" step for someone signed out. */
+    details: {
+      open: detailsOpen, error: detailsError,
+      close: () => { if (!pending) setDetailsOpen(false); },
+      submit: (details: QuickDetailsInput) => void quickJoin(details),
     },
   };
 }

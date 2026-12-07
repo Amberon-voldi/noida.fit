@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, LoaderCircle } from "lucide-react";
 import { formatInr } from "@/lib/pricing";
 import { TicketCheckout } from "./TicketCheckout";
+import { QuickDetails } from "./QuickDetails";
 import { useEventBooking } from "./useEventBooking";
 
 export interface EventBookingBarProps {
@@ -35,7 +36,7 @@ export interface EventBookingBarProps {
 /** Below desktop width: the price, the essentials and the one action, always within reach.
  * Floats directly above the dock (globals.css). Cancelling stays in the page's action panel. */
 export function EventBookingBar(props: EventBookingBarProps) {
-  const { pricing, booking, bookedLabel, hold, holdUntil, due, payDue, pending, feedback, label, act, disabled, checkout } = useEventBooking(props);
+  const { pricing, booking, bookedLabel, hold, holdUntil, due, payDue, pending, feedback, label, act, disabled, checkout, details } = useEventBooking(props);
   const availability = props.spotsLeft === undefined ? "" : props.spotsLeft <= 0 ? " · Full" : props.spotsLeft <= 10 ? ` · ${props.spotsLeft} spot${props.spotsLeft === 1 ? "" : "s"} left` : "";
 
   return (
@@ -65,7 +66,8 @@ export function EventBookingBar(props: EventBookingBarProps) {
               </button>}
         </div>
       </aside>
-      <TicketCheckout open={checkout.open} title={props.title} when={props.when} venueName={props.venueName} priceLabel={checkout.priceLabel} mode={checkout.mode} savedPhone={props.savedPhone} savedName={props.savedName} accountEmail={props.accountEmail} pending={pending} error={checkout.error} fullPriceLabel={checkout.fullPriceLabel} coupons={checkout.coupons} tiers={checkout.tiers} onConfirm={checkout.confirm} onClose={checkout.close} />
+      <TicketCheckout open={checkout.open} title={props.title} when={props.when} venueName={props.venueName} priceLabel={checkout.priceLabel} amount={checkout.amount} friends={checkout.friends} mode={checkout.mode} savedPhone={checkout.contact?.phone ?? props.savedPhone} savedName={props.savedName ?? checkout.contact?.name} accountEmail={props.accountEmail} pending={pending} error={checkout.error} fullPriceLabel={checkout.fullPriceLabel} coupons={checkout.coupons} tiers={checkout.tiers} onConfirm={checkout.confirm} onClose={checkout.close} />
+      <QuickDetails open={details.open} paid={pricing.kind === "paid"} title={props.title} when={props.when} venueName={props.venueName} pending={pending} error={details.error} onSubmit={details.submit} onClose={details.close} />
     </>
   );
 }

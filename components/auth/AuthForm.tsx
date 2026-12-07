@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { emailLookupSchema, signupSchema } from "@/components/auth/validation";
 import { navigateAfterAuth } from "./navigation";
@@ -22,7 +23,9 @@ const COPY: Record<Step, { title: string; lede: string; label: string; submittin
 /** One form for both: the email first, then the password to sign in, or the details to create an account. */
 export function AuthForm({ callbackUrl, googleError = false }: { callbackUrl: string; googleError?: boolean }) {
   const [step, setStep] = useState<Step>("email");
-  const [email, setEmail] = useState("");
+  // `email=` prefills the form, e.g. from booking with an email that already has a .fit ID.
+  const prefill = useSearchParams()?.get("email")?.trim().slice(0, 320) ?? "";
+  const [email, setEmail] = useState(prefill);
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);

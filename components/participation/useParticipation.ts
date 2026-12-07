@@ -57,6 +57,18 @@ export function useParticipation(): ParticipationSnapshot {
   return value;
 }
 
-export function loginUrl(): string {
-  return `/login?callbackUrl=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+/** This page with `book=1` added: an event page opens the booking again once the member is back (useEventBooking). */
+export function bookingReturnPath(): string {
+  const url = new URL(window.location.href);
+  url.searchParams.set("book", "1");
+  return url.pathname + url.search;
+}
+
+/**
+ * The sign-in page, coming back here afterwards. `book`: the sign-in was started from a booking button, so it
+ * comes back with `book=1` to carry on booking. `email` prefills the sign-in form.
+ */
+export function loginUrl({ book = false, email }: { book?: boolean; email?: string } = {}): string {
+  const callbackUrl = book ? bookingReturnPath() : window.location.pathname + window.location.search;
+  return `/login?callbackUrl=${encodeURIComponent(callbackUrl)}${email ? `&email=${encodeURIComponent(email)}` : ""}`;
 }

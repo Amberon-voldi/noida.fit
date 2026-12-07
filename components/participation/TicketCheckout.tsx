@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { LoaderCircle, X } from "lucide-react";
+import { LoaderCircle, Plus, X } from "lucide-react";
 import { normalizeIndianMobile } from "@/lib/phone";
 import { formatInr, parseEventPrice } from "@/lib/pricing";
-import type { AppliedCoupon, CouponResult, TicketContact } from "./useEventBooking";
+import type { AppliedCoupon, CouponResult, FriendInput, TicketContact } from "./useEventBooking";
 import { teamGrid, type TicketTier } from "@/lib/ticket-tiers";
 
 interface Props {
@@ -13,6 +13,10 @@ interface Props {
   when: string;
   venueName: string;
   priceLabel: string;
+  /** The member's own ticket in paise (priceLabel's amount), for the total with friends. */
+  amount?: number;
+  /** Friends paid for in this checkout, each at `price` (paise, the ticket type's full price), up to `max`. */
+  friends?: { price: number; max: number };
   /** "online": pay on PayU now. "whatsapp": the spot is confirmed now, and the payment link is sent on WhatsApp. */
   mode: "online" | "whatsapp";
   /** The mobile number the member last gave; the summary starts with it filled in. */
@@ -31,7 +35,8 @@ interface Props {
   /** `picked`: chosen by the member (or a "Join Team" button), not just the first type by default. */
   tiers?: { list: TicketTier[]; selected?: string; picked?: boolean; choose: (id: string) => void };
   /** `coupon`: a code typed and applied by the Pay tap itself. */
-  onConfirm: (contact: TicketContact, coupon?: AppliedCoupon) => void;
+  /** `friends`: the friends to pay for with this ticket. */
+  onConfirm: (contact: TicketContact, coupon?: AppliedCoupon, friends?: FriendInput[]) => void;
   onClose: () => void;
 }
 
@@ -41,13 +46,53 @@ const inputClass = "mt-1.5 min-h-11 w-full rounded-xl border border-border-subtl
  * The summary a member confirms before a paid ticket. Online, the ticket is confirmed once PayU confirms the
  * payment. While online payment is off, the spot is confirmed at once and the payment link goes to WhatsApp.
  */
-export function TicketCheckout({ open, title, when, venueName, priceLabel, mode, savedPhone, savedName, accountEmail, pending, error, fullPriceLabel, coupons, tiers, onConfirm, onClose }: Props) {
+interface FriendRow extends FriendInput { key: number; error?: string }
+
+/** Checks the friends typed: a name and a 10-digit number each, every number different and not the member's own. Blank rows are dropped. */
+function checkFriends(rows: FriendRow[], ownPhone: string): { rows: FriendRow[]; ok: boolean } {
+  const seen = new Set<string>();
+  const own = normalizeIndianMobile(ownPhone);
+  let ok = true;
+  const checked = rows.filter(row => row.name.trim() || row.phone.trim()).map(row => {
+    const phone = normalizeIndianMobile(row.phone);
+    const error = row.name.trim().length < 2 ? "Enter your friend’s name"
+      : !phone ? "Enter their 10-digit Indian mobile number"
+      : seen.has(phone) || phone === own ? "Each friend needs their own mobile number"
+      : undefined;
+    if (phone) seen.add(phone);
+    if (error) ok = false;
+    return { ...row, error };
+  });
+  return { rows: checked, ok };
+}
+
+export function TicketCheckout({ open, title, when, venueName, priceLabel, amount, friends, mode, savedPhone, savedName, accountEmail, pending, error, fullPriceLabel, coupons, tiers, onConfirm, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const nameId = useId();
   const phoneId = useId();
   const [name, setName] = useState(savedName ?? "");
   const [phone, setPhone] = useState(savedPhone ?? "");
+  // Details that arrive after mount (the member has just joined on the details step) fill in empty fields.
+  const [prefilled, setPrefilled] = useState({ savedPhone, savedName });
+  if (prefilled.savedPhone !== savedPhone || prefilled.savedName !== savedName) {
+    setPrefilled({ savedPhone, savedName });
+    if (savedPhone && !phone) setPhone(savedPhone);
+    if (savedName && !name) setName(savedName);
+  }
+  const [friendRows, setFriendRows] = useState<FriendRow[]>([]);
+  const nextFriendKey = useRef(0);
+  const friendCount = friends ? friendRows.length : 0;
+  const total = amount === undefined ? undefined : amount + friendCount * (friends?.price ?? 0);
+  const payLabel = total === undefined ? priceLabel : formatInr(total);
+  function addFriend(): void {
+    if (!friends || friendRows.length >= friends.max) return;
+    nextFriendKey.current += 1;
+    setFriendRows(rows => [...rows, { key: nextFriendKey.current, name: "", phone: "" }]);
+  }
+  function editFriend(key: number, change: Partial<FriendInput>): void {
+    setFriendRows(rows => rows.map(row => row.key === key ? { ...row, ...change, error: undefined } : row));
+  }
   const [nameError, setNameError] = useState<string | null>(null);
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const couponId = useId();
@@ -100,6 +145,13 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, mode,
     setNameError(nameMissing ? "Enter your name" : null);
     setPhoneError(phoneInvalid ? `Enter a 10-digit Indian ${whatsapp ? "WhatsApp" : "mobile"} number` : null);
     if (nameMissing || phoneInvalid) return;
+    let bringing: FriendInput[] = [];
+    if (friends && friendRows.length) {
+      const checked = checkFriends(friendRows, phone);
+      setFriendRows(checked.rows);
+      if (!checked.ok) return;
+      bringing = checked.rows.map(row => ({ name: row.name.trim(), phone: row.phone.trim() }));
+    }
     // A code typed but not applied is applied now, so nobody pays full price by missing the Apply button.
     const typed = couponCode.trim();
     if (coupons && !applied && typed) {
@@ -107,10 +159,10 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, mode,
       const result = await coupons.apply(typed);
       setApplying(false);
       if (result.error) { setCouponError(`${result.error}. Clear the code to pay without it.`); setShowCoupon(true); return; }
-      onConfirm({ name: name.trim(), phone }, result.coupon);
+      onConfirm({ name: name.trim(), phone }, result.coupon, bringing);
       return;
     }
-    onConfirm({ name: name.trim(), phone });
+    onConfirm({ name: name.trim(), phone }, undefined, bringing);
   }
 
   return (
@@ -160,8 +212,12 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, mode,
             {applied && fullPriceLabel ? <>
               <div className="flex items-center justify-between gap-3 px-4 pt-3"><dt className="text-sm text-text-secondary">1 ticket</dt><dd className="font-mono text-sm text-text-secondary line-through">{fullPriceLabel}</dd></div>
               <div className="flex items-center justify-between gap-3 px-4 pt-1"><dt className="text-sm text-velocity">{applied.code} · {applied.label}</dt><dd className="font-mono text-sm text-velocity">−{formatInr(Math.max(0, (parseEventPrice(fullPriceLabel).amount || 0) - applied.amount))}</dd></div>
-              <div className="flex items-center justify-between gap-3 px-4 pb-3 pt-2"><dt className="text-sm font-semibold text-white">You pay</dt><dd className="font-mono text-lg font-bold text-white">{priceLabel}</dd></div>
-            </> : <div className="flex items-center justify-between gap-3 px-4 py-3"><dt className="text-sm text-text-secondary">1 ticket</dt><dd className="font-mono text-lg font-bold text-white">{priceLabel}</dd></div>}
+              <div className={`flex items-center justify-between gap-3 px-4 pt-2 ${friendCount ? "" : "pb-3"}`}><dt className="text-sm font-semibold text-white">{friendCount ? "Your ticket" : "You pay"}</dt><dd className={`font-mono font-bold text-white ${friendCount ? "text-sm" : "text-lg"}`}>{priceLabel}</dd></div>
+            </> : <div className={`flex items-center justify-between gap-3 px-4 ${friendCount ? "pt-3" : "py-3"}`}><dt className="text-sm text-text-secondary">{friendCount ? "Your ticket" : "1 ticket"}</dt><dd className={`font-mono font-bold text-white ${friendCount ? "text-sm" : "text-lg"}`}>{priceLabel}</dd></div>}
+            {friends && friendCount > 0 && <>
+              <div className="flex items-center justify-between gap-3 px-4 pt-1"><dt className="text-sm text-text-secondary">{friendCount} {friendCount === 1 ? "friend" : "friends"} × {formatInr(friends.price)}</dt><dd className="font-mono text-sm text-white">{formatInr(friendCount * friends.price)}</dd></div>
+              <div className="mt-2 flex items-center justify-between gap-3 border-t border-border-subtle px-4 py-3"><dt className="text-sm font-semibold text-white">Total</dt><dd className="font-mono text-lg font-bold text-white">{payLabel}</dd></div>
+            </>}
           </dl>
           {coupons && (applied
             ? <p className="flex items-center justify-between gap-3 text-sm text-text-secondary"><span className="font-semibold text-white">{applied.code}</span><button type="button" onClick={() => { coupons.remove(); setCouponCode(""); setCouponError(null); setShowCoupon(false); }} className="min-h-11 px-2 text-sm font-semibold text-text-secondary underline hover:text-white">Remove</button></p>
@@ -185,6 +241,24 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, mode,
             <input id={phoneId} type="tel" inputMode="tel" autoComplete="tel" required maxLength={20} value={phone} onChange={event => { setPhone(event.target.value); setPhoneError(null); }} placeholder="98XXXXXXX" aria-invalid={Boolean(phoneError)} aria-describedby={phoneError ? `${phoneId}-hint` : undefined} className={inputClass} />
             {phoneError && <p id={`${phoneId}-hint`} className="mt-1.5 text-xs text-rose-200">{phoneError}</p>}
           </div>
+          {friends && !whatsapp && <fieldset className="space-y-3">
+            <legend className="text-sm font-semibold text-white">Bring friends <span className="font-normal text-text-secondary">(optional)</span></legend>
+            <p className="text-xs text-text-secondary">{formatInr(friends.price)} each. Every friend gets their own pass with a QR code to share. A discount code covers your ticket only.</p>
+            {friendRows.map((row, index) => <div key={row.key} className="rounded-lg border border-border-subtle p-3">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">Friend {index + 1}</p>
+                <button type="button" onClick={() => setFriendRows(rows => rows.filter(item => item.key !== row.key))} disabled={pending} aria-label={`Remove friend ${index + 1}`} className="flex h-9 w-9 items-center justify-center rounded-lg text-text-secondary hover:text-white"><X className="h-4 w-4" aria-hidden="true" /></button>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <input type="text" autoComplete="off" maxLength={80} value={row.name} onChange={event => editFriend(row.key, { name: event.target.value })} placeholder="Name" aria-label={`Friend ${index + 1}’s name`} aria-invalid={Boolean(row.error)} aria-describedby={row.error ? `${titleId}-friend-${row.key}` : undefined} className={inputClass.replace("mt-1.5 ", "")} />
+                <input type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={row.phone} onChange={event => editFriend(row.key, { phone: event.target.value })} placeholder="Mobile number" aria-label={`Friend ${index + 1}’s mobile number`} aria-invalid={Boolean(row.error)} aria-describedby={row.error ? `${titleId}-friend-${row.key}` : undefined} className={inputClass.replace("mt-1.5 ", "")} />
+              </div>
+              {row.error && <p id={`${titleId}-friend-${row.key}`} className="mt-1.5 text-xs text-rose-200">{row.error}</p>}
+            </div>)}
+            {friendRows.length < friends.max
+              ? <button type="button" onClick={addFriend} disabled={pending} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-velocity hover:text-velocity-glow"><Plus className="h-4 w-4" aria-hidden="true" />Add a friend</button>
+              : <p className="text-xs text-text-secondary">You can bring up to {friends.max} friends.</p>}
+          </fieldset>}
           <p className="text-xs text-text-secondary">By {whatsapp ? "booking" : "paying"}, you agree to the <a href="/terms" target="_blank" className="font-semibold text-velocity underline">Terms</a> and <a href="/refund-policy" target="_blank" className="font-semibold text-velocity underline">Refund Policy</a>.</p>
           {error && <p role="alert" className="rounded-lg border border-rose-400/60 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}
         </div>
@@ -192,7 +266,7 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, mode,
           <button type="button" onClick={onClose} className="button-secondary">Not now</button>
           <button type="submit" disabled={pending || applying} className="button-primary flex-1">
             {(pending || applying) && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
-            {whatsapp ? "Confirm my spot" : `Pay ${priceLabel}`}
+            {whatsapp ? "Confirm my spot" : `Pay ${payLabel}`}
           </button>
         </div>
       </form>

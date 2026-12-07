@@ -8,6 +8,8 @@ import { createIcs, googleCalendarUrl } from "@/lib/calendar";
 import { formatInr } from "@/lib/pricing";
 import { SaveButton } from "@/components/participation/SaveButton";
 import { TicketCheckout } from "./TicketCheckout";
+import { QuickDetails } from "./QuickDetails";
+import { FriendsPanel } from "./FriendsPanel";
 import { useEventBooking } from "./useEventBooking";
 
 export interface EventActionsProps {
@@ -53,7 +55,7 @@ function downloadCalendarEvent(props: EventActionsProps): void {
 }
 
 export function EventActions(props: EventActionsProps) {
-  const { booking, hold, holdUntil, due, payDue, pending, feedback, confirmCancel, label, act, showFeedback, disabled, checkout } = useEventBooking(props);
+  const { pricing, booking, hold, holdUntil, due, payDue, pending, feedback, confirmCancel, label, act, showFeedback, disabled, checkout, details } = useEventBooking(props);
   const rsvped = Boolean(booking);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const calendarRef = useRef<HTMLSpanElement>(null);
@@ -125,9 +127,11 @@ export function EventActions(props: EventActionsProps) {
       {booking?.amount && !props.compact && <p className="text-xs leading-relaxed text-text-secondary">Spot #{booking.seatNumber} · <span className="font-semibold text-white">{formatInr(booking.amount)} {due ? "due" : "paid"}</span></p>}
       {hold && !props.compact && <p className="text-xs text-text-secondary">Held until <span className="font-semibold text-white">{holdUntil}</span></p>}
       {payDue && !props.compact && <button type="button" onClick={payDue} disabled={pending} className="button-primary w-full">{pending && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}Pay {formatInr(due)}</button>}
+      {booking && !props.compact && <FriendsPanel eventId={props.eventId} title={props.title} free={pricing.kind !== "paid"} refreshKey={`${booking.seatNumber}:${booking.paymentStatus}`} />}
       {rsvped && !props.compact && <p className="text-xs text-text-secondary">Check in with your <Link href="/account" className="font-semibold text-velocity underline-offset-2 hover:underline">.fit ID</Link></p>}
       {feedback && <p className="text-[11px] text-velocity" role="status" aria-live="polite">{feedback}</p>}
-      <TicketCheckout open={checkout.open} title={props.title} when={props.when} venueName={props.venueName} priceLabel={checkout.priceLabel} mode={checkout.mode} savedPhone={props.savedPhone} savedName={props.savedName} accountEmail={props.accountEmail} pending={pending} error={checkout.error} fullPriceLabel={checkout.fullPriceLabel} coupons={checkout.coupons} tiers={checkout.tiers} onConfirm={checkout.confirm} onClose={checkout.close} />
+      <TicketCheckout open={checkout.open} title={props.title} when={props.when} venueName={props.venueName} priceLabel={checkout.priceLabel} amount={checkout.amount} friends={checkout.friends} mode={checkout.mode} savedPhone={checkout.contact?.phone ?? props.savedPhone} savedName={props.savedName ?? checkout.contact?.name} accountEmail={props.accountEmail} pending={pending} error={checkout.error} fullPriceLabel={checkout.fullPriceLabel} coupons={checkout.coupons} tiers={checkout.tiers} onConfirm={checkout.confirm} onClose={checkout.close} />
+      <QuickDetails open={details.open} paid={pricing.kind === "paid"} title={props.title} when={props.when} venueName={props.venueName} pending={pending} error={details.error} onSubmit={details.submit} onClose={details.close} />
     </div>
   );
 }
