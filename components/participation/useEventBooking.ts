@@ -68,7 +68,7 @@ function clearBookParam(): void {
   const url = new URL(window.location.href);
   if (!url.searchParams.has("book")) return;
   url.searchParams.delete("book");
-  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  window.history.replaceState(null, "", url.pathname + url.search + url.hash);
 }
 
 const GATEWAY = /^https:\/\/(?:test|secure)\.payu\.in\/_payment$/;
@@ -373,7 +373,8 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
     resumed.add(eventId);
     clearBookParam();
     if (booking || started) return;
-    book();
+    // Booking opens the summary or sends the RSVP: started just after this render, like a tap.
+    queueMicrotask(book);
     // book() reads this render's state, which the conditions above have just checked.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.loaded, state.authenticated, eventId, booking, started]);

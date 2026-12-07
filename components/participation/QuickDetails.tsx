@@ -81,6 +81,8 @@ export function QuickDetails({ open, paid, title, when, venueName, pending, erro
   }
 
   function google(): void {
+    // An API route that sends the browser on to Google: a full page load, not a client navigation.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign(`/api/auth/google?callbackUrl=${encodeURIComponent(bookingReturnPath())}`);
   }
 
@@ -124,12 +126,12 @@ export function QuickDetails({ open, paid, title, when, venueName, pending, erro
             {problems.consent && <p id={`${errorId}-consent`} className="text-xs text-rose-200">{problems.consent}</p>}
           </fieldset>
           <p className="text-xs text-text-secondary">We’ll make your .fit ID with these details, so you can book without a password. To sign in on another device later, use “Forgot password” to set one.</p>
-          {error && <div id={errorId} role="alert" className="rounded-lg border border-rose-400/60 bg-rose-400/10 p-3 text-sm text-rose-200">
+        </div>
+        <div className="filter-dialog-actions flex flex-col gap-3 border-t border-border-subtle p-4 sm:p-6">
+          {error && <div id={errorId} role="alert" className="rounded-lg border border-rose-400/60 bg-rose-400/10 max-h-40 overflow-y-auto p-3 text-sm text-rose-200">
             {error.message}
             {error.signInEmail && <button type="button" onClick={() => signIn(error.signInEmail)} className="button-primary mt-3 w-full">Sign in to book</button>}
           </div>}
-        </div>
-        <div className="filter-dialog-actions flex flex-col gap-3 border-t border-border-subtle p-4 sm:p-6">
           <button type="submit" disabled={pending} className="button-primary w-full">
             {pending && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
             {paid ? "Continue" : "RSVP"}
