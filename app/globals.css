@@ -628,3 +628,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 @keyframes going-in { from { opacity: 0; transform: translateY(6px) scale(.8); } }
 @keyframes going-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(157 220 46 / .4); } 50% { box-shadow: 0 0 0 6px rgb(157 220 46 / 0); } }
 @media (prefers-reduced-motion: reduce) { .going-face, .going-pulse { animation: none; } }
+
+/* A field the member has to fix before paying: a short sideways nudge (TicketCheckout). */
+@media (prefers-reduced-motion: no-preference) {
+  .field-nudge { animation: field-nudge 420ms var(--ease-out) both; }
+  @keyframes field-nudge { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+}

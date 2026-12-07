@@ -40,6 +40,7 @@ interface Props {
   onClose: () => void;
 }
 
+const invalidClass = " border-rose-400! hover:border-rose-300! focus:border-rose-300! focus-visible:outline-rose-300!";
 const inputClass = "mt-1.5 min-h-11 w-full rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-[15px] text-white transition-colors hover:border-border-strong focus:border-velocity focus:outline-none";
 
 /**
@@ -47,6 +48,9 @@ const inputClass = "mt-1.5 min-h-11 w-full rounded-xl border border-border-subtl
  * payment. While online payment is off, the spot is confirmed at once and the payment link goes to WhatsApp.
  */
 interface FriendRow extends FriendInput { key: number; error?: string }
+
+/** A friend row whose problem is the name (otherwise it's the number). */
+const nameBad = (row: FriendRow): boolean => Boolean(row.error) && row.name.trim().length < 2;
 
 /** Checks the friends typed: a name and a 10-digit number each, every number different and not the member's own. Blank rows are dropped. */
 function checkFriends(rows: FriendRow[], ownPhone: string): { rows: FriendRow[]; ok: boolean } {
@@ -92,6 +96,7 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, amoun
   }
   function editFriend(key: number, change: Partial<FriendInput>): void {
     setFriendRows(rows => rows.map(row => row.key === key ? { ...row, ...change, error: undefined } : row));
+    setProblem(null);
   }
   const [nameError, setNameError] = useState<string | null>(null);
   const [phoneError, setPhoneError] = useState<string | null>(null);
@@ -110,7 +115,7 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, amoun
   const [sideError, setSideError] = useState(false);
   function chooseTier(id?: string) {
     if (!id || !tiers) return;
-    tiers.choose(id); setCouponCode(""); setCouponError(null); setSideError(false);
+    tiers.choose(id); setCouponCode(""); setCouponError(null); setSideError(false); setProblem(null);
   }
 
   async function applyCoupon(): Promise<void> {
@@ -122,6 +127,29 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, amoun
     setApplying(false);
   }
   const whatsapp = mode === "whatsapp";
+
+  // Pay tapped with something missing: the first problem is scrolled to, focused and nudged, and named by the button.
+  const formRef = useRef<HTMLFormElement>(null);
+  const [problem, setProblem] = useState<{ message: string; at: number } | null>(null);
+  const attempts = useRef(0);
+  function stop(message: string): void { attempts.current += 1; setProblem({ message, at: attempts.current }); }
+  useEffect(() => {
+    if (!problem) return;
+    const target = formRef.current?.querySelector<HTMLElement>("[data-invalid='true'], [aria-invalid='true']");
+    if (!target) return;
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ block: "center", behavior: smooth ? "smooth" : "auto" });
+    const focusable = target.matches("input, button, select, textarea") ? target : target.querySelector<HTMLElement>("input, button");
+    focusable?.focus({ preventScroll: true });
+    target.classList.remove("field-nudge");
+    void target.offsetWidth;
+    target.classList.add("field-nudge");
+  }, [problem]);
+  // An error from the server (payment couldn't start, seat gone) sits below the fields: bring it into view.
+  const serverErrorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) serverErrorRef.current?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [error]);
 
   useEffect(() => {
     if (!open) return;
@@ -139,17 +167,23 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, amoun
   async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (applying) return;
-    if (grid && !side) { setSideError(true); return; }
+    setProblem(null);
+    if (grid && !side) { setSideError(true); stop("Pick a side to continue"); return; }
     const nameMissing = whatsapp && name.trim().length < 2;
     const phoneInvalid = !normalizeIndianMobile(phone);
     setNameError(nameMissing ? "Enter your name" : null);
     setPhoneError(phoneInvalid ? `Enter a 10-digit Indian ${whatsapp ? "WhatsApp" : "mobile"} number` : null);
-    if (nameMissing || phoneInvalid) return;
+    if (nameMissing) { stop("Enter your name to continue"); return; }
+    if (phoneInvalid) { stop(`Enter your ${whatsapp ? "WhatsApp" : "mobile"} number to continue`); return; }
     let bringing: FriendInput[] = [];
     if (friends && friendRows.length) {
       const checked = checkFriends(friendRows, phone);
       setFriendRows(checked.rows);
-      if (!checked.ok) return;
+      if (!checked.ok) {
+        const bad = checked.rows.findIndex(row => row.error);
+        stop(`Friend ${bad + 1}: ${checked.rows[bad]?.error ?? "fill in their details"}`);
+        return;
+      }
       bringing = checked.rows.map(row => ({ name: row.name.trim(), phone: row.phone.trim() }));
     }
     // A code typed but not applied is applied now, so nobody pays full price by missing the Apply button.
@@ -158,7 +192,7 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, amoun
       setApplying(true);
       const result = await coupons.apply(typed);
       setApplying(false);
-      if (result.error) { setCouponError(`${result.error}. Clear the code to pay without it.`); setShowCoupon(true); return; }
+      if (result.error) { setCouponError(`${result.error}. Clear the code to pay without it.`); setShowCoupon(true); stop("That discount code didn’t work"); return; }
       onConfirm({ name: name.trim(), phone }, result.coupon, bringing);
       return;
     }
@@ -167,7 +201,7 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, amoun
 
   return (
     <dialog ref={dialogRef} aria-labelledby={titleId} className="filter-dialog" onCancel={onClose} onClose={onClose} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-      <form className="filter-dialog-panel" onSubmit={event => void submit(event)} noValidate>
+      <form ref={formRef} className="filter-dialog-panel" onSubmit={event => void submit(event)} noValidate>
         <div className="mx-auto mt-3 h-1 w-9 rounded-full bg-border-strong sm:hidden" aria-hidden="true" />
         <header className="flex items-center justify-between gap-4 border-b border-border-subtle p-4 sm:p-6">
           <div className="min-w-0"><p className="eyebrow">Your ticket</p><h2 id={titleId} className="mt-1 text-xl font-bold">{title}</h2></div>
@@ -178,7 +212,7 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, amoun
           {tiers && grid && <>
             <fieldset>
               <legend className="text-sm font-semibold text-white">Pick your side</legend>
-              <div className="mt-1.5 grid grid-cols-2 gap-2" role="radiogroup">
+              <div className={`mt-1.5 grid grid-cols-2 gap-2 rounded-xl ${sideError ? "ring-2 ring-rose-400/70 ring-offset-2 ring-offset-surface" : ""}`} role="radiogroup" aria-label="Pick your side" data-invalid={sideError ? "true" : undefined}>
                 {grid.sides.map(name => <button key={name} type="button" role="radio" aria-checked={side === name} data-side={name.toLowerCase()} disabled={pending} onClick={() => chooseTier(grid.find(name, pass ?? grid.passes[0])?.id)} className={`team-choice motion-press min-h-16 rounded-xl border-2 px-3 text-base font-black uppercase italic tracking-tight transition-colors ${side === name ? "border-velocity bg-velocity/15 text-white" : "border-border-strong text-text-secondary hover:text-white"}`}>Team {name}</button>)}
               </div>
               {sideError && <p role="alert" className="mt-2 text-sm text-red-300">Pick a side to continue.</p>}
@@ -233,12 +267,12 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, amoun
           {whatsapp && accountEmail && <p className="break-words text-xs text-text-secondary">Booking on your account <span className="font-semibold text-white">{accountEmail}</span></p>}
           {whatsapp && <div>
             <label htmlFor={nameId} className="text-sm font-semibold text-white">Your name</label>
-            <input id={nameId} type="text" autoComplete="name" required maxLength={60} value={name} onChange={event => { setName(event.target.value); setNameError(null); }} placeholder="Full name" aria-invalid={Boolean(nameError)} aria-describedby={nameError ? `${nameId}-error` : undefined} className={inputClass} />
+            <input id={nameId} type="text" autoComplete="name" required maxLength={60} value={name} onChange={event => { setName(event.target.value); setNameError(null); setProblem(null); }} placeholder="Full name" aria-invalid={Boolean(nameError)} aria-describedby={nameError ? `${nameId}-error` : undefined} className={inputClass + (nameError ? invalidClass : "")} />
             {nameError && <p id={`${nameId}-error`} className="mt-1.5 text-xs text-rose-200">{nameError}</p>}
           </div>}
           <div>
             <label htmlFor={phoneId} className="text-sm font-semibold text-white">{whatsapp ? "WhatsApp number" : "Mobile number"}</label>
-            <input id={phoneId} type="tel" inputMode="tel" autoComplete="tel" required maxLength={20} value={phone} onChange={event => { setPhone(event.target.value); setPhoneError(null); }} placeholder="98XXXXXXX" aria-invalid={Boolean(phoneError)} aria-describedby={phoneError ? `${phoneId}-hint` : undefined} className={inputClass} />
+            <input id={phoneId} type="tel" inputMode="tel" autoComplete="tel" required maxLength={20} value={phone} onChange={event => { setPhone(event.target.value); setPhoneError(null); setProblem(null); }} placeholder="98XXXXXXX" aria-invalid={Boolean(phoneError)} aria-describedby={phoneError ? `${phoneId}-hint` : undefined} className={inputClass + (phoneError ? invalidClass : "")} />
             {phoneError && <p id={`${phoneId}-hint`} className="mt-1.5 text-xs text-rose-200">{phoneError}</p>}
           </div>
           {friends && !whatsapp && <fieldset className="space-y-3">
@@ -250,8 +284,8 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, amoun
                 <button type="button" onClick={() => setFriendRows(rows => rows.filter(item => item.key !== row.key))} disabled={pending} aria-label={`Remove friend ${index + 1}`} className="flex h-9 w-9 items-center justify-center rounded-lg text-text-secondary hover:text-white"><X className="h-4 w-4" aria-hidden="true" /></button>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
-                <input type="text" autoComplete="off" maxLength={80} value={row.name} onChange={event => editFriend(row.key, { name: event.target.value })} placeholder="Name" aria-label={`Friend ${index + 1}’s name`} aria-invalid={Boolean(row.error)} aria-describedby={row.error ? `${titleId}-friend-${row.key}` : undefined} className={inputClass.replace("mt-1.5 ", "")} />
-                <input type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={row.phone} onChange={event => editFriend(row.key, { phone: event.target.value })} placeholder="Mobile number" aria-label={`Friend ${index + 1}’s mobile number`} aria-invalid={Boolean(row.error)} aria-describedby={row.error ? `${titleId}-friend-${row.key}` : undefined} className={inputClass.replace("mt-1.5 ", "")} />
+                <input type="text" autoComplete="off" maxLength={80} value={row.name} onChange={event => editFriend(row.key, { name: event.target.value })} placeholder="Name" aria-label={`Friend ${index + 1}’s name`} aria-invalid={nameBad(row)} aria-describedby={row.error ? `${titleId}-friend-${row.key}` : undefined} className={inputClass.replace("mt-1.5 ", "") + (nameBad(row) ? invalidClass : "")} />
+                <input type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={row.phone} onChange={event => editFriend(row.key, { phone: event.target.value })} placeholder="Mobile number" aria-label={`Friend ${index + 1}’s mobile number`} aria-invalid={Boolean(row.error) && !nameBad(row)} aria-describedby={row.error ? `${titleId}-friend-${row.key}` : undefined} className={inputClass.replace("mt-1.5 ", "") + (row.error && !nameBad(row) ? invalidClass : "")} />
               </div>
               {row.error && <p id={`${titleId}-friend-${row.key}`} className="mt-1.5 text-xs text-rose-200">{row.error}</p>}
             </div>)}
@@ -260,9 +294,10 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, amoun
               : <p className="text-xs text-text-secondary">You can bring up to {friends.max} friends.</p>}
           </fieldset>}
           <p className="text-xs text-text-secondary">By {whatsapp ? "booking" : "paying"}, you agree to the <a href="/terms" target="_blank" className="font-semibold text-velocity underline">Terms</a> and <a href="/refund-policy" target="_blank" className="font-semibold text-velocity underline">Refund Policy</a>.</p>
-          {error && <p role="alert" className="rounded-lg border border-rose-400/60 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}
+          {error && <p ref={serverErrorRef} role="alert" className="field-nudge rounded-lg border border-rose-400/60 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}
         </div>
-        <div className="filter-dialog-actions flex gap-3 border-t border-border-subtle p-4 sm:p-6">
+        <div className="filter-dialog-actions flex flex-wrap gap-3 border-t border-border-subtle p-4 sm:p-6">
+          {problem && <div key={problem.at} role="alert" className="field-nudge flex w-full items-center gap-2 rounded-lg border border-rose-400/60 bg-rose-400/10 px-3 py-2 text-sm font-medium text-rose-100"><span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center rounded-full bg-rose-400 text-xs font-black text-slate-950">!</span>{problem.message}</div>}
           <button type="button" onClick={onClose} className="button-secondary">Not now</button>
           <button type="submit" disabled={pending || applying} className="button-primary flex-1">
             {(pending || applying) && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
