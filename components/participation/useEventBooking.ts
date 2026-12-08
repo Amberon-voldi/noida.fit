@@ -317,9 +317,9 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
       if (paid && !sellsTickets) return;
       setDetailsError(null);
       setDetailsOpen(true);
-      // In Instagram's (or another app's) browser on Android, go straight on to the phone's own browser, where
+      // In Instagram's (or another app's) browser on Android (only Android is detected), go straight on to the phone's own browser, where
       // Google is one tap and the booking resumes (book=1). The sheet stays behind as the fallback.
-      if (inApp?.os === "android") openOutside(inApp, bookingReturnPath());
+      if (inApp) openOutside(inApp, bookingReturnPath());
       return;
     }
     if (booking) {

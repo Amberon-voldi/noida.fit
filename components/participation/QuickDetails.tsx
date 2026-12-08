@@ -114,7 +114,7 @@ export function QuickDetails({ open, paid, title, when, venueName, pending, erro
           <p className="text-sm text-text-secondary">{when} · {venueName}</p>
           {inApp ? <div className="space-y-2 rounded-xl border border-border-subtle bg-surface p-3">
             <button type="button" onClick={leave} disabled={pending} autoFocus className="motion-press flex min-h-12 w-full items-center justify-center gap-2.5 rounded-xl bg-white px-4 py-3 text-base font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-60">
-              <ExternalLink className="h-5 w-5" aria-hidden="true" />{inApp.os === "ios" ? "Open in Safari" : "Open in your browser"}
+              <ExternalLink className="h-5 w-5" aria-hidden="true" />Open in your browser
             </button>
             <p className="text-center text-xs text-text-secondary">You’re in {inApp.app}’s browser. Google sign-in works in one tap in your phone’s own browser{paid ? ", and you’ll land right back on your ticket" : ", and you’ll be RSVPed right away"}.</p>
             <p className="rounded-lg bg-velocity/10 px-3 py-2 text-center text-xs font-medium text-white">Didn’t open? {openOutsideHint(inApp)}</p>

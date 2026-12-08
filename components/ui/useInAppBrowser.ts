@@ -11,14 +11,14 @@ function snapshot(): InAppBrowser | null {
 }
 const subscribe = () => () => {};
 
-/** The in-app browser (Instagram, Facebook…) this page is open in, or null. Always null on the server and the first paint. */
+/** The Android in-app browser (Instagram, Facebook…) this page is open in, or null (also on iPhone). Always null on the server and the first paint. */
 export function useInAppBrowser(): InAppBrowser | null {
   return useSyncExternalStore(subscribe, snapshot, () => null);
 }
 
-/** Sends the page at `path` (same site) to the phone's own browser. False when there's no link to try (the member uses the app's menu). */
+/** Sends the page at `path` (same site) to the phone's default browser. False when there's no link to try (the member uses the app's menu). */
 export function openOutside(browser: InAppBrowser, path: string): boolean {
-  const link = externalBrowserUrl(new URL(path, window.location.origin).toString(), browser.os);
+  const link = externalBrowserUrl(new URL(path, window.location.origin).toString());
   if (!link) return false;
   window.location.href = link;
   return true;

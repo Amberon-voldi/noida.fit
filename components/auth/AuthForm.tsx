@@ -120,7 +120,7 @@ export function AuthForm({ callbackUrl, googleError = false }: { callbackUrl: st
         {googleError && <p role="alert" className="mb-4 text-sm text-rose-400">Google sign-in didn’t finish. Try again, or use your email.</p>}
         {inApp ? <div className="space-y-2">
           <button type="button" onClick={() => openOutside(inApp, window.location.pathname + window.location.search)} className="flex min-h-11 w-full items-center justify-center gap-2.5 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-100">
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />{inApp.os === "ios" ? "Open in Safari to use Google" : "Open in your browser to use Google"}
+            <ExternalLink className="h-4 w-4" aria-hidden="true" />Open in your browser to use Google
           </button>
           <p className="text-center text-xs text-text-secondary">Google sign-in doesn’t work inside {inApp.app === "this app" ? "this app" : inApp.app}. Didn’t open? {openOutsideHint(inApp)}</p>
         </div> : <>

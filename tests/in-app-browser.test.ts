@@ -14,30 +14,25 @@ const UA = {
   desktop: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
 };
 
-test("app browsers are spotted by name, with the phone's OS", () => {
-  assert.deepEqual(detectInAppBrowser(UA.instagramAndroid), { app: "Instagram", os: "android" });
-  assert.deepEqual(detectInAppBrowser(UA.instagramIos), { app: "Instagram", os: "ios" });
-  assert.deepEqual(detectInAppBrowser(UA.facebookIos), { app: "Facebook", os: "ios" });
-  assert.deepEqual(detectInAppBrowser(UA.facebookAndroid), { app: "Facebook", os: "android" });
-  assert.deepEqual(detectInAppBrowser(UA.linkedIn), { app: "LinkedIn", os: "ios" });
-  assert.deepEqual(detectInAppBrowser(UA.webview), { app: "this app", os: "android" });
+test("Android app browsers are spotted by name", () => {
+  assert.deepEqual(detectInAppBrowser(UA.instagramAndroid), { app: "Instagram" });
+  assert.deepEqual(detectInAppBrowser(UA.facebookAndroid), { app: "Facebook" });
+  assert.deepEqual(detectInAppBrowser(UA.webview), { app: "this app" });
 });
 
-test("normal browsers are left alone", () => {
-  for (const ua of [UA.chromeAndroid, UA.safariIos, UA.desktop, "", null, undefined]) assert.equal(detectInAppBrowser(ua), null);
+test("iPhones and normal browsers are left alone", () => {
+  for (const ua of [UA.instagramIos, UA.facebookIos, UA.linkedIn, UA.chromeAndroid, UA.safariIos, UA.desktop, "", null, undefined]) assert.equal(detectInAppBrowser(ua), null);
 });
 
-test("the way out is an Android intent for the default browser, or Safari's scheme on iPhone", () => {
+test("the way out is an Android intent for the default browser", () => {
   const page = "https://noida.fit/event/doomverse-fit-fest?book=1";
-  assert.equal(externalBrowserUrl(page, "android"), "intent://noida.fit/event/doomverse-fit-fest?book=1#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end");
-  assert.equal(externalBrowserUrl(page, "ios"), "x-safari-https://noida.fit/event/doomverse-fit-fest?book=1");
-  assert.equal(externalBrowserUrl(page, "other"), null);
-  assert.equal(externalBrowserUrl("http://noida.fit/x", "android"), null);
-  assert.equal(externalBrowserUrl("javascript:alert(1)", "ios"), null);
-  assert.equal(externalBrowserUrl("not a url", "android"), null);
+  assert.equal(externalBrowserUrl(page), "intent://noida.fit/event/doomverse-fit-fest?book=1#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end");
+  assert.equal(externalBrowserUrl("http://noida.fit/x"), null);
+  assert.equal(externalBrowserUrl("javascript:alert(1)"), null);
+  assert.equal(externalBrowserUrl("not a url"), null);
 });
 
 test("the menu hint names the app", () => {
-  assert.match(openOutsideHint({ app: "Instagram", os: "ios" }), /Instagram’s menu.*Open in external browser/);
-  assert.match(openOutsideHint({ app: "this app", os: "android" }), /the app’s menu.*Open in browser/);
+  assert.match(openOutsideHint({ app: "Instagram" }), /Instagram’s menu.*Open in browser/);
+  assert.match(openOutsideHint({ app: "this app" }), /the app’s menu.*Open in browser/);
 });
