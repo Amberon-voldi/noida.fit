@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LoaderCircle, X } from "lucide-react";
+import { ExternalLink, LoaderCircle, X } from "lucide-react";
 import { emailLookupSchema } from "@/components/auth/validation";
+import { openOutsideHint } from "@/lib/in-app-browser";
 import { normalizeIndianMobile } from "@/lib/phone";
+import { openOutside, useInAppBrowser } from "@/components/ui/useInAppBrowser";
 import { bookingReturnPath, loginUrl } from "./useParticipation";
 import type { QuickDetailsError } from "./useEventBooking";
 
@@ -51,6 +53,10 @@ export function QuickDetails({ open, paid, title, when, venueName, pending, erro
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [withEmail, setWithEmail] = useState(false);
+  // Inside Instagram, Facebook and the like, Google sign-in fails or starts from scratch: offer the phone's
+  // own browser (one tap there, booking resumes with book=1), and the email form right here.
+  const inApp = useInAppBrowser();
+  const emailOpen = withEmail || Boolean(inApp);
   const [problems, setProblems] = useState<{ name?: string; email?: string; phone?: string }>({});
 
   useEffect(() => {
@@ -89,6 +95,11 @@ export function QuickDetails({ open, paid, title, when, venueName, pending, erro
     window.location.assign(`/api/auth/google?callbackUrl=${encodeURIComponent(bookingReturnPath())}`);
   }
 
+  function leave(): void {
+    if (!inApp) return;
+    openOutside(inApp, bookingReturnPath());
+  }
+
   const described = (id: string, problem?: string) => problem ? `${id}-error` : undefined;
 
   return (
@@ -101,6 +112,13 @@ export function QuickDetails({ open, paid, title, when, venueName, pending, erro
         </header>
         <div className="space-y-4 overflow-y-auto p-4 sm:p-6">
           <p className="text-sm text-text-secondary">{when} · {venueName}</p>
+          {inApp ? <div className="space-y-2 rounded-xl border border-border-subtle bg-surface p-3">
+            <button type="button" onClick={leave} disabled={pending} autoFocus className="motion-press flex min-h-12 w-full items-center justify-center gap-2.5 rounded-xl bg-white px-4 py-3 text-base font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-60">
+              <ExternalLink className="h-5 w-5" aria-hidden="true" />{inApp.os === "ios" ? "Open in Safari" : "Open in your browser"}
+            </button>
+            <p className="text-center text-xs text-text-secondary">You’re in {inApp.app}’s browser. Google sign-in works in one tap in your phone’s own browser{paid ? ", and you’ll land right back on your ticket" : ", and you’ll be RSVPed right away"}.</p>
+            <p className="rounded-lg bg-velocity/10 px-3 py-2 text-center text-xs font-medium text-white">Didn’t open? {openOutsideHint(inApp)}</p>
+          </div> : <>
           <button type="button" onClick={google} disabled={pending} autoFocus className="motion-press flex min-h-12 w-full items-center justify-center gap-3 rounded-xl bg-white px-4 py-3 text-base font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-60">
             {GOOGLE_MARK}Continue with Google
           </button>
@@ -109,7 +127,9 @@ export function QuickDetails({ open, paid, title, when, venueName, pending, erro
             <button type="button" onClick={() => setWithEmail(true)} disabled={pending} className="min-h-11 font-semibold text-text-secondary underline underline-offset-2 hover:text-white">Use email instead</button>
             <span className="text-text-secondary">Have a .fit ID? <button type="button" onClick={() => signIn()} disabled={pending} className="min-h-11 font-semibold text-velocity underline underline-offset-2 hover:text-velocity-glow">Sign in</button></span>
           </div>}
-          {withEmail && <div className="space-y-4 border-t border-border-subtle pt-4">
+          </>}
+          {inApp && <p className="text-center text-sm font-semibold text-white">Or book here with your email</p>}
+          {emailOpen && <div className={`space-y-4 ${inApp ? "" : "border-t border-border-subtle pt-4"}`}>
             <div>
               <label htmlFor={nameId} className="text-sm font-semibold text-white">Your name</label>
               <input id={nameId} type="text" autoComplete="name" required maxLength={128} value={name} onChange={event => { setName(event.target.value); setProblems(current => ({ ...current, name: undefined })); }} placeholder="Full name" aria-invalid={Boolean(problems.name)} aria-describedby={described(nameId, problems.name)} className={inputClass} />

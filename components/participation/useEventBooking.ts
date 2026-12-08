@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { loginUrl, refreshParticipation, useParticipation } from "./useParticipation";
+import { openOutside, useInAppBrowser } from "@/components/ui/useInAppBrowser";
+import { bookingReturnPath, loginUrl, refreshParticipation, useParticipation } from "./useParticipation";
 import type { QuickDetailsInput } from "./QuickDetails";
 import { indiaDateTime } from "@/lib/calendar";
 import { formatInr, parseEventPrice, ticketHoldEndsAt } from "@/lib/pricing";
@@ -62,6 +63,8 @@ export interface QuickDetailsError {
 
 /** Events whose `book=1` return has been handled on this page, so the two booking controls act on it once. */
 const resumed = new Set<string>();
+/** Events whose booking sheet was opened for a signed-out `book=1` visit (once per page load). */
+const offered = new Set<string>();
 
 /** Drops `book` from the address, so a refresh or a shared link doesn't book again. */
 function clearBookParam(): void {
@@ -115,6 +118,7 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   /** The "Your details" step for someone signed out: an instant account, then the booking. */
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const inApp = useInAppBrowser();
   const [detailsError, setDetailsError] = useState<QuickDetailsError | null>(null);
   /** The name and number given on the details step, to fill in the ticket step that follows. */
   const [quickContact, setQuickContact] = useState<FriendInput | null>(null);
@@ -313,6 +317,9 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
       if (paid && !sellsTickets) return;
       setDetailsError(null);
       setDetailsOpen(true);
+      // In Instagram's (or another app's) browser on Android, go straight on to the phone's own browser, where
+      // Google is one tap and the booking resumes (book=1). The sheet stays behind as the fallback.
+      if (inApp?.os === "android") openOutside(inApp, bookingReturnPath());
       return;
     }
     if (booking) {
@@ -378,6 +385,16 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
     // book() reads this render's state, which the conditions above have just checked.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.loaded, state.authenticated, eventId, booking, started]);
+
+  // Signed out with `book=1` (sent on from Instagram's browser, or a shared booking link): open the booking
+  // sheet straight away, so Google is the next tap. Once per page; `book` stays for the way back from Google.
+  useEffect(() => {
+    if (!state.loaded || state.authenticated || state.error || offered.has(eventId)) return;
+    if (new URL(window.location.href).searchParams.get("book") !== "1") return;
+    if (paid && !sellsTickets) return;
+    offered.add(eventId);
+    queueMicrotask(() => { setDetailsError(null); setDetailsOpen(true); });
+  }, [state.loaded, state.authenticated, state.error, eventId, paid, sellsTickets]);
 
   /** A spot booked to pay on WhatsApp is confirmed, though its ticket isn't paid for yet. */
   const bookedLabel = !booking ? "" : !booking.amount ? "You're going" : due && booking.whatsapp ? "Spot confirmed" : "Ticket booked";
