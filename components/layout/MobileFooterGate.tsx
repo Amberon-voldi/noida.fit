@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 
 // Content pages keep the footer on mobile; app-style pages drop it there.
-const MOBILE_FOOTER_PATHS = ["/about", "/for-organizers", "/privacy", "/refund-policy", "/terms"];
+const MOBILE_FOOTER_PATHS = ["/about", "/for-organizers", "/privacy", "/dot-fit-privacy", "/delete-account", "/refund-policy", "/terms"];
 
 export function MobileFooterGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

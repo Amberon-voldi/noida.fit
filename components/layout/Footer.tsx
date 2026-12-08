@@ -80,6 +80,8 @@ export function Footer() {
               <Link href="/privacy" className="inline-flex min-h-11 items-center hover:text-white">Privacy</Link>
               <Link href="/terms" className="inline-flex min-h-11 items-center hover:text-white">Terms</Link>
               <Link href="/refund-policy" className="inline-flex min-h-11 items-center hover:text-white">Refunds</Link>
+              <Link href="/dot-fit-privacy" className="inline-flex min-h-11 items-center hover:text-white">App privacy</Link>
+              <Link href="/delete-account" className="inline-flex min-h-11 items-center hover:text-white">Delete account</Link>
             </nav>
             <Link href="/about#contact-heading" className="inline-flex min-h-11 items-center hover:text-white">Suggest a listing or correction →</Link>
           </div>

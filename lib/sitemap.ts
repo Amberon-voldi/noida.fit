@@ -13,6 +13,8 @@ const PUBLIC_PATHS = [
   "/about",
   "/for-organizers",
   "/privacy",
+  "/dot-fit-privacy",
+  "/delete-account",
   "/terms",
   "/refund-policy",
 ] as const;
