@@ -21,7 +21,7 @@ const PIECES = Array.from({ length: 18 }, (_, index) => index);
 
 /**
  * The flourish that plays as an event's ticket summary opens: laser beams and a reticle (laser tag), a rising
- * sun and rays (sundowners), a finish-line confetti burst (runs), or pulsing equaliser bars (raves). It sits in
+ * sun and rays (sundowners), a confetti burst (runs), or pulsing equaliser bars (raves). It sits in
  * the top layer (a manual popover shown after the summary's dialog), never takes a tap, and doesn't play for
  * people who prefer reduced motion.
  */
@@ -66,7 +66,6 @@ export function LaserBurst({ theme = "laser" }: { theme?: BurstTheme }) {
       {PIECES.slice(0, 12).map(index => <span key={index} className="sunset-ray" style={{ "--ray": `${index * 30}deg`, animationDelay: `${index * 25}ms` } as React.CSSProperties} />)}
     </>}
     {theme === "run" && <>
-      <div className="run-ribbon" />
       {PIECES.map(index => <span key={index} className="run-confetti" style={{ left: x || "50%", top: y || "60%", "--dx": `${Math.cos(index * 0.35) * (140 + (index % 4) * 40)}px`, "--dy": `${-120 - (index % 5) * 45}px`, "--rot": `${index * 47}deg`, "--hue": `${[78, 330, 190, 45][index % 4]}`, animationDelay: `${(index % 6) * 20}ms` } as React.CSSProperties} />)}
     </>}
     {theme === "rave" && <>
