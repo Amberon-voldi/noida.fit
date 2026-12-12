@@ -9,7 +9,7 @@ frontend:
         # Amplify only exposes console env vars at build time; the SSR server reads them from .env.production.
         # Public, non-secret defaults (e.g. the media bucket); console env vars still take precedence.
         - cat deploy/aws/public.env >> .env.production
-        - env | grep -e '^APPWRITE_KEY=' -e '^APPWRITE_CHECKIN_SECRET=' -e '^TRUSTED_PROXY_COUNT=' -e '^PAYU_MERCHANT_KEY=' -e '^PAYU_MERCHANT_SALT=' -e '^PAYU_MODE=' -e '^CRON_SECRET=' >> .env.production || true
+        - env | grep -e '^APPWRITE_KEY=' -e '^APPWRITE_CHECKIN_SECRET=' -e '^TRUSTED_PROXY_COUNT=' -e '^PAYU_MERCHANT_KEY=' -e '^PAYU_MERCHANT_SALT=' -e '^PAYU_MODE=' -e '^CRON_SECRET=' -e '^OFFLINE_PASS_SIGNING_KEYS=' -e '^OFFLINE_PASS_REQUIRE_VERIFIED_EMAIL=' -e '^EXPO_ACCESS_TOKEN=' -e '^COMMENT_BLOCKED_WORDS=' >> .env.production || true
         - npm run build
   artifacts:
     baseDirectory: .next
