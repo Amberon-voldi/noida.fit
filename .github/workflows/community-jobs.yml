@@ -1,0 +1,29 @@
+# Every 15 minutes, asks the site to run the community jobs (POST /api/cron/community): builds session posts once
+# check-in closes, tells the people checked in, and settles club challenges. Amplify has no scheduler, so GitHub
+# Actions calls it, with the same CRON_SECRET repository secret as booking-nudges.yml (skipped until it is set).
+name: Community jobs
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: community-jobs
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run community jobs
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://noida.fit' }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then echo "CRON_SECRET is not set; skipping."; exit 0; fi
+          curl --fail-with-body --silent --show-error --max-time 120 --retry 2 --retry-delay 10 \
+            -X POST -H "Authorization: Bearer $CRON_SECRET" "$SITE_URL/api/cron/community"
