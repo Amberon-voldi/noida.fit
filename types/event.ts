@@ -42,6 +42,8 @@ export interface Event {
   openEnded?: boolean;
   /** After the event: the organizer's photos (/media paths), shown in its recap. */
   recapPhotos?: string[];
+  /** The exact meeting spot (a park is big): the map pin, and the centre for "Recorded at the session". */
+  meetingPoint?: { lat: number; lng: number; note?: string };
   demo?: boolean;
   tags?: string[];
 }

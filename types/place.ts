@@ -6,6 +6,8 @@ export interface Place {
   sector: string;
   address: string;
   coordinates: { lat: number; lng: number };
+  /** Metres that count as "at the venue" for "Recorded at the session" (default 150, at most 500). */
+  geofenceRadiusM?: number;
   amenities: string[];
   activities?: string[];
   description: string;

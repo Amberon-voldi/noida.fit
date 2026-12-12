@@ -39,6 +39,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ eve
         level: text("level"), distance: text("distance"), pace: text("pace"), routeOverview: text("routeOverview"),
         lateSignup: record.lateSignup === true, bookingClosesAt: text("bookingClosesAt"), coverImageUrl: text("coverImageUrl"),
         tiers: tiersOf(record), openEnded: record.openEnded === true,
+        meetingPoint: record.meetingPoint && typeof record.meetingPoint === "object" ? record.meetingPoint : null,
         whatToBring: Array.isArray(record.whatToBring) ? record.whatToBring.map(String) : [],
       },
     });

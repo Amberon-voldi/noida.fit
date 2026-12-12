@@ -41,6 +41,9 @@ const activityFields = {
   emoji: plainText(16, 1),
   imageUrl: optionalImage,
 };
+/** An event's exact meeting spot (lib/community/presence.ts uses it before the venue's coordinates). */
+export const meetingPointSchema = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), note: z.string().trim().max(200).optional() }).strict();
+
 const placeFields = {
   ...common,
   name: plainText(128, 2),
@@ -48,6 +51,8 @@ const placeFields = {
   sector: plainText(100, 1),
   address: plainText(500),
   coordinates: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).strict(),
+  /** Metres around the venue (or an event's meeting point) that count as "at the session" (default 150, at most 500). */
+  geofenceRadiusM: z.number().int().min(10).max(500).optional(),
   amenities: z.array(plainText(100, 1)).max(50),
   activities: z.array(slug).max(50),
   activeCommunitiesCount: z.literal(0).default(0),
@@ -126,6 +131,8 @@ const eventFields = {
   openEnded: z.boolean().optional(),
   /** After the event: the organizer's photos (uploaded /media paths), shown in its recap. */
   recapPhotos: z.array(z.string().refine(isMediaPath, "Upload the photo again")).max(24).optional(),
+  /** The exact meeting spot in a big venue: the map pin, and the centre for "Recorded at the session". */
+  meetingPoint: meetingPointSchema.optional(),
 };
 
 const withId = <T extends z.ZodRawShape>(fields: T) => z.object({ id, ...fields }).strict();

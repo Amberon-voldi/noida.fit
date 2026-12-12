@@ -10,6 +10,7 @@ import {
 import { HttpError } from "@/lib/http";
 import { ticketHoldEndsAt } from "@/lib/pricing";
 import { giftGuests, giftLinkLabels } from "@/lib/services/gifts";
+import { presenceHints } from "@/lib/community/presence-hints";
 import { allClubOrganizers, organizerIdsOf, runsEvent } from "@/lib/services/organizers";
 import { DESK_GIFT, eventWindow, isAdminUser, isGuestHolder, isPaidOnline, whatsappContactOf } from "@/lib/services/participation";
 import type { AuthUser } from "@/lib/auth";
@@ -89,12 +90,13 @@ export async function getOrganizerEventSummaries(
   }
   if (!events.length) return [];
   const eventIds = events.map(event => event.id);
-  const [rsvps, checkins, giftLabels, guests] = await Promise.all([
+  const [rsvps, checkins, giftLabels, guests, presence] = await Promise.all([
     // No select: Appwrite rejects a select naming the ticket attributes before `appwrite:setup` has added them.
     listForIds<RsvpRow>(collections.rsvps, "eventId", eventIds),
     listForIds<CheckInRow>(collections.checkins, "eventId", eventIds, ["eventId", "userId", "timestamp"]),
     giftLinkLabels(eventIds),
     giftGuests(eventIds),
+    presenceHints(eventIds),
   ]);
   const now = Date.now();
   const confirmed = rsvps.filter(rsvp => rsvp.status === "confirmed");
@@ -121,6 +123,7 @@ export async function getOrganizerEventSummaries(
         ...(whatsapp ? { whatsapp: whatsapp.phone } : {}),
         checkInStatus: checkin ? "checked_in" : "not_checked_in",
         ...(checkin ? { checkedInAt: checkin.timestamp } : {}),
+        ...(!checkin && presence.has(`${event.id}:${rsvp.userId}`) ? { presence: "supported" as const } : {}),
       };
     });
     const checkedIn = attendees.filter(attendee => attendee.checkInStatus === "checked_in").length;

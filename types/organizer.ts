@@ -17,6 +17,8 @@ export interface OrganizerAttendee {
   whatsapp?: string;
   checkInStatus: "not_checked_in" | "checked_in";
   checkedInAt?: string;
+  /** Not checked in, but an activity they recorded and linked was at the session: a hint to check them in by hand. Never attendance. */
+  presence?: "supported";
 }
 
 export interface OrganizerEventSummary {

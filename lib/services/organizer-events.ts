@@ -9,6 +9,7 @@ import { indiaDateTime } from "@/lib/calendar";
 import { getActivities, getClubsInReview, getCommunities, getOrganizerEvents, getPlaces } from "@/lib/data";
 import { HttpError } from "@/lib/http";
 import { isMediaPath } from "@/lib/media";
+import { meetingPointSchema } from "@/lib/content-schema";
 import { paidPrice, parseEventPrice } from "@/lib/pricing";
 import { assignTierIds, MAX_TICKET_TIERS, ticketTierInputSchema } from "@/lib/ticket-tiers";
 import { allClubOrganizers, organizerIdsOf } from "@/lib/services/organizers";
@@ -48,6 +49,8 @@ export const organizerEventInputSchema = z.object({
   tiers: z.array(ticketTierInputSchema).max(MAX_TICKET_TIERS).optional(),
   /** Shown as "07:00 AM onwards". */
   openEnded: z.boolean().optional(),
+  /** The exact meeting spot; null removes it. Omitted on edit: unchanged. */
+  meetingPoint: meetingPointSchema.nullable().optional(),
 }).strict();
 export const organizerEventCreateSchema = organizerEventInputSchema.extend({ communitySlug: text(120, 1) }).strict();
 export type OrganizerEventInput = z.infer<typeof organizerEventInputSchema>;
@@ -150,6 +153,7 @@ async function create(user: Actor, value: unknown): Promise<{ id: string; slug: 
     venueSlug: place.slug, venueName: place.name, sector: place.sector,
     ...clean(input), ...schedule(input),
     ...(input.coverImageUrl ? { coverImageUrl: input.coverImageUrl } : {}),
+    ...(input.meetingPoint ? { meetingPoint: input.meetingPoint } : {}),
     organizerUserIds: [user.id],
   });
   return { id: saved.id, slug: String(saved.record.slug) };
@@ -192,6 +196,8 @@ async function update(user: Actor, eventId: string, value: unknown, expectedUpda
   // A banner the team set stays unless the organizer changed it.
   if (input.coverImageUrl) next.coverImageUrl = input.coverImageUrl;
   else if (input.coverImageUrl === "") delete next.coverImageUrl;
+  if (input.meetingPoint) next.meetingPoint = input.meetingPoint;
+  else if (input.meetingPoint === null) delete next.meetingPoint;
   // The version the editor loaded, not the one just read: a concurrent save must not be overwritten.
   const saved = await saveScopedEvent(next, { updatedAt: expectedUpdatedAt });
   return { id: saved.id, slug: String(saved.record.slug) };
