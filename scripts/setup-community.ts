@@ -63,6 +63,26 @@ const TABLES: Table[] = [
     ],
     indexes: [{ key: "offline_checkins_event", attributes: ["eventId"] }],
   },
+  {
+    // Following people (separate from following clubs). Row ID from (follower, followee); status following | requested.
+    variable: "NEXT_PUBLIC_APPWRITE_FOLLOWS_COLLECTION_ID", name: "Follows",
+    fields: [id("followerId"), id("followeeId"), text("status", 12, true), time("createdAt", true)],
+    indexes: [{ key: "follows_follower", attributes: ["followerId"] }, { key: "follows_followee", attributes: ["followeeId"] }],
+  },
+  {
+    variable: "NEXT_PUBLIC_APPWRITE_BLOCKS_COLLECTION_ID", name: "Blocks",
+    fields: [id("blockerId"), id("blockedId"), time("createdAt", true)],
+    indexes: [{ key: "blocks_blocker", attributes: ["blockerId"] }, { key: "blocks_blocked", attributes: ["blockedId"] }],
+  },
+  {
+    // The admin queue: one row per (reporter, subject), with a snapshot of what was reported.
+    variable: "NEXT_PUBLIC_APPWRITE_REPORTS_COLLECTION_ID", name: "Reports",
+    fields: [
+      id("reporterId"), text("subjectType", 16, true), text("subjectId", 64, true), id("subjectOwnerId", false), text("reason", 16, true),
+      text("note", 500), text("snapshot", 4000, true), text("status", 12, true), time("createdAt", true),
+    ],
+    indexes: [{ key: "reports_subject", attributes: ["subjectType", "subjectId"] }, { key: "reports_status", attributes: ["status"] }],
+  },
 ];
 
 async function waitFor(read: () => Promise<{ status: string }>, what: string): Promise<void> {

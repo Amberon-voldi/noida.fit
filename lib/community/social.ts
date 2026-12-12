@@ -1,0 +1,229 @@
+import "server-only";
+
+import { z } from "zod";
+import { HttpError } from "@/lib/http";
+import { DAY, paginate, parseInput, rateLimit, sortBy, type Page, type Viewer } from "@/lib/community/api";
+import { isTableConfigured, requireFeature } from "@/lib/community/config";
+import {
+  canSeeActivity, loadGraph, personRef, profileById, profileByUsername, profilesByIds,
+  type BlockRow, type FollowRow, type Graph, type PersonRef, type ProfileRow,
+} from "@/lib/community/people";
+import { isMinor, readSettings } from "@/lib/community/settings";
+import { createRow, deleteRow, getRow, keyId, listRows, Query, updateRow } from "@/lib/community/store";
+import { notify } from "@/lib/community/notify";
+
+export type FollowState = "none" | "requested" | "following";
+export interface PersonCard extends PersonRef { followState: FollowState; followsYou: boolean; sharedSessions?: number }
+
+export const followId = (followerId: string, followeeId: string) => keyId("fl_", followerId, followeeId);
+export const blockId = (blockerId: string, blockedId: string) => keyId("bl_", blockerId, blockedId);
+
+const notFound = (what = "That profile isn’t available.") => new HttpError(404, "NOT_FOUND", what);
+
+/** The person behind a username, unless they and the viewer have blocked each other (then: NOT_FOUND, nothing leaks). */
+async function target(viewer: Viewer | null, username: string, graph?: Graph): Promise<{ person: ProfileRow; graph: Graph }> {
+  const [person, loaded] = await Promise.all([profileByUsername(username), graph ?? loadGraph(viewer?.id ?? null)]);
+  if (!person || loaded.blocked.has(person.userId)) throw notFound();
+  return { person, graph: loaded };
+}
+
+export function followStateOf(graph: Graph, userId: string): FollowState {
+  return graph.following.has(userId) ? "following" : graph.requested.has(userId) ? "requested" : "none";
+}
+
+export function cardOf(graph: Graph, profile: ProfileRow, extra: Partial<PersonCard> = {}): PersonCard {
+  return { ...personRef(profile), followState: followStateOf(graph, profile.userId), followsYou: graph.followers.has(profile.userId), ...extra };
+}
+
+// ---- Following ----
+
+/** Private profiles and minors always approve followers first. */
+async function needsApproval(person: ProfileRow): Promise<boolean> {
+  return person.visibility !== "public" || isMinor(await readSettings(person.userId));
+}
+
+export async function follow(viewer: Viewer, username: string): Promise<{ followState: "following" | "requested" }> {
+  requireFeature("social");
+  const { person, graph } = await target(viewer, username);
+  if (person.userId === viewer.id) throw new HttpError(400, "CANNOT_FOLLOW_SELF", "You can’t follow yourself.");
+  const current = followStateOf(graph, person.userId);
+  if (current !== "none") return { followState: current };
+  try {
+    rateLimit("follow", viewer.id, 200, DAY);
+  } catch (error) {
+    if (error instanceof HttpError) throw new HttpError(429, "FOLLOW_LIMIT", "You’ve followed a lot of people today. Try again tomorrow.", error.retryAfter, error.details);
+    throw error;
+  }
+  const status = await needsApproval(person) ? "requested" : "following";
+  const { row, created } = await createRow<FollowRow>("follows", followId(viewer.id, person.userId), { followerId: viewer.id, followeeId: person.userId, status, createdAt: new Date().toISOString() });
+  if (created) await notify(person.userId, status === "requested" ? "follow_request" : "follow", viewer.id, { subject: { type: "person", id: viewer.id }, groupKey: `${status}:${viewer.id}` });
+  return { followState: row.status };
+}
+
+export async function unfollow(viewer: Viewer, username: string): Promise<{ followState: "none" }> {
+  requireFeature("social");
+  const person = await profileByUsername(username);
+  if (person) await deleteRow("follows", followId(viewer.id, person.userId));
+  return { followState: "none" };
+}
+
+/** Followers or following of a person: NOT_FOUND for a private profile unless the viewer is an approved follower. */
+export async function listFollows(viewer: Viewer | null, username: string, which: "followers" | "following", cursor: string | null, limit: number): Promise<Page<PersonCard>> {
+  requireFeature("social");
+  const { person, graph } = await target(viewer, username);
+  if (person.userId !== viewer?.id && person.visibility !== "public" && !graph.following.has(person.userId)) throw notFound();
+  const rows = await listRows<FollowRow>("follows", [Query.equal(which === "followers" ? "followeeId" : "followerId", person.userId), Query.equal("status", "following")]);
+  const other = (row: FollowRow) => which === "followers" ? row.followerId : row.followeeId;
+  return cardsPage(graph, rows.filter(row => !graph.blocked.has(other(row))), other, cursor, limit);
+}
+
+async function cardsPage<T extends { $id: string; createdAt: string }>(graph: Graph, rows: T[], userOf: (row: T) => string, cursor: string | null, limit: number): Promise<Page<PersonCard>> {
+  const page = paginate(sortBy(rows, row => row.createdAt, row => row.$id), row => row.createdAt, row => row.$id, cursor, limit);
+  const profiles = await profilesByIds(page.items.map(userOf));
+  return { items: page.items.flatMap(row => profiles.get(userOf(row)) ? [cardOf(graph, profiles.get(userOf(row))!)] : []), nextCursor: page.nextCursor };
+}
+
+export async function listFollowRequests(viewer: Viewer, cursor: string | null, limit: number): Promise<Page<PersonCard>> {
+  requireFeature("social");
+  const graph = await loadGraph(viewer.id);
+  const rows = await listRows<FollowRow>("follows", [Query.equal("followeeId", viewer.id), Query.equal("status", "requested")]);
+  return cardsPage(graph, rows.filter(row => !graph.blocked.has(row.followerId)), row => row.followerId, cursor, limit);
+}
+
+async function requestFrom(viewer: Viewer, username: string) {
+  const person = await profileByUsername(username);
+  const row = person ? await getRow<FollowRow>("follows", followId(person.userId, viewer.id)) : null;
+  return { person, row };
+}
+
+export async function acceptFollowRequest(viewer: Viewer, username: string): Promise<{ accepted: true }> {
+  requireFeature("social");
+  const { person, row } = await requestFrom(viewer, username);
+  if (!person || !row || row.status !== "requested") throw notFound("That request isn’t there any more.");
+  await updateRow<FollowRow>("follows", row.$id, { status: "following" });
+  await notify(person.userId, "follow_accepted", viewer.id, { subject: { type: "person", id: viewer.id }, groupKey: `follow_accepted:${viewer.id}` });
+  return { accepted: true };
+}
+
+/** The requester isn't told. */
+export async function declineFollowRequest(viewer: Viewer, username: string): Promise<{ declined: true }> {
+  requireFeature("social");
+  const { row } = await requestFrom(viewer, username);
+  if (row?.status === "requested") await deleteRow("follows", row.$id);
+  return { declined: true };
+}
+
+export async function removeFollower(viewer: Viewer, username: string): Promise<{ removed: true }> {
+  requireFeature("social");
+  const person = await profileByUsername(username);
+  if (person) await deleteRow("follows", followId(person.userId, viewer.id));
+  return { removed: true };
+}
+
+// ---- Blocking ----
+
+/** Follows both ways and kudos between them go; each disappears from the other's views. The blocked person isn't told. */
+export async function block(viewer: Viewer, username: string): Promise<{ blocked: true }> {
+  requireFeature("social");
+  const person = await profileByUsername(username);
+  if (!person) throw notFound();
+  if (person.userId === viewer.id) throw new HttpError(400, "CANNOT_BLOCK_SELF", "You can’t block yourself.");
+  await createRow<BlockRow>("blocks", blockId(viewer.id, person.userId), { blockerId: viewer.id, blockedId: person.userId, createdAt: new Date().toISOString() });
+  await Promise.all([deleteRow("follows", followId(viewer.id, person.userId)), deleteRow("follows", followId(person.userId, viewer.id))]);
+  if (isTableConfigured("kudos")) {
+    const kudos = [
+      ...await listRows<{ userId: string; ownerId: string }>("kudos", [Query.equal("userId", viewer.id), Query.equal("ownerId", person.userId)]),
+      ...await listRows<{ userId: string; ownerId: string }>("kudos", [Query.equal("userId", person.userId), Query.equal("ownerId", viewer.id)]),
+    ];
+    for (const row of kudos) await deleteRow("kudos", row.$id);
+  }
+  return { blocked: true };
+}
+
+export async function unblock(viewer: Viewer, username: string): Promise<{ blocked: false }> {
+  requireFeature("social");
+  const person = await profileByUsername(username);
+  if (person) await deleteRow("blocks", blockId(viewer.id, person.userId));
+  return { blocked: false };
+}
+
+export async function listBlocked(viewer: Viewer, cursor: string | null, limit: number): Promise<Page<PersonRef>> {
+  requireFeature("social");
+  const rows = await listRows<BlockRow>("blocks", [Query.equal("blockerId", viewer.id)]);
+  const page = paginate(sortBy(rows, row => row.createdAt, row => row.$id), row => row.createdAt, row => row.$id, cursor, limit);
+  const profiles = await profilesByIds(page.items.map(row => row.blockedId));
+  return { items: page.items.flatMap(row => profiles.get(row.blockedId) ? [personRef(profiles.get(row.blockedId)!)] : []), nextCursor: page.nextCursor };
+}
+
+// ---- Profile additions ----
+
+export async function profileSocial(viewerId: string | null, userId: string): Promise<{ followState: FollowState; followsYou: boolean; followersCount: number; followingCount: number } | null> {
+  if (!isTableConfigured("follows")) return null;
+  const graph = await loadGraph(viewerId);
+  if (graph.blocked.has(userId)) return null;
+  const [followers, following] = await Promise.all([
+    listRows<FollowRow>("follows", [Query.equal("followeeId", userId), Query.equal("status", "following"), Query.select(["followerId"])]),
+    listRows<FollowRow>("follows", [Query.equal("followerId", userId), Query.equal("status", "following"), Query.select(["followeeId"])]),
+  ]);
+  return { followState: followStateOf(graph, userId), followsYou: graph.followers.has(userId), followersCount: followers.length, followingCount: following.length };
+}
+
+/** Whether viewer and the profile's owner have blocked each other (profile lookups between them are NOT_FOUND). */
+export async function isBlockedBetween(viewerId: string | null, userId: string): Promise<boolean> {
+  if (!viewerId || !isTableConfigured("blocks")) return false;
+  return (await loadGraph(viewerId)).blocked.has(userId);
+}
+
+// ---- Reports ----
+
+export const reportSchema = z.object({
+  subjectType: z.enum(["comment", "activity", "session_post", "person"]),
+  subjectId: z.string().trim().min(1).max(64),
+  reason: z.enum(["spam", "harassment", "inappropriate", "unsafe", "fake", "other"]),
+  note: z.string().trim().max(500).optional(),
+}).strict();
+
+export interface ReportRow {
+  reporterId: string; subjectType: string; subjectId: string; subjectOwnerId?: string | null;
+  reason: string; note?: string | null; snapshot: string; status: "open" | "confirmed" | "dismissed"; createdAt: string;
+}
+
+/** What each subject type looks like to the reporter, for the admin queue's snapshot (NOT_FOUND when they can't see it). */
+export type SubjectSnapshot = (viewer: Viewer, id: string) => Promise<{ ownerId?: string; snapshot: Record<string, unknown> } | null>;
+const snapshots: Partial<Record<z.infer<typeof reportSchema>["subjectType"], SubjectSnapshot>> = {
+  person: async (_viewer, id) => {
+    const person = await profileByUsername(id) ?? await profileById(id);
+    return person ? { ownerId: person.userId, snapshot: { username: person.username, displayName: person.displayName, avatarUrl: person.avatarUrl } } : null;
+  },
+  activity: async (viewer, id) => {
+    const { getActivityRow } = await import("@/lib/community/activities");
+    const row = await getActivityRow(id);
+    if (!row) return null;
+    const [graph, owner, settings] = await Promise.all([loadGraph(viewer.id), profileById(row.userId), readSettings(row.userId)]);
+    if (!owner || !canSeeActivity(graph, row, owner, isMinor(settings))) return null;
+    return { ownerId: row.userId, snapshot: { title: row.title, sport: row.sport, startedAt: row.startedAt, visibility: row.visibility } };
+  },
+};
+
+export async function report(viewer: Viewer, value: unknown): Promise<{ reported: true }> {
+  requireFeature("social");
+  const input = parseInput(reportSchema, value);
+  const id = keyId("rp_", viewer.id, input.subjectType, input.subjectId);
+  if (await getRow<ReportRow>("reports", id)) return { reported: true };
+  const describe = snapshots[input.subjectType];
+  const subject = describe ? await describe(viewer, input.subjectId) : null;
+  if (!subject) throw new HttpError(404, "NOT_FOUND", "That isn’t available any more.");
+  rateLimit("report", viewer.id, 20, DAY);
+  await createRow<ReportRow>("reports", id, {
+    reporterId: viewer.id, subjectType: input.subjectType, subjectId: input.subjectId, subjectOwnerId: subject.ownerId ?? null,
+    reason: input.reason, note: input.note ?? null, snapshot: JSON.stringify(subject.snapshot).slice(0, 4000), status: "open", createdAt: new Date().toISOString(),
+  });
+  return { reported: true };
+}
+
+/** Distinct reporters of a subject. */
+export async function reportCount(subjectType: string, subjectId: string): Promise<number> {
+  const rows = await listRows<ReportRow>("reports", [Query.equal("subjectType", subjectType), Query.equal("subjectId", subjectId)]);
+  return new Set(rows.map(row => row.reporterId)).size;
+}
+
