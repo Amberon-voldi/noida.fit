@@ -44,6 +44,8 @@ export interface Event {
   recapPhotos?: string[];
   /** The exact meeting spot (a park is big): the map pin, and the centre for "Recorded at the session". */
   meetingPoint?: { lat: number; lng: number; note?: string };
+  /** The organizer's planned route (encoded polyline, precision 5). */
+  route?: { polyline: string; distanceM: number };
   demo?: boolean;
   tags?: string[];
 }

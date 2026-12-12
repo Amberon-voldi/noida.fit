@@ -144,7 +144,7 @@ export async function shapeSessionPosts(viewerId: string | null, rows: SessionPo
     const updatedAt = [row.createdAt, ...linked.map(activity => activity.updatedAt)].filter(time => Date.parse(time) <= Date.parse(row.createdAt) + FREEZE_MS).sort().at(-1)!;
     const club = clubs.get(row.communitySlug);
     const extra = engagement.get(row.$id);
-    const route = (event as Event & { route?: { polyline?: string } }).route;
+    const route = event.route;
     return [{
       id: row.$id,
       event: { id: event.id, slug: event.slug, title: event.title, category: event.category, startsAt: event.startsAt ?? `${event.date}T00:00:00+05:30`, ...(event.endsAt ? { endsAt: event.endsAt } : {}), venueName: event.venueName, sector: event.sector },

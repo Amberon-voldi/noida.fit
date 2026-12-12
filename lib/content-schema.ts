@@ -2,6 +2,7 @@ import { z } from "zod";
 import { indiaDateTime } from "./calendar";
 import { isMediaPath } from "./media";
 import { MAX_COUPONS_PER_EVENT, storedCouponSchema } from "./coupon-schema";
+import { decodePolyline, metresBetween } from "./community/geo";
 import { MAX_TICKET_TIERS, ticketTierSchema } from "./ticket-tiers";
 
 export const contentKinds = ["activities", "communities", "places", "events"] as const;
@@ -43,6 +44,18 @@ const activityFields = {
 };
 /** An event's exact meeting spot (lib/community/presence.ts uses it before the venue's coordinates). */
 export const meetingPointSchema = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), note: z.string().trim().max(200).optional() }).strict();
+/** The organizer's planned route: an encoded polyline (precision 5) of 2–2,000 points and its length. */
+export const eventRouteSchema = z.object({
+  polyline: z.string().min(4).max(40_000).refine(value => (decodePolyline(value)?.length ?? 0) >= 2 && (decodePolyline(value)?.length ?? 0) <= 2000, "Draw the route again"),
+  distanceM: z.number().min(0).max(500_000),
+}).strict();
+/** Its length, measured along the line (what the editor sends is only a hint). */
+export function routeLength(polyline: string): number {
+  const points = decodePolyline(polyline) ?? [];
+  let total = 0;
+  for (let i = 1; i < points.length; i++) total += metresBetween(points[i - 1], points[i]);
+  return Math.round(total);
+}
 
 const placeFields = {
   ...common,
@@ -133,6 +146,8 @@ const eventFields = {
   recapPhotos: z.array(z.string().refine(isMediaPath, "Upload the photo again")).max(24).optional(),
   /** The exact meeting spot in a big venue: the map pin, and the centre for "Recorded at the session". */
   meetingPoint: meetingPointSchema.optional(),
+  /** The organizer's planned route, shown on the event and the map, and as its session post's routePreview. */
+  route: eventRouteSchema.optional(),
 };
 
 const withId = <T extends z.ZodRawShape>(fields: T) => z.object({ id, ...fields }).strict();

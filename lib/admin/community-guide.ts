@@ -61,4 +61,5 @@ export const communityEndpointGuide = [
   ["GET", "/api/app/me/challenges", "Member (.fit app)", "This month's challenges of the clubs the member follows."],
   ["PUT", "/api/app/organizer/clubs/[slug]/challenges/[month]", "Club organizer or admin (.fit app)", "Set the month's challenge `{ title, metric: distance|sessions, target, sports? }`; target 1–100,000 sessions or 1,000–100,000,000 m. 409 MONTH_CLOSED for past months; 409 METRIC_LOCKED once there's progress. Completion notifies contributors once."],
   ["DELETE", "/api/app/organizer/clubs/[slug]/challenges/[month]", "Club organizer or admin (.fit app)", "Remove the month's challenge (409 MONTH_CLOSED for past months)."],
+  ["GET", "/api/app/map", "Public (.fit app)", "`?bounds=south,west,north,east&from=&to=&category=`: places, upcoming published sessions (at their meeting point or venue) and clubs (by primary venue) in the box, at most 2° a side and 3 months. Directory data only, never members' routes. 503 FEATURE_OFF unless COMMUNITY_MAP_ENABLED=true."],
 ] as const;
