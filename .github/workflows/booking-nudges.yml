@@ -1,8 +1,9 @@
-# Every 5 minutes, asks the site to email members whose ticket hold is still unpaid (POST /api/cron/booking-nudges).
+# Every 5 minutes, asks the site to send booking confirmations and friends' guest pass links not yet sent
+# (POST /api/cron/booking-nudges; the name is historical, unpaid-hold reminders are no longer sent).
 # The site runs on AWS Amplify, which has no scheduler of its own, so GitHub Actions calls it.
 # Inactive until the repository secret CRON_SECRET is set (Settings > Secrets and variables > Actions), with the
 # same value as CRON_SECRET in the Amplify console's environment variables. SITE_URL (a repository variable)
-# defaults to https://noida.fit. GitHub may run scheduled jobs a few minutes late; the nudge window allows for it.
+# defaults to https://noida.fit. GitHub may run scheduled jobs a few minutes late; each notice still goes once.
 name: Booking nudges
 
 on:
@@ -21,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Send finish-booking reminders
+      - name: Send booking confirmations
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           SITE_URL: ${{ vars.SITE_URL || 'https://noida.fit' }}

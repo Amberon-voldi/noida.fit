@@ -51,7 +51,7 @@ test("the WhatsApp link opens a chat to the friend's Indian number with their pa
 
 const event: SpotConfirmedInput["event"] = {
   slug: "sunday-run", title: "Sunday <Run>", date: "2026-12-20", startTime: "06:30 AM", endTime: "08:00 AM",
-  venueName: "Sector 18 Park", sector: "Sector 18",
+  venueName: "Sector 18 Park", sector: "Sector 18", communityName: "Aawaara Miles",
 };
 const friends = [{ name: "<b>Neha</b>", seatNumber: 4, passUrl: "https://noida.fit/pass/pA", whatsappUrl: "https://wa.me/919000000002?text=Hi%20Neha" }];
 
