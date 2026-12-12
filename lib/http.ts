@@ -16,7 +16,7 @@ export class HttpError extends Error {
     message: string,
     readonly retryAfter?: number,
     /** Facts the caller acts on, sent beside the message (e.g. the amount a desk should collect). */
-    readonly details?: Record<string, number | string | boolean>,
+    readonly details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = "HttpError";

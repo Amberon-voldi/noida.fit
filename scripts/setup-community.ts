@@ -1,0 +1,113 @@
+import { AppwriteException, IndexType, Query } from "node-appwrite";
+import { loadScriptEnv } from "./lib/env";
+import { getScriptConfig, getScriptDatabases } from "./lib/appwrite";
+
+loadScriptEnv();
+
+type Field =
+  | { key: string; type: "string"; size: number; required?: boolean }
+  | { key: string; type: "integer"; min: number; max: number; required?: boolean }
+  | { key: string; type: "float"; min: number; max: number; required?: boolean }
+  | { key: string; type: "boolean" }
+  | { key: string; type: "datetime"; required?: boolean };
+interface Index { key: string; attributes: string[]; unique?: boolean }
+interface Table { variable: string; name: string; fields: Field[]; indexes: Index[] }
+
+const id = (key: string, required = true): Field => ({ key, type: "string", size: 36, required });
+const text = (key: string, size: number, required = false): Field => ({ key, type: "string", size, required });
+const int = (key: string, max = 2_000_000_000, required = false): Field => ({ key, type: "integer", min: 0, max, required });
+const time = (key: string, required = false): Field => ({ key, type: "datetime", required });
+const flag = (key: string): Field => ({ key, type: "boolean" });
+
+/**
+ * The community tables (lib/community/*, docs/community-api.md in the .fit app): server-only rows, no client
+ * grants. Each feature stays 503 FEATURE_OFF until its tables exist and their IDs are set.
+ */
+const TABLES: Table[] = [
+  {
+    // Row ID = the member's account ID. Settings JSON (privacy zones, visibility default, sync, notify toggles…).
+    variable: "NEXT_PUBLIC_APPWRITE_COMMUNITY_SETTINGS_COLLECTION_ID", name: "Community settings",
+    fields: [id("userId"), text("payload", 16_000, true)],
+    indexes: [{ key: "community_settings_user", attributes: ["userId"], unique: true }],
+  },
+  {
+    // Recorded activities. `route` holds the full encoded route: only ever sent trimmed to anyone but the owner.
+    variable: "NEXT_PUBLIC_APPWRITE_MEMBER_ACTIVITIES_COLLECTION_ID", name: "Member activities",
+    fields: [
+      id("userId"), text("clientId", 64, true), text("sport", 8, true), text("title", 80, true), text("visibility", 12, true),
+      time("startedAt", true), time("endedAt", true), int("movingMs", 86_400_000, true), int("distanceM", 1_000_000, true),
+      int("elevationGainM", 50_000, true), text("route", 200_000), id("eventId", false), text("presence", 16), time("linkedAt"),
+      text("meta", 2000), time("createdAt", true), time("updatedAt", true),
+    ],
+    indexes: [
+      { key: "member_activities_client", attributes: ["userId", "clientId"], unique: true },
+      { key: "member_activities_event", attributes: ["eventId"] },
+      { key: "member_activities_started", attributes: ["startedAt"] },
+    ],
+  },
+];
+
+async function waitFor(read: () => Promise<{ status: string }>, what: string): Promise<void> {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const { status } = await read();
+    if (status === "available") return;
+    if (["failed", "stuck"].includes(status)) throw new Error(`${what} unavailable`);
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  throw new Error(`${what} timed out`);
+}
+
+async function ensureTable(databaseId: string, { variable, name, fields, indexes }: Table): Promise<void> {
+  const collectionId = process.env[variable]?.trim().replace(/^(["'])(.*)\1$/, "$2");
+  if (!collectionId || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/.test(collectionId)) {
+    console.log(`SKIP ${name}: set ${variable} to switch it on.`);
+    return;
+  }
+  const db = getScriptDatabases();
+  let collection;
+  try { collection = await db.getCollection({ databaseId, collectionId }); }
+  catch (error) {
+    if (!(error instanceof AppwriteException && error.code === 404)) throw error;
+    const sameName = await db.listCollections({ databaseId, queries: [Query.equal("name", name)] });
+    if (sameName.total) throw new Error(`A ${name} collection already exists. Use its ID; do not create a duplicate.`);
+    collection = await db.createCollection({ databaseId, collectionId, name, permissions: [], documentSecurity: true });
+  }
+  // Routes, follows, blocks and reports are private: never readable from a browser.
+  if (!collection.documentSecurity || collection.$permissions.length) throw new Error(`${name} collection must be private with document security; refusing to change existing ACLs`);
+  for (const field of fields) {
+    const attributes = await db.listAttributes({ databaseId, collectionId });
+    const existing = attributes.attributes.find(attribute => attribute.key === field.key) as { type: string; required: boolean; size?: number } | undefined;
+    const required = field.type === "boolean" ? false : field.required === true;
+    if (existing) {
+      const type = field.type === "float" ? "double" : field.type;
+      if ((existing.type !== type && existing.type !== field.type) || existing.required !== required || (field.type === "string" && existing.size !== field.size)) throw new Error(`${name} attribute mismatch: ${field.key}`);
+      continue;
+    }
+    if (field.type === "string") await db.createStringAttribute({ databaseId, collectionId, key: field.key, size: field.size, required });
+    else if (field.type === "integer") await db.createIntegerAttribute({ databaseId, collectionId, key: field.key, required, min: field.min, max: field.max });
+    else if (field.type === "float") await db.createFloatAttribute({ databaseId, collectionId, key: field.key, required, min: field.min, max: field.max });
+    else if (field.type === "boolean") await db.createBooleanAttribute({ databaseId, collectionId, key: field.key, required: false, xdefault: false });
+    else await db.createDatetimeAttribute({ databaseId, collectionId, key: field.key, required });
+    await waitFor(() => db.getAttribute({ databaseId, collectionId, key: field.key }) as Promise<{ status: string }>, `${name} attribute ${field.key}`);
+  }
+  const existingIndexes = await db.listIndexes({ databaseId, collectionId });
+  for (const index of indexes) {
+    const type = index.unique ? IndexType.Unique : IndexType.Key;
+    const found = existingIndexes.indexes.find(item => item.key === index.key);
+    if (found && (found.type !== type || JSON.stringify(found.attributes) !== JSON.stringify(index.attributes))) throw new Error(`${name} index mismatch: ${index.key}`);
+    if (!found) await db.createIndex({ databaseId, collectionId, key: index.key, type, attributes: index.attributes });
+    await waitFor(() => db.getIndex({ databaseId, collectionId, key: index.key }), `${name} index ${index.key}`);
+  }
+  console.log(`PASS ${name}`);
+}
+
+/** Explicit opt-in provisioning; never touches other tables, rows or ACLs. Safe to re-run. */
+async function main() {
+  const { databaseId } = getScriptConfig();
+  for (const table of TABLES) await ensureTable(databaseId, table);
+  console.log("Community schemas ready for every configured table. Existing platform collections, rows and ACLs were not changed.");
+}
+main().catch(error => {
+  console.error(error instanceof Error && !(error instanceof AppwriteException) ? error.message : "Community setup failed. Check configuration and schema-management key scopes; no credentials printed.");
+  process.exitCode = 1;
+});
