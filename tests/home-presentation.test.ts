@@ -114,7 +114,8 @@ test("static public headers are concise while organizer controls and safety inst
       assert.match(header, /organizer-submit-cta/);
       assert.match(header, /href="#faq"/);
       assert.match(page.html, /Sample listings are not partnerships/);
-      assert.match(page.html, /not an online submission form/);
+      assert.match(header, /href="\/organizer\/clubs\/new"/);
+      assert.match(page.html, /reviewed by the NOIDA.FIT team before they go public/);
     }
     if (page.name === "AboutPage") assert.match(page.html, /Check each organizer&#x27;s current instructions/);
   }

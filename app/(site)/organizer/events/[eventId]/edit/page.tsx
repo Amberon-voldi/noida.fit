@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { HttpError } from "@/lib/http";
 import { getManagedEventRecord, organizerVenues } from "@/lib/services/organizer-events";
+import { getCommunityBySlug } from "@/lib/data";
 import { listAppwriteDocuments, Query } from "@/lib/appwrite/database";
 import { appwriteCollections } from "@/lib/appwrite/config";
 import { tiersOf } from "@/lib/ticket-tiers";
@@ -22,9 +23,10 @@ export default async function EditEventPage({ params }: Props) {
     if (error instanceof HttpError && [400, 403, 404].includes(error.status)) notFound();
     throw error;
   }
-  const [venues, rsvps] = await Promise.all([
+  const [venues, rsvps, publishedClub] = await Promise.all([
     organizerVenues(),
     listAppwriteDocuments<{ status: string }>(appwriteCollections.rsvps, [Query.equal("eventId", eventId), Query.select(["status"])]),
+    getCommunityBySlug(String(stored.record.communitySlug ?? "")),
   ]);
   const record = stored.record;
   const venueList = venues.map(place => ({ slug: place.slug, name: place.name, detail: place.sector }));
@@ -41,5 +43,5 @@ export default async function EditEventPage({ params }: Props) {
     whatToBring: Array.isArray(record.whatToBring) ? record.whatToBring.map(String) : [],
   };
   return <EventEditor mode="edit" eventId={eventId} expectedUpdatedAt={stored.updatedAt} clubs={[]} venues={venueList} initial={initial} payOnline={isPayuConfigured() && record.demo !== true}
-    clubName={String(record.communityName)} confirmedRsvps={rsvps.filter(rsvp => rsvp.status === "confirmed").length} />;
+    clubName={String(record.communityName)} clubInReview={!publishedClub && record.status !== "published"} confirmedRsvps={rsvps.filter(rsvp => rsvp.status === "confirmed").length} />;
 }

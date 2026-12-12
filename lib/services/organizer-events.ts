@@ -6,7 +6,7 @@ import { ID } from "node-appwrite";
 import { eventSlugTaken, getEventRecord, saveScopedEvent } from "@/lib/admin/content";
 import { uploadListingImage } from "@/lib/admin/media";
 import { indiaDateTime } from "@/lib/calendar";
-import { getActivities, getCommunities, getOrganizerEvents, getPlaces } from "@/lib/data";
+import { getActivities, getClubsInReview, getCommunities, getOrganizerEvents, getPlaces } from "@/lib/data";
 import { HttpError } from "@/lib/http";
 import { isMediaPath } from "@/lib/media";
 import { paidPrice, parseEventPrice } from "@/lib/pricing";
@@ -54,14 +54,24 @@ export type OrganizerEventInput = z.infer<typeof organizerEventInputSchema>;
 
 const published = <T extends { status?: string }>(item: T) => (item.status ?? "published") === "published";
 
-/** Clubs an organizer may schedule for: ones the team made them an organizer of, and ones they already run an assigned event for. Admins: all. */
+/**
+ * Clubs an organizer may schedule for: ones the team made them an organizer of, ones they already run an assigned
+ * event for, and ones they registered that are still in review (status "draft": sessions there stay drafts until
+ * the team publishes the club). Admins: every published club.
+ */
 export async function organizerClubs(user: Actor): Promise<Community[]> {
   const admin = isAdminUser(user);
-  const [communities, events, owners] = await Promise.all([getCommunities(), getOrganizerEvents(user.id, admin), admin ? null : allClubOrganizers()]);
+  const [communities, events, owners, inReview] = await Promise.all([getCommunities(), getOrganizerEvents(user.id, admin), admin ? null : allClubOrganizers(), admin ? [] : getClubsInReview(user.id)]);
   if (admin) return communities;
   const run = new Set(events.map(event => event.communitySlug));
-  return communities.filter(community => run.has(community.slug) || owners?.get(community.slug)?.includes(user.id));
+  return [...communities.filter(community => run.has(community.slug) || owners?.get(community.slug)?.includes(user.id)), ...inReview];
 }
+
+/** A club still in review cannot have public sessions yet: say so plainly instead of a generic reference error. */
+export function clubInReview(club: Pick<Community, "status"> | undefined): boolean {
+  return (club?.status ?? "published") !== "published";
+}
+const IN_REVIEW_MESSAGE = "Your club is still being reviewed by the NOIDA.FIT team. Save this session as a draft; you can publish it once the club is approved.";
 
 export async function organizerVenues(): Promise<Place[]> {
   return (await getPlaces()).filter(published).sort((a, b) => a.name.localeCompare(b.name));
@@ -127,6 +137,7 @@ async function create(user: Actor, value: unknown): Promise<{ id: string; slug: 
   const input = organizerEventCreateSchema.parse(value);
   const club = (await organizerClubs(user)).find(community => community.slug === input.communitySlug);
   if (!club) throw new HttpError(403, "ORGANIZER_REQUIRED", "You can only schedule sessions for clubs you organize");
+  if (input.status === "published" && clubInReview(club)) throw new HttpError(409, "CLUB_IN_REVIEW", IN_REVIEW_MESSAGE);
   const [place, activities] = await Promise.all([venue(input.venueSlug), getActivities()]);
   const activityId = club.activityId ?? activities.find(activity => activity.slug === club.category)?.id;
   if (!activityId) throw new HttpError(409, "INVALID_EVENT", "This club has no activity set. Ask the NOIDA.FIT team to fix it.");
@@ -168,6 +179,9 @@ async function update(user: Actor, eventId: string, value: unknown, expectedUpda
   const input = organizerEventInputSchema.parse(value);
   if (typeof expectedUpdatedAt !== "string") throw new HttpError(409, "STALE_CONTENT", "Reload the event before saving");
   const stored = await getManagedEventRecord(user, eventId);
+  if (input.status === "published" && stored.record.status !== "published" && !(await getCommunities()).some(community => community.slug === stored.record.communitySlug)) {
+    throw new HttpError(409, "CLUB_IN_REVIEW", IN_REVIEW_MESSAGE);
+  }
   const place = input.venueSlug === stored.record.venueSlug
     ? { slug: String(stored.record.venueSlug), name: String(stored.record.venueName), sector: String(stored.record.sector) }
     : await venue(input.venueSlug);

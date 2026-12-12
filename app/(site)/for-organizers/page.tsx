@@ -4,51 +4,51 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "For Organizers",
   description:
-    "Share your Noida fitness community or event for a directory listing review. Find out what details to include and how existing organizers access check-in tools.",
+    "Register your Noida fitness club on NOIDA.FIT, post sessions, take RSVPs or sell tickets, and run check-in on the day.",
   alternates: { canonical: "/for-organizers" },
 };
 
 const STEPS = [
   {
     number: "01",
-    title: "Send the details",
+    title: "Register your club",
     description:
-      "Email your community name, activity, meeting schedule, exact location and a contact link. The button below opens your email app; it is not an online submission form.",
+      "Sign in and tell us your club’s name, activity, where you meet and how people can reach you. It takes a couple of minutes.",
   },
   {
     number: "02",
-    title: "Request a review",
+    title: "Draft your sessions",
     description:
-      "Include permission to publish your details and clarify costs, access rules and who is welcome. A request is not an automatic approval or verified badge.",
+      "Set the date, venue, spots and price for each session while the NOIDA.FIT team reviews your club. Free sessions take RSVPs; paid ones sell tickets.",
   },
   {
     number: "03",
-    title: "Keep details current",
+    title: "Go live and check people in",
     description:
-      "Once a listing is published, share its page with your group and send corrections when meeting times or locations change. No publishing deadline is guaranteed.",
+      "Once your club is approved, publish your sessions. On the day, scan guests in from the organizer workspace and see who came.",
   },
 ];
 
 const FAQS = [
   {
     q: "Is listing on NOIDA.FIT free?",
-    a: "Listing is free: there is no payment in the listing-request flow. Organizers set their session fee. Paid sessions sell tickets on NOIDA.FIT, paid online through PayU, and free sessions take RSVPs.",
+    a: "Registering a club and posting sessions is free. Organizers set their session fee. Paid sessions sell tickets on NOIDA.FIT, paid online through PayU, and free sessions take RSVPs.",
   },
   {
-    q: "What kind of communities can list?",
+    q: "What kind of communities can register?",
     a: "Any outdoor or community-based fitness group in Noida or Greater Noida — running clubs, cycling crews, calisthenics groups, sports teams, yoga circles, and more.",
   },
   {
-    q: "Can I list individual events too?",
-    a: "You can send an event for review. Include the date, start and end times in IST, meeting point, capacity, price and host contact. Emailing a request does not immediately publish it.",
+    q: "Why is my club “in review”?",
+    a: "The NOIDA.FIT team checks every new club before it appears publicly. You can draft sessions in the meantime; you can publish them as soon as the club is approved.",
   },
   {
     q: "How do I get a Verified badge?",
-    a: "A listing request does not grant verification. Only a community explicitly marked verified has that status; demo groups are not verified partners.",
+    a: "Registering does not grant verification. Only a community the team explicitly marks verified has that status.",
   },
   {
-    q: "Can I update my listing?",
-    a: "Email hello@noida.fit with the page URL and the correction. Self-serve listing editing is not available. Existing authorized organizers can use the check-in tool, which does not edit listing content.",
+    q: "My venue isn’t in the list. What do I do?",
+    a: "Email hello@noida.fit with the venue’s name and address and we’ll add it, then pick it when you post your session.",
   },
 ];
 
@@ -61,11 +61,14 @@ export default function ForOrganizersPage() {
             <h1 className="text-2xl font-bold tracking-tight">For organizers</h1>
             <div className="mt-3 flex flex-col gap-3 sm:flex-row">
               <Link
-                href="mailto:hello@noida.fit?subject=List My Community on NOIDA.FIT"
+                href="/organizer/clubs/new"
                 id="organizer-submit-cta"
                 className="button-primary"
               >
-                Email a listing request
+                Register your club
+              </Link>
+              <Link href="/organizer" className="button-secondary">
+                Organizer workspace
               </Link>
               <a
                 href="#faq"
@@ -79,7 +82,7 @@ export default function ForOrganizersPage() {
       </header>
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 space-y-20">
-        <p className="max-w-3xl text-sm leading-relaxed text-text-secondary">Send listing details for review, not automatic publication. Sample listings are not partnerships or confirmed sessions.</p>
+        <p className="max-w-3xl text-sm leading-relaxed text-text-secondary">New clubs are reviewed by the NOIDA.FIT team before they go public. Sample listings are not partnerships or confirmed sessions.</p>
         {/* How It Works */}
         <section aria-labelledby="how-it-works-heading">
           <h2
@@ -182,14 +185,14 @@ export default function ForOrganizersPage() {
         {/* CTA */}
         <div className="text-center">
           <p className="text-2xl font-bold text-white mb-4">Ready to reach Noida fitness seekers?</p>
-          <p className="text-text-secondary mb-8">Send the details for review. No automatic publication or response time is promised.</p>
+          <p className="text-text-secondary mb-8">Register your club and start drafting sessions today.</p>
           <Link
-            href="mailto:hello@noida.fit?subject=List My Community on NOIDA.FIT"
+            href="/organizer/clubs/new"
             className="inline-flex items-center gap-2 rounded-lg bg-velocity px-8 py-3.5 text-base font-bold text-slate-950 hover:bg-velocity-glow transition-colors"
           >
-            Email hello@noida.fit
+            Register your club
           </Link>
-          <p className="mt-6 text-sm text-text-secondary">Already authorized to host an event? <Link href="/organizer" className="inline-flex min-h-11 items-center font-semibold text-velocity">Open organizer check-in →</Link></p>
+          <p className="mt-6 text-sm text-text-secondary">Already an organizer? <Link href="/organizer" className="inline-flex min-h-11 items-center font-semibold text-velocity">Open your workspace →</Link> · Questions? <a href="mailto:hello@noida.fit" className="font-semibold text-velocity">hello@noida.fit</a></p>
         </div>
       </div>
     </div>

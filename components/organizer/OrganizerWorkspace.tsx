@@ -17,6 +17,8 @@ export interface OrganizerWorkspaceProps {
   communities: Community[];
   isAdmin: boolean;
   view: WorkspaceView;
+  /** Just registered a club: say what happens next. */
+  registered?: boolean;
 }
 
 /** Every club the account runs, even one with no sessions yet: its organizers schedule the first from here. */
@@ -80,7 +82,7 @@ function SessionCard({ summary, live = false }: { summary: OrganizerEventSummary
   </article>;
 }
 
-export function OrganizerWorkspace({ events, summaries, communities, isAdmin, view }: OrganizerWorkspaceProps) {
+export function OrganizerWorkspace({ events, summaries, communities, isAdmin, view, registered = false }: OrganizerWorkspaceProps) {
   const clubs = communitySummaries(events, summaries, communities);
   const live = summaries.filter(summary => summary.checkInWindow === "open");
   const notLive = summaries.filter(summary => summary.checkInWindow !== "open");
@@ -99,6 +101,12 @@ export function OrganizerWorkspace({ events, summaries, communities, isAdmin, vi
     past: { items: past, label: "Past", empty: "No past sessions yet." },
   };
   const current = lists[view];
+  const clubsSection = clubs.length > 0 && <section className="mt-12" aria-labelledby="club-operations-heading">
+        <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="eyebrow">Club operations</p><h2 id="club-operations-heading" className="mt-2 text-2xl font-bold text-white">Your clubs</h2></div><Link href="/communities" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-velocity">Public directory <ArrowUpRight size={15} aria-hidden="true" /></Link></div>
+        <div className="mt-5 grid gap-4 md:grid-cols-2">
+          {clubs.map(({ community, eventCount, upcomingEventCount, confirmedRsvps, checkedIn }) => <article key={community.id} className="rounded-xl border border-border-subtle bg-surface p-5"><div className="flex items-start justify-between gap-4"><div><p className="font-mono text-[10px] uppercase tracking-widest text-velocity">{community.category}</p><h3 className="mt-2 text-lg font-bold text-white">{community.name}</h3>{community.status === "draft" && <p className="mt-2 inline-flex rounded-full border border-amber-300/60 bg-amber-300/10 px-2.5 py-0.5 text-xs font-semibold text-amber-100">In review · sessions stay drafts until approved</p>}<p className="mt-1 text-sm text-text-secondary">{community.baseLocation}</p></div>{community.status !== "draft" && <Link href={`/community/${community.slug}`} aria-label={`Open ${community.name} public page`} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border-subtle text-text-secondary hover:text-white"><ArrowUpRight size={17} aria-hidden="true" /></Link>}</div><dl className="mt-5 grid grid-cols-3 gap-3 border-t border-border-subtle pt-4 text-xs"><div><dt className="text-text-secondary">Events</dt><dd className="mt-1 font-bold text-white">{eventCount}</dd></div><div><dt className="text-text-secondary">Upcoming</dt><dd className="mt-1 font-bold text-white">{upcomingEventCount}</dd></div><div><dt className="text-text-secondary">Attendance</dt><dd className="mt-1 font-bold text-white">{checkedIn} / {confirmedRsvps}</dd></div></dl></article>)}
+        </div>
+      </section>;
 
   return <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
     <header className="flex flex-wrap items-end justify-between gap-4">
@@ -107,8 +115,13 @@ export function OrganizerWorkspace({ events, summaries, communities, isAdmin, vi
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">Your sessions</h1>
         <p className="mt-3 text-sm leading-relaxed text-text-secondary sm:text-base">Schedule sessions, track who’s going and what you’ve collected, invite guests free with gift links, then run check-in on the day.</p>
       </div>
-      {clubs.length > 0 && <Link href="/organizer/events/new" className="button-primary inline-flex min-h-11 items-center gap-2 px-4"><Plus size={16} aria-hidden="true" />New session</Link>}
+      <div className="flex flex-wrap gap-2">
+        {!isAdmin && <Link href="/organizer/clubs/new" className="button-secondary inline-flex min-h-11 items-center gap-2 px-4">Register a club</Link>}
+        {clubs.length > 0 && <Link href="/organizer/events/new" className="button-primary inline-flex min-h-11 items-center gap-2 px-4"><Plus size={16} aria-hidden="true" />New session</Link>}
+      </div>
     </header>
+
+    {registered && <p className="mt-6 rounded-xl border border-velocity/60 bg-velocity/10 p-4 text-sm leading-relaxed text-white" role="status"><strong>Your club is registered.</strong> The NOIDA.FIT team will review it before it goes public. Meanwhile you can draft your first sessions; publish them once the club is approved.</p>}
 
     <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Organizer overview">
       {([
@@ -137,12 +150,12 @@ export function OrganizerWorkspace({ events, summaries, communities, isAdmin, vi
           : <p className="mt-4 rounded-xl border border-dashed border-border-strong p-5 text-sm text-text-secondary">{current.empty}</p>}
       </section>
 
-      <section className="mt-12" aria-labelledby="club-operations-heading">
-        <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="eyebrow">Club operations</p><h2 id="club-operations-heading" className="mt-2 text-2xl font-bold text-white">Your clubs</h2></div><Link href="/communities" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-velocity">Public directory <ArrowUpRight size={15} aria-hidden="true" /></Link></div>
-        <div className="mt-5 grid gap-4 md:grid-cols-2">
-          {clubs.map(({ community, eventCount, upcomingEventCount, confirmedRsvps, checkedIn }) => <article key={community.id} className="rounded-xl border border-border-subtle bg-surface p-5"><div className="flex items-start justify-between gap-4"><div><p className="font-mono text-[10px] uppercase tracking-widest text-velocity">{community.category}</p><h3 className="mt-2 text-lg font-bold text-white">{community.name}</h3><p className="mt-1 text-sm text-text-secondary">{community.baseLocation}</p></div><Link href={`/community/${community.slug}`} aria-label={`Open ${community.name} public page`} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border-subtle text-text-secondary hover:text-white"><ArrowUpRight size={17} aria-hidden="true" /></Link></div><dl className="mt-5 grid grid-cols-3 gap-3 border-t border-border-subtle pt-4 text-xs"><div><dt className="text-text-secondary">Events</dt><dd className="mt-1 font-bold text-white">{eventCount}</dd></div><div><dt className="text-text-secondary">Upcoming</dt><dd className="mt-1 font-bold text-white">{upcomingEventCount}</dd></div><div><dt className="text-text-secondary">Attendance</dt><dd className="mt-1 font-bold text-white">{checkedIn} / {confirmedRsvps}</dd></div></dl></article>)}
-        </div>
-      </section>
-    </> : <section className="mt-10 rounded-2xl border border-dashed border-border-strong p-7"><h2 className="text-xl font-bold text-white">No managed sessions yet</h2><p className="mt-2 max-w-xl text-sm leading-relaxed text-text-secondary">Your account does not have an assigned event. Listing review and organizer assignment are still handled by the NOIDA.FIT team.</p><Link href="/for-organizers" className="mt-5 inline-flex min-h-11 items-center font-semibold text-velocity">Read organizer guidance <ArrowUpRight size={15} aria-hidden="true" /></Link></section>}
+      {clubsSection}
+    </> : <>
+      {clubs.length
+        ? <section className="mt-10 rounded-2xl border border-dashed border-border-strong p-7"><h2 className="text-xl font-bold text-white">No sessions yet</h2><p className="mt-2 max-w-xl text-sm leading-relaxed text-text-secondary">Schedule your club’s first session. Set the date, venue, spots and price; free sessions take RSVPs and paid ones sell tickets.</p><Link href="/organizer/events/new" className="button-primary mt-5 inline-flex min-h-11 items-center gap-2 px-4"><Plus size={16} aria-hidden="true" />New session</Link></section>
+        : <section className="mt-10 rounded-2xl border border-dashed border-border-strong p-7"><h2 className="text-xl font-bold text-white">Run a club or host sessions?</h2><p className="mt-2 max-w-xl text-sm leading-relaxed text-text-secondary">Register your club to start posting sessions on NOIDA.FIT. The team reviews new clubs before they go public; you can draft sessions in the meantime.</p><div className="mt-5 flex flex-wrap gap-3"><Link href="/organizer/clubs/new" className="button-primary inline-flex min-h-11 items-center gap-2 px-4"><Plus size={16} aria-hidden="true" />Register your club</Link><Link href="/for-organizers" className="inline-flex min-h-11 items-center font-semibold text-velocity">How it works <ArrowUpRight size={15} aria-hidden="true" /></Link></div></section>}
+      {clubsSection}
+    </>}
   </div>;
 }

@@ -142,6 +142,18 @@ export async function getCommunities(): Promise<Community[]> {
   return loadCommunities();
 }
 
+/**
+ * Clubs this account registered that are waiting for the team's review: drafts it organizes. Server-only,
+ * for the organizer's own workspace; public pages only ever list published clubs.
+ */
+export async function getClubsInReview(userId: string): Promise<Community[]> {
+  await connection();
+  const documents = await listAppwriteDocuments<ContentDocument>(appwriteCollections.communities, [Query.equal("status", "draft")]);
+  return documents
+    .filter(document => document.status === "draft" && organizerIdsOf(document).includes(userId))
+    .map(document => ({ ...decodeCommunity(document), membersCount: 0 }));
+}
+
 export async function getFeaturedCommunities(): Promise<Community[]> {
   return (await loadCommunities()).filter((community) => community.featured);
 }

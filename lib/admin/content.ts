@@ -244,3 +244,18 @@ export async function saveScopedEvent(input: unknown, existing?: { updatedAt: st
   requireVersion(latest, existing.updatedAt);
   return write("events", record, false);
 }
+
+export async function communitySlugTaken(slug: string): Promise<boolean> {
+  return Boolean(await findBySlug("communities", slug));
+}
+
+/**
+ * Organizer self-service club registration. Callers authorize. A registered club always starts as a draft:
+ * it stays private until the team reviews it and publishes it in the admin panel.
+ */
+export async function createScopedCommunity(input: unknown): Promise<ListedContent> {
+  const record = validateRecord("communities", input);
+  if (record.status !== "draft") throw new HttpError(400, "INVALID_COMMUNITY", "A new club starts as a draft for review");
+  await validateReferences("communities", record);
+  return write("communities", record, true);
+}

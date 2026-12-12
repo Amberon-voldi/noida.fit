@@ -9,7 +9,7 @@ import { indiaLocalToIso, isoToIndiaLocal } from "@/lib/booking-window";
 import { MAX_TICKET_RUPEES, paidPrice, parseEventPrice } from "@/lib/pricing";
 import { MAX_TICKET_TIERS, type TicketTier } from "@/lib/ticket-tiers";
 
-export interface EditorOption { slug: string; name: string; detail?: string; }
+export interface EditorOption { slug: string; name: string; detail?: string; /** A club still in review: its sessions stay drafts until the team approves it. */ inReview?: boolean; }
 export interface EditorValues {
   communitySlug?: string;
   title: string; description: string; date: string; startTime: string; endTime: string;
@@ -39,6 +39,8 @@ interface Props {
   payOnline?: boolean;
   /** Create mode, prefilled from this session (Duplicate). */
   copiedFrom?: string;
+  /** Edit mode: the session's club is still in review, so it cannot be published yet. */
+  clubInReview?: boolean;
 }
 
 /** "06:30 AM" <-> "06:30" for <input type="time">. */
@@ -69,7 +71,7 @@ const field = "mt-1.5 min-h-11 w-full min-w-0 rounded-lg border border-border-st
 const labelClass = "block text-sm font-semibold text-white";
 const hint = "mt-1 text-xs text-text-secondary";
 
-export function EventEditor({ mode, clubs, venues, initial, eventId, expectedUpdatedAt, confirmedRsvps = 0, clubName, payOnline = false, copiedFrom }: Props) {
+export function EventEditor({ mode, clubs, venues, initial, eventId, expectedUpdatedAt, confirmedRsvps = 0, clubName, payOnline = false, copiedFrom, clubInReview = false }: Props) {
   const router = useRouter();
   const initialPricing = parseEventPrice(initial.price);
   // Free-form price text is no longer accepted, so it opens as "Paid" with the amount left to fill in.
@@ -82,6 +84,9 @@ export function EventEditor({ mode, clubs, venues, initial, eventId, expectedUpd
   const [uploading, setUploading] = useState(false);
   const [bannerError, setBannerError] = useState("");
   const set = <K extends keyof typeof values>(key: K, value: (typeof values)[K]) => setValues(current => ({ ...current, [key]: value }));
+  const inReview = mode === "create" ? clubs.find(club => club.slug === values.communitySlug)?.inReview === true : clubInReview;
+  // Picking a club in review moves a session set to publish back to draft: it cannot be public yet.
+  const chooseClub = (slug: string) => setValues(current => ({ ...current, communitySlug: slug, status: clubs.find(club => club.slug === slug)?.inReview && current.status === "published" ? "draft" : current.status }));
   // Preview only site-hosted images; a banner the team set from elsewhere is described instead.
   const bannerPreview = isMediaPath(values.coverImageUrl) || values.coverImageUrl.startsWith("/images/") ? values.coverImageUrl : "";
 
@@ -150,7 +155,7 @@ export function EventEditor({ mode, clubs, venues, initial, eventId, expectedUpd
     <form onSubmit={submit} className="mt-6 space-y-6">
       <fieldset className="space-y-4 rounded-xl border border-border-subtle bg-surface p-4 sm:p-6" disabled={pending}>
         <legend className="px-1 text-sm font-bold uppercase tracking-widest text-velocity">Basics</legend>
-        {mode === "create" && <label className={labelClass}>Club<select required value={values.communitySlug ?? ""} onChange={change => set("communitySlug", change.target.value)} className={field}><option value="" disabled>Choose a club</option>{clubs.map(club => <option key={club.slug} value={club.slug}>{club.name}</option>)}</select></label>}
+        {mode === "create" && <label className={labelClass}>Club<select required value={values.communitySlug ?? ""} onChange={change => chooseClub(change.target.value)} className={field}><option value="" disabled>Choose a club</option>{clubs.map(club => <option key={club.slug} value={club.slug}>{club.name}{club.inReview ? " (in review)" : ""}</option>)}</select></label>}
         <label className={labelClass}>Title<input required minLength={2} maxLength={200} value={values.title} onChange={change => set("title", change.target.value)} className={field} placeholder="Sunday sunrise 5K" /></label>
         <label className={labelClass}>Description<textarea required minLength={20} maxLength={12000} rows={5} value={values.description} onChange={change => set("description", change.target.value)} className={`${field} py-2`} placeholder="Who it’s for, where to meet, what to expect." /><span className={hint}>At least 20 characters. Plain text only.</span></label>
       </fieldset>
@@ -227,11 +232,12 @@ export function EventEditor({ mode, clubs, venues, initial, eventId, expectedUpd
         <legend className="px-1 text-sm font-bold uppercase tracking-widest text-velocity">Visibility</legend>
         <div className="grid gap-2 sm:grid-cols-3">
           {([["draft", "Draft", "Only you can see it."], ["published", "Published", "Listed publicly; people can RSVP."], ...(mode === "edit" ? [["cancelled", "Cancelled", "Shown as cancelled; RSVPs stop."]] : [])] as [EditorValues["status"], string, string][]).map(([value, label, description]) =>
-            <label key={value} className={`flex cursor-pointer gap-3 rounded-lg border p-3 ${values.status === value ? "border-velocity bg-velocity/10" : "border-border-strong"}`}>
-              <input type="radio" name="status" value={value} checked={values.status === value} onChange={() => set("status", value)} className="mt-1 accent-[var(--accent-velocity)]" />
+            <label key={value} className={`flex gap-3 rounded-lg border p-3 ${inReview && value === "published" ? "cursor-not-allowed opacity-50" : "cursor-pointer"} ${values.status === value ? "border-velocity bg-velocity/10" : "border-border-strong"}`}>
+              <input type="radio" name="status" value={value} checked={values.status === value} disabled={inReview && value === "published"} onChange={() => set("status", value)} className="mt-1 accent-[var(--accent-velocity)]" />
               <span><span className="block text-sm font-semibold text-white">{label}</span><span className="block text-xs text-text-secondary">{description}</span></span>
             </label>)}
         </div>
+        {inReview && <p className={`${hint} mt-3`}>Your club is still being reviewed by the NOIDA.FIT team. Save this session as a draft; you can publish it once the club is approved.</p>}
       </fieldset>
 
       {error && <p className="rounded-lg border border-rose-400/60 bg-rose-400/10 p-3 text-sm text-rose-200" role="alert">{error}</p>}

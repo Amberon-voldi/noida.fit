@@ -6,6 +6,8 @@ const organizer = { id: "club-organizer", labels: [] as string[] };
 const stranger = { id: "someone-else", labels: [] as string[] };
 const originalFetch = globalThis.fetch;
 let service: typeof import("../lib/services/organizer-events");
+let clubs: typeof import("../lib/services/organizer-clubs");
+let data: typeof import("../lib/data");
 let rows: Map<string, Record<string, unknown>[]>;
 let uploads: { bucket: string; name: string; permissions: string[] }[];
 let sequence = 0;
@@ -60,6 +62,8 @@ before(async () => {
     return Response.json(row, { status: id ? 200 : 201 });
   };
   service = await import("../lib/services/organizer-events");
+  clubs = await import("../lib/services/organizer-clubs");
+  data = await import("../lib/data");
 });
 after(() => { globalThis.fetch = originalFetch; });
 
@@ -283,4 +287,60 @@ test("organizers set a session's recap photos; only uploads, only their own sess
   await assert.rejects(service.setRecapPhotos(stranger, "existing", []), { code: "ORGANIZER_REQUIRED" });
   await service.setRecapPhotos(organizer, "existing", []);
   assert.equal(eventRecord("existing").recapPhotos, undefined);
+});
+
+const clubForm = (overrides: Record<string, unknown> = {}) => ({
+  name: "Sector 62 Sunrise Runners", category: "running", tagline: "Easy 5Ks for every pace.",
+  description: "A friendly weekend run club for every pace, meeting at the Sector 62 park gate.", baseLocation: "Sector 62, Noida",
+  meetingDays: ["Saturday", "Sunday"], instagram: "https://instagram.com/sunrise62", whatsapp: "", ...overrides,
+});
+const communityRow = (id: string) => rows.get("communities")!.find(item => item.$id === id)!;
+
+test("anyone signed in can register a club: a private draft they organize", async () => {
+  const created = await clubs.registerClub(stranger, clubForm());
+  const row = communityRow(created.id);
+  const record = JSON.parse(String(row.payload));
+  assert.equal(row.status, "draft");
+  assert.equal(created.slug, "sector-62-sunrise-runners");
+  assert.deepEqual(record.organizerUserIds, [stranger.id]);
+  assert.equal(record.verified, false);
+  assert.equal(record.featured, false);
+  assert.equal(record.activityId, "activity-running");
+  assert.deepEqual(record.socialLinks, { instagram: "https://instagram.com/sunrise62" });
+  // Not public, but theirs to schedule for.
+  assert.equal((await data.getCommunities()).some(club => club.slug === created.slug), false);
+  const own = await service.organizerClubs(stranger);
+  assert.deepEqual(own.map(club => [club.slug, club.status]), [[created.slug, "draft"]]);
+  assert.equal((await service.organizerClubs(organizer)).some(club => club.slug === created.slug), false);
+});
+
+test("club registration rejects team-owned fields, bad links and unknown activities, and caps clubs in review", async () => {
+  await assert.rejects(clubs.registerClub(stranger, clubForm({ verified: true })), { code: "INVALID_CLUB" });
+  await assert.rejects(clubs.registerClub(stranger, clubForm({ instagram: "http://instagram.com/x" })), { code: "INVALID_CLUB" });
+  await assert.rejects(clubs.registerClub(stranger, clubForm({ category: "cycling" })), { message: /activity isn’t available/ });
+  await assert.rejects(clubs.registerClub(stranger, clubForm({ description: "<b>bold</b> club for everyone in Noida" })), { code: "INVALID_CLUB" });
+  const first = await clubs.registerClub(stranger, clubForm());
+  const second = await clubs.registerClub(stranger, clubForm());
+  assert.notEqual(first.slug, second.slug, "a taken name gets a unique slug");
+  await clubs.registerClub(stranger, clubForm({ name: "Third club" }));
+  await assert.rejects(clubs.registerClub(stranger, clubForm({ name: "Fourth club" })), { code: "TOO_MANY_CLUBS_IN_REVIEW" });
+});
+
+test("a club in review gets draft sessions only, until the team publishes it", async () => {
+  const club = await clubs.registerClub(stranger, clubForm());
+  await assert.rejects(service.createOrganizerEvent(stranger, { ...form(), communitySlug: club.slug }), { code: "CLUB_IN_REVIEW" });
+  const draft = await service.createOrganizerEvent(stranger, { ...form({ status: "draft" }), communitySlug: club.slug });
+  assert.equal(eventRow(draft.id).status, "draft");
+  assert.equal(eventRow(draft.id).organizerUserId, stranger.id);
+  const stored = await service.getManagedEventRecord(stranger, draft.id);
+  await assert.rejects(service.updateOrganizerEvent(stranger, draft.id, form(), stored.updatedAt), { code: "CLUB_IN_REVIEW" });
+
+  // The team approves the club: the same session can now go live.
+  const row = communityRow(club.id);
+  row.status = "published";
+  row.payload = JSON.stringify({ ...JSON.parse(String(row.payload)), status: "published" });
+  const { invalidateSharedReads } = await import("../lib/appwrite/database");
+  invalidateSharedReads("communities");
+  await service.updateOrganizerEvent(stranger, draft.id, form(), stored.updatedAt);
+  assert.equal(eventRow(draft.id).status, "published");
 });

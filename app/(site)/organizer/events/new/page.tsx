@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { HttpError } from "@/lib/http";
 import { isMediaPath } from "@/lib/media";
-import { getManagedEventRecord, organizerClubs, organizerVenues } from "@/lib/services/organizer-events";
+import { clubInReview, getManagedEventRecord, organizerClubs, organizerVenues } from "@/lib/services/organizer-events";
 import { EventEditor, type EditorValues } from "@/components/organizer/EventEditor";
 import { isPayuConfigured } from "@/lib/payments/payu";
 
@@ -51,11 +51,14 @@ export default async function NewEventPage({ searchParams }: Props) {
   if (!clubs.length) redirect("/organizer");
   const tomorrow = tomorrowInIndia();
   const copy = typeof from === "string" ? await copyOf(session.user, from, tomorrow) : null;
-  const clubOptions = clubs.map(club => ({ slug: club.slug, name: club.name }));
+  const clubOptions = clubs.map(club => ({ slug: club.slug, name: club.name, ...(clubInReview(club) ? { inReview: true } : {}) }));
   const venueOptions = venues.map(place => ({ slug: place.slug, name: place.name, detail: place.sector }));
   // A copied session keeps its club and venue only if they can still be chosen.
   if (copy && !clubOptions.some(club => club.slug === copy.values.communitySlug)) copy.values.communitySlug = clubs.length === 1 ? clubs[0].slug : "";
   if (copy && !venueOptions.some(place => place.slug === copy.values.venueSlug)) copy.values.venueSlug = "";
+  // A club still in review cannot have public sessions yet: start as a draft.
+  if (copy && clubOptions.find(club => club.slug === copy.values.communitySlug)?.inReview) copy.values.status = "draft";
+  const onlyClubInReview = clubOptions.length === 1 && clubOptions[0].inReview === true;
   return <EventEditor mode="create" payOnline={isPayuConfigured()} clubs={clubOptions} venues={venueOptions} copiedFrom={copy?.title}
-    initial={copy?.values ?? { communitySlug: clubs.length === 1 ? clubs[0].slug : "", title: "", description: "", date: tomorrow, startTime: "06:00 AM", endTime: "07:00 AM", venueSlug: "", capacity: 20, price: "FREE", status: "published", whatToBring: ["Water bottle"] }} />;
+    initial={copy?.values ?? { communitySlug: clubs.length === 1 ? clubs[0].slug : "", title: "", description: "", date: tomorrow, startTime: "06:00 AM", endTime: "07:00 AM", venueSlug: "", capacity: 20, price: "FREE", status: onlyClubInReview ? "draft" : "published", whatToBring: ["Water bottle"] }} />;
 }
