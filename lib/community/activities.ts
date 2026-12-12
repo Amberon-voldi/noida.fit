@@ -176,6 +176,8 @@ export interface ViewContext {
   graph: Graph;
   profiles: Map<string, ProfileRow>;
   settings: Map<string, StoredSettings>;
+  /** The feed: routes are always the trimmed preview, the owner's own included. */
+  trimAll?: boolean;
 }
 
 export async function viewContext(viewerId: string | null, ownerIds: string[], graph?: Graph): Promise<ViewContext> {
@@ -195,9 +197,9 @@ interface Shaped { route: EncodedRoute | null; trimmed: boolean; points: RoutePo
 function routeFor(ctx: ViewContext, row: ActivityDoc): Shaped {
   const points = storedPoints(row);
   if (!points) return { route: null, trimmed: false, points: [] };
-  if (ctx.graph.viewerId === row.userId) return { route: encodeRoute(points, Date.parse(row.startedAt)), trimmed: false, points };
+  if (ctx.graph.viewerId === row.userId && !ctx.trimAll) return { route: encodeRoute(points, Date.parse(row.startedAt)), trimmed: false, points };
   const stored = ctx.settings.get(row.userId) ?? {};
-  if (isMinor(stored)) return { route: null, trimmed: true, points: [] };
+  if (isMinor(stored) && ctx.graph.viewerId !== row.userId) return { route: null, trimmed: true, points: [] };
   const meta = parseJson<ActivityMeta>(row.meta, { trimSeed: 0 });
   const trimmed = trimRoute(points, stored.privacyZones ?? [], Math.max(0, Math.min(1, meta.trimSeed)) * 100);
   return { route: trimmed.length >= 2 ? encodeRoute(trimmed, Date.parse(row.startedAt)) : null, trimmed: true, points: trimmed.length >= 2 ? trimmed : [] };

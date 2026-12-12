@@ -51,4 +51,6 @@ export const communityEndpointGuide = [
   ["POST", "/api/app/notifications/read", "Member (.fit app)", "Mark read: `{ upTo }` (that one and older), `{ ids }`, or neither for all. Returns unread."],
   ["POST", "/api/app/devices", "Member (.fit app)", "Register an Expo push token `{ expoPushToken, platform }`. Pushes go only with EXPO_PUSH_ENABLED=true, when the member's notifications setting and the kind's toggle are on, and not 22:00–07:00 IST except recaps and replies."],
   ["DELETE", "/api/app/devices", "Member (.fit app)", "Forget a push token (on sign-out)."],
+  ["GET", "/api/app/feed", "Member (.fit app)", "Home feed, newest first, 90 days: session posts (checked in, my clubs, or listing people I follow), activities (mine, people I follow, people I trained with when public), club sessions announced (3 per club per day), badges (mine and people I follow) and clubs that people I follow joined. One item per subject with its strongest reason; blocks, private profiles, showActivity/showCommunities and only_me applied at read time; routes always trimmed. Needs the feed tables."],
+  ["POST", "/api/app/feed/seen", "Member (.fit app)", "`{ upTo: itemId }` marks the feed seen up to that item (Me.feed.unseen)."],
 ] as const;
