@@ -113,6 +113,15 @@ const TABLES: Table[] = [
     fields: [id("userId"), text("token", 240, true), text("platform", 8, true), time("updatedAt", true)],
     indexes: [{ key: "push_devices_user", attributes: ["userId"] }],
   },
+  {
+    // One per club and IST month (row ID from both); progress is computed from check-ins and activities.
+    variable: "NEXT_PUBLIC_APPWRITE_CHALLENGES_COLLECTION_ID", name: "Club challenges",
+    fields: [
+      text("communitySlug", 120, true), text("month", 7, true), text("title", 80, true), text("metric", 16, true), int("target", 100_000_000, true),
+      text("sports", 64), id("createdBy"), time("createdAt", true), time("updatedAt", true), time("notifiedAt"),
+    ],
+    indexes: [{ key: "challenges_club_month", attributes: ["communitySlug", "month"], unique: true }, { key: "challenges_month", attributes: ["month"] }],
+  },
 ];
 
 async function waitFor(read: () => Promise<{ status: string }>, what: string): Promise<void> {
