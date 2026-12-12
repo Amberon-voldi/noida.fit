@@ -56,7 +56,7 @@ export async function follow(viewer: Viewer, username: string): Promise<{ follow
   }
   const status = await needsApproval(person) ? "requested" : "following";
   const { row, created } = await createRow<FollowRow>("follows", followId(viewer.id, person.userId), { followerId: viewer.id, followeeId: person.userId, status, createdAt: new Date().toISOString() });
-  if (created) await notify(person.userId, status === "requested" ? "follow_request" : "follow", viewer.id, { subject: { type: "person", id: viewer.id }, groupKey: `${status}:${viewer.id}` });
+  if (created) await notify(person.userId, status === "requested" ? "follow_request" : "follow", viewer.id, { subject: { type: "person", id: viewer.id } });
   return { followState: row.status };
 }
 
@@ -101,7 +101,7 @@ export async function acceptFollowRequest(viewer: Viewer, username: string): Pro
   const { person, row } = await requestFrom(viewer, username);
   if (!person || !row || row.status !== "requested") throw notFound("That request isn’t there any more.");
   await updateRow<FollowRow>("follows", row.$id, { status: "following" });
-  await notify(person.userId, "follow_accepted", viewer.id, { subject: { type: "person", id: viewer.id }, groupKey: `follow_accepted:${viewer.id}` });
+  await notify(person.userId, "follow_accepted", viewer.id, { subject: { type: "person", id: viewer.id } });
   return { accepted: true };
 }
 
@@ -203,6 +203,8 @@ const snapshots: Partial<Record<z.infer<typeof reportSchema>["subjectType"], Sub
     if (!owner || !canSeeActivity(graph, row, owner, isMinor(settings))) return null;
     return { ownerId: row.userId, snapshot: { title: row.title, sport: row.sport, startedAt: row.startedAt, visibility: row.visibility } };
   },
+  comment: async (viewer, id) => isTableConfigured("comments") ? (await import("@/lib/community/engagement")).commentSnapshot(viewer, id) : null,
+  session_post: async (viewer, id) => isTableConfigured("sessionPosts") ? (await import("@/lib/community/engagement")).sessionPostSnapshot(viewer, id) : null,
 };
 
 export async function report(viewer: Viewer, value: unknown): Promise<{ reported: true }> {
@@ -218,6 +220,7 @@ export async function report(viewer: Viewer, value: unknown): Promise<{ reported
     reporterId: viewer.id, subjectType: input.subjectType, subjectId: input.subjectId, subjectOwnerId: subject.ownerId ?? null,
     reason: input.reason, note: input.note ?? null, snapshot: JSON.stringify(subject.snapshot).slice(0, 4000), status: "open", createdAt: new Date().toISOString(),
   });
+  if (input.subjectType === "comment") await (await import("@/lib/community/engagement")).hideIfReported(input.subjectId, await reportCount("comment", input.subjectId));
   return { reported: true };
 }
 

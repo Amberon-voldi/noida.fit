@@ -8,6 +8,7 @@ import { HttpError, jsonError, jsonOk } from "@/lib/http";
 import { createParticipantCheckInToken, getAccountParticipation } from "@/lib/participation";
 import { participantQrValue } from "@/lib/check-in-qr";
 import { accountRecords } from "@/components/profile/account-data";
+import { notificationsBadge } from "@/lib/community/notify";
 
 export const runtime = "nodejs";
 
@@ -20,7 +21,7 @@ export async function GET() {
   try {
     const user = await getCurrentAppwriteUser();
     if (!user) throw new HttpError(401, "AUTH_REQUIRED", "Sign in to continue");
-    const [stored, participation, events, upcoming, communities, managedEvents, managedClubs, pass] = await Promise.all([
+    const [stored, participation, events, upcoming, communities, managedEvents, managedClubs, pass, notifications] = await Promise.all([
       ensureProfileForUser(user),
       getAccountParticipation(user.$id),
       getEvents(),
@@ -29,6 +30,8 @@ export async function GET() {
       getOrganizerEvents(user.$id),
       organizerClubs({ id: user.$id, labels: user.labels }),
       createParticipantCheckInToken(user.$id).catch(() => null),
+      // Community additions, only while those features are switched on (lib/community/*).
+      notificationsBadge(user.$id).catch(() => undefined),
     ]);
     const achievements = await getAchievements(user.$id, { participation, events, upcoming, communities });
     const byId = new Map(events.map(event => [event.id, event]));
@@ -64,6 +67,7 @@ export async function GET() {
       tickets,
       saved: participation.savedItems.map(item => ({ itemType: item.itemType, itemId: item.itemId })),
       following: participation.memberships.filter(item => item.status === "active").map(item => item.communityId),
+      ...(notifications ? { notifications } : {}),
       history: history.map(entry => ({ key: entry.key, title: entry.title, occurredAt: entry.occurredAt, status: entry.status, eventId: entry.event?.id })),
     });
   } catch (error) {

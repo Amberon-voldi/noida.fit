@@ -83,6 +83,36 @@ const TABLES: Table[] = [
     ],
     indexes: [{ key: "reports_subject", attributes: ["subjectType", "subjectId"] }, { key: "reports_status", attributes: ["status"] }],
   },
+  {
+    // One per event (row ID from the event), built once check-in closes; its content is read live.
+    variable: "NEXT_PUBLIC_APPWRITE_SESSION_POSTS_COLLECTION_ID", name: "Session posts",
+    fields: [id("eventId"), text("communitySlug", 120, true), time("createdAt", true)],
+    indexes: [{ key: "session_posts_event", attributes: ["eventId"], unique: true }, { key: "session_posts_club", attributes: ["communitySlug"] }, { key: "session_posts_created", attributes: ["createdAt"] }],
+  },
+  {
+    variable: "NEXT_PUBLIC_APPWRITE_KUDOS_COLLECTION_ID", name: "Kudos",
+    fields: [text("subjectType", 16, true), id("subjectId"), id("userId"), text("ownerId", 36), time("createdAt", true)],
+    indexes: [{ key: "kudos_subject", attributes: ["subjectType", "subjectId"] }, { key: "kudos_user", attributes: ["userId"] }, { key: "kudos_owner", attributes: ["ownerId"] }],
+  },
+  {
+    variable: "NEXT_PUBLIC_APPWRITE_COMMENTS_COLLECTION_ID", name: "Comments",
+    fields: [text("subjectType", 16, true), id("subjectId"), id("authorId"), text("body", 500, true), text("clientId", 64, true), time("createdAt", true), flag("hidden")],
+    indexes: [{ key: "comments_subject", attributes: ["subjectType", "subjectId"] }, { key: "comments_author", attributes: ["authorId"] }],
+  },
+  {
+    variable: "NEXT_PUBLIC_APPWRITE_NOTIFICATIONS_COLLECTION_ID", name: "Notifications",
+    fields: [
+      id("userId"), text("kind", 24, true), text("groupKey", 120), text("actorIds", 2000, true), int("actorsCount", 1_000_000, true),
+      text("subject", 400), text("commentPreview", 80), text("path", 200, true), flag("read"), time("at", true),
+    ],
+    indexes: [{ key: "notifications_user", attributes: ["userId"] }, { key: "notifications_group", attributes: ["userId", "groupKey"] }],
+  },
+  {
+    // Expo push tokens (row ID from the token); a token moves to whoever registered it last.
+    variable: "NEXT_PUBLIC_APPWRITE_PUSH_DEVICES_COLLECTION_ID", name: "Push devices",
+    fields: [id("userId"), text("token", 240, true), text("platform", 8, true), time("updatedAt", true)],
+    indexes: [{ key: "push_devices_user", attributes: ["userId"] }],
+  },
 ];
 
 async function waitFor(read: () => Promise<{ status: string }>, what: string): Promise<void> {
