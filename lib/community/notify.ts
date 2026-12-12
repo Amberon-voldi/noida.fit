@@ -113,13 +113,27 @@ async function push(userId: string, kind: NotificationKind, row: Doc<Notificatio
   const [actorId] = parseJson<string[]>(row.actorIds, []);
   const actor = actorId ? await profileById(actorId) : null;
   const body = PUSH_TEXT[kind](actor?.displayName ?? "Someone", row.actorsCount) + (row.commentPreview ? `: ${row.commentPreview}` : "");
-  const messages = devices.map(device => ({ to: device.token, title: "Dot fit", body, data: { path: row.path, id: row.$id }, sound: "default" }));
+  await sendExpo(devices.map(device => ({ to: device.token, title: "Dot fit", body, data: { path: row.path, id: row.$id }, sound: "default" })));
+}
+
+async function sendExpo(messages: Array<{ to: string; title: string; body: string; data: Record<string, string>; sound: "default" }>): Promise<void> {
   const response = await fetch("https://exp.host/--/api/v2/push/send", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json", ...(process.env.EXPO_ACCESS_TOKEN ? { Authorization: `Bearer ${process.env.EXPO_ACCESS_TOKEN}` } : {}) },
     body: JSON.stringify(messages),
   });
   if (!response.ok) console.error("[Notifications] Expo push failed", response.status);
+}
+
+/**
+ * A transactional push (a ticket confirmed, friends' passes ready) to every device the member registered, with
+ * the app path it opens. Not kept in the notifications list and not behind the social toggles; skipped in quiet
+ * hours (the email still goes) and while push is off. Best effort.
+ */
+export async function pushToUser(userId: string, message: { body: string; path: string }, now = Date.now()): Promise<void> {
+  if (process.env.EXPO_PUSH_ENABLED !== "true" || !isTableConfigured("devices") || inQuietHours(now)) return;
+  const devices = await listRows<DeviceRow>("devices", [Query.equal("userId", userId)]);
+  if (devices.length) await sendExpo(devices.map(device => ({ to: device.token, title: "Dot fit", body: message.body, data: { path: message.path }, sound: "default" as const })));
 }
 
 // ---- Reading ----

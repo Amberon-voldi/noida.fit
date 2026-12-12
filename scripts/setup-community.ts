@@ -122,6 +122,12 @@ const TABLES: Table[] = [
     ],
     indexes: [{ key: "challenges_club_month", attributes: ["communitySlug", "month"], unique: true }, { key: "challenges_month", attributes: ["month"] }],
   },
+  {
+    // Booking notices sent (row ID from the kind and the ticket or pass), so each confirmation and pass link goes once.
+    variable: "NEXT_PUBLIC_APPWRITE_BOOKING_NOTICES_COLLECTION_ID", name: "Booking notices",
+    fields: [text("kind", 12, true), text("subjectId", 64, true), id("userId"), id("eventId"), time("sentAt", true)],
+    indexes: [{ key: "booking_notices_event", attributes: ["eventId"] }],
+  },
 ];
 
 async function waitFor(read: () => Promise<{ status: string }>, what: string): Promise<void> {

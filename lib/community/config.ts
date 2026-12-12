@@ -22,6 +22,8 @@ export const COMMUNITY_TABLES = {
   notifications: "NEXT_PUBLIC_APPWRITE_NOTIFICATIONS_COLLECTION_ID",
   devices: "NEXT_PUBLIC_APPWRITE_PUSH_DEVICES_COLLECTION_ID",
   challenges: "NEXT_PUBLIC_APPWRITE_CHALLENGES_COLLECTION_ID",
+  /** One row per booking notice sent (lib/services/booking-notices.ts), so each goes once. Not a feature of its own. */
+  bookingNotices: "NEXT_PUBLIC_APPWRITE_BOOKING_NOTICES_COLLECTION_ID",
 } as const;
 
 export type CommunityTable = keyof typeof COMMUNITY_TABLES;

@@ -25,7 +25,7 @@ export const addFriendSchema = friendSchema.extend({ eventId: documentIdSchema }
 export const removeFriendSchema = z.object({ eventId: documentIdSchema, passId: z.string().max(64) }).strict();
 
 /** The guest pass rows of a member's friends carry this in linkId (36 characters at most). */
-const buddyLink = (userId: string) => `buddy:${userId}`.slice(0, 36);
+export const buddyLink = (userId: string) => `buddy:${userId}`.slice(0, 36);
 
 /** A friend's name as one line of plain text. */
 function friendName(value: string): string {
