@@ -53,4 +53,6 @@ export const communityEndpointGuide = [
   ["DELETE", "/api/app/devices", "Member (.fit app)", "Forget a push token (on sign-out)."],
   ["GET", "/api/app/feed", "Member (.fit app)", "Home feed, newest first, 90 days: session posts (checked in, my clubs, or listing people I follow), activities (mine, people I follow, people I trained with when public), club sessions announced (3 per club per day), badges (mine and people I follow) and clubs that people I follow joined. One item per subject with its strongest reason; blocks, private profiles, showActivity/showCommunities and only_me applied at read time; routes always trimmed. Needs the feed tables."],
   ["POST", "/api/app/feed/seen", "Member (.fit app)", "`{ upTo: itemId }` marks the feed seen up to that item (Me.feed.unseen)."],
+  ["GET", "/api/app/people/suggestions", "Member (.fit app)", "\u201cTrained with\u201d: people checked in (by organizers) to 2+ of the same sessions in the last 180 days, most shared first, at most 20, with sharedSessions. Leaves out people followed or requested, blocks either way, discoverable: false (private profiles default to false), dismissed people, and minor–adult pairs. Computed on read."],
+  ["DELETE", "/api/app/people/suggestions/[username]", "Member (.fit app)", "Hide a suggestion for 180 days."],
 ] as const;
