@@ -1019,6 +1019,20 @@ export async function checkInParticipant(organizer: Pick<AuthUser, "id" | "label
     throw new HttpError(403, "FITNESS_ID_UNAVAILABLE", "This participant’s .fit ID is not active");
   }
   const userId = documentIdSchema.parse(identity.userId);
+  return checkInResolvedMember(organizer, event, window, userId, desk, () => { verifyParticipantCheckInToken(token); }, "organizer_qr");
+}
+
+/**
+ * Checks in a member the desk identified by their offline .fit pass (NF-PASS, lib/community/offline.ts), which the
+ * caller has already verified (signature, validity, revocation, device proof). The same desk rules as a QR scan.
+ */
+export async function checkInMemberById(organizer: Pick<AuthUser, "id" | "labels">, eventId: string, userId: string, desk: DeskAction = {}) {
+  const event = await getOperatedEvent(organizer, eventId);
+  const window = validateCheckInEvent(event);
+  return checkInResolvedMember(organizer, event, window, documentIdSchema.parse(userId), desk, () => undefined, "organizer_pass");
+}
+
+async function checkInResolvedMember(organizer: Pick<AuthUser, "id" | "labels">, event: AppwriteDocument<EventRecord>, window: { opensAt: number; closesAt: number }, userId: string, desk: DeskAction, assertFresh: () => void, method: string) {
   const id = checkInDocumentId(event.$id, userId);
   // Independent reads, all at once: each is a full database round trip, and they were most of a scan's wait.
   const [member, profile, existing, rsvp] = await Promise.all([
@@ -1037,7 +1051,7 @@ export async function checkInParticipant(organizer: Pick<AuthUser, "id" | "label
     await ensureVerifiedParticipation(userId, event, checkin);
     return { eventId: event.$id, displayName, checkedInAt: checkin.timestamp, alreadyCheckedIn: true };
   }
-  verifyParticipantCheckInToken(token);
+  assertFresh();
   if (event.status !== "published") throw new HttpError(409, "EVENT_UNAVAILABLE", "This event is not available for new check-ins");
   const now = Date.now();
   if (now < window.opensAt || now >= window.closesAt) throw new HttpError(409, "CHECKIN_CLOSED", "Check-in is outside the event window");
@@ -1070,7 +1084,7 @@ export async function checkInParticipant(organizer: Pick<AuthUser, "id" | "label
   }
   requirePaid(ticket, displayName);
   const checkin = checkinDto(await createOnce<Row<CheckIn>>(collections.checkins, id, {
-    eventId: event.$id, userId, timestamp: new Date().toISOString(), verificationMethod: "organizer_qr",
+    eventId: event.$id, userId, timestamp: new Date().toISOString(), verificationMethod: method,
   }, userId));
   await ensureVerifiedParticipation(userId, event, checkin, true);
   return { eventId: event.$id, displayName, checkedInAt: checkin.timestamp, alreadyCheckedIn: false, ...(did.registered ? { registered: true } : {}), ...(did.gifted ? { gifted: true } : {}), ...(did.collected !== undefined ? { collected: did.collected } : {}) };
@@ -1123,4 +1137,91 @@ export async function checkInGuestHolder(operator: Pick<AuthUser, "id" | "labels
     eventId: event.$id, userId: holderId, timestamp: new Date().toISOString(), verificationMethod: "guest_pass",
   }, holderId);
   return { eventId: event.$id, checkedInAt: checkin.timestamp, alreadyCheckedIn: false, ...(collecting ? { collected } : {}) };
+}
+
+// ---- Offline check-in (the scanner verified with no signal and uploads later: lib/community/offline.ts) ----
+
+/** How far outside the check-in window an offline scan's time may fall (the scanner's clock can drift). */
+export const OFFLINE_WINDOW_SLACK_MS = 15 * 60_000;
+
+export type OfflineOutcome =
+  | { status: "accepted" | "duplicate"; checkedInAt: string; amountDue?: number }
+  | { status: "rejected" | "needs_review"; code: string; amountDue?: number };
+
+/** An event the operator runs, for the batch upload (403 ORGANIZER_REQUIRED, 404 EVENT_NOT_FOUND otherwise). */
+export async function getOperatedEventForBatch(operator: Pick<AuthUser, "id" | "labels">, eventId: string) {
+  const event = await getOperatedEvent(operator, eventId);
+  return { event, window: validateCheckInEvent(event) };
+}
+
+/** The seat holder for a spot number on the guest list, or null. */
+export async function holderBySeat(eventId: string, seatNumber: number): Promise<string | null> {
+  const [row] = await listAppwriteDocuments<TicketRow>(collections.rsvps, [Query.equal("eventId", eventId), Query.equal("seatNumber", seatNumber), Query.limit(1)]);
+  return row && row.status === "confirmed" ? row.userId : null;
+}
+
+const outcomeOf = (error: unknown): OfflineOutcome | null => {
+  if (!(error instanceof HttpError)) return null;
+  if (error.code === "EVENT_FULL" || error.code === "RETRY_REQUIRED") return { status: "needs_review", code: "EVENT_FULL" };
+  return { status: "rejected", code: error.code };
+};
+
+/**
+ * One scan from an offline scanner, re-checked on the server at the time it was scanned (`at`, ms, already
+ * adjusted for the scanner's clock). The scanner's verdict is only a hint; the conflict rules decide: a scan outside
+ * the window (± 15 min) is rejected, an existing check-in keeps the earliest time, a walk-in who can't get a spot
+ * or an unpaid ticket with nothing collected needs the organizer's review, and a different amount collected is
+ * accepted with the difference reported. One check-in per member per event, as online.
+ */
+export async function offlineCheckIn(
+  operator: Pick<AuthUser, "id">, event: AppwriteDocument<EventRecord>, window: { opensAt: number; closesAt: number },
+  holderId: string, at: number, desk: DeskAction, method: string,
+): Promise<OfflineOutcome> {
+  if (at < window.opensAt - OFFLINE_WINDOW_SLACK_MS || at > window.closesAt + OFFLINE_WINDOW_SLACK_MS) return { status: "rejected", code: "CHECKIN_CLOSED" };
+  const id = checkInDocumentId(event.$id, holderId);
+  const [existing, rsvp] = await Promise.all([getAppwriteDocument<Row<CheckIn>>(collections.checkins, id), getUserRsvp(event.$id, holderId)]);
+  const timestamp = new Date(at).toISOString();
+  if (existing) {
+    let checkedInAt = existing.timestamp;
+    if (Date.parse(timestamp) < Date.parse(existing.timestamp)) {
+      checkedInAt = timestamp;
+      await updateAppwriteDocument(collections.checkins, id, { timestamp });
+      if (!isGuestHolder(holderId)) await ensureVerifiedParticipation(holderId, event, { ...checkinDto(existing), timestamp });
+    }
+    return { status: "duplicate", checkedInAt };
+  }
+  if (event.status !== "published") return { status: "rejected", code: "EVENT_UNAVAILABLE" };
+  let amountDue: number | undefined;
+  const short = (price: number, collected: number) => { if (price - collected > 0) amountDue = price - collected; };
+  try {
+    let ticket = rsvp?.status === "confirmed" ? rsvp : null;
+    if (rsvp?.status === "pending") {
+      if (!desk.gift && desk.collected === undefined) return { status: "needs_review", code: "PAYMENT_DUE", amountDue: rsvp.amount ?? 0 };
+      ticket = await confirmHoldAtDesk(operator, event.$id, holderId, desk.gift ? undefined : rsvp.amount);
+      if (!desk.gift) short(rsvp.amount ?? 0, desk.collected!);
+    }
+    if (!ticket) {
+      const late = allowsLateSignup(event);
+      if ((!desk.register && !desk.gift) || (!desk.gift && !late)) return { status: "rejected", code: late ? "NOT_REGISTERED" : "RSVP_REQUIRED" };
+      const pricing = eventPricing(event);
+      if (!desk.gift && pricing.kind === "paid") {
+        if (desk.collected === undefined) return { status: "needs_review", code: "PAYMENT_DUE", amountDue: pricing.amount };
+        ticket = await registerAtDesk(operator, event, holderId, pricing.amount, Infinity);
+        short(pricing.amount, desk.collected);
+      } else {
+        ticket = await registerAtDesk(operator, event, holderId, undefined, Infinity, desk.gift === true);
+      }
+    } else if (ticket.amount && ticket.paymentStatus !== "paid") {
+      if (desk.collected === undefined) return { status: "needs_review", code: "PAYMENT_DUE", amountDue: ticket.amount };
+      ticket = await collectAtDesk(ticket, ticket.amount);
+      short(ticket.amount ?? 0, desk.collected);
+    }
+  } catch (error) {
+    const outcome = outcomeOf(error);
+    if (outcome) return outcome;
+    throw error;
+  }
+  const checkin = checkinDto(await createOnce<Row<CheckIn>>(collections.checkins, id, { eventId: event.$id, userId: holderId, timestamp, verificationMethod: method }, holderId));
+  if (!isGuestHolder(holderId)) await ensureVerifiedParticipation(holderId, event, checkin, true);
+  return { status: "accepted", checkedInAt: checkin.timestamp, ...(amountDue ? { amountDue } : {}) };
 }

@@ -45,6 +45,24 @@ const TABLES: Table[] = [
       { key: "member_activities_started", attributes: ["startedAt"] },
     ],
   },
+  {
+    // Offline .fit passes (one row per pass, by jti) and members' "revoke everything before" rows. No keys here.
+    variable: "NEXT_PUBLIC_APPWRITE_OFFLINE_PASSES_COLLECTION_ID", name: "Offline passes",
+    fields: [
+      id("userId"), text("kind", 8, true), text("jti", 32), text("kid", 32), text("deviceName", 60), time("issuedAt", true),
+      time("expiresAt"), time("revokedAt"), int("revokedBefore", 4_000_000_000), time("updatedAt", true),
+    ],
+    indexes: [{ key: "offline_passes_user", attributes: ["userId"] }, { key: "offline_passes_updated", attributes: ["updatedAt"] }],
+  },
+  {
+    // Offline scans as uploaded: the idempotency record per (event, device, clientId) and the audit trail.
+    variable: "NEXT_PUBLIC_APPWRITE_OFFLINE_CHECKINS_COLLECTION_ID", name: "Offline check-ins",
+    fields: [
+      id("eventId"), text("deviceId", 64, true), text("clientId", 64, true), id("userId", false), text("status", 16, true), text("code", 40),
+      time("scannedAt", true), id("operatorId"), text("result", 1000, true), text("flags", 1000), time("createdAt", true),
+    ],
+    indexes: [{ key: "offline_checkins_event", attributes: ["eventId"] }],
+  },
 ];
 
 async function waitFor(read: () => Promise<{ status: string }>, what: string): Promise<void> {

@@ -8,6 +8,7 @@ import { documentIdSchema } from "@/lib/services/participation";
 import { HttpError } from "@/lib/http";
 import { assertAdmin, type AdminActor } from "./auth";
 import { runAdminMutation } from "./audit";
+import { revokeAllPassesQuietly } from "@/lib/community/offline";
 
 export interface AdminMember {
   id: string;
@@ -66,6 +67,8 @@ export async function manageAdminMember(actor: AdminActor, input: z.infer<typeof
         break;
       case "revoke-sessions":
         await users.deleteSessions({ userId: parsed.userId });
+        // Signed out everywhere: their offline .fit passes stop working too.
+        await revokeAllPassesQuietly(parsed.userId);
         break;
       case "grant-admin":
         await users.updateLabels({ userId: parsed.userId, labels: [...new Set([...target.labels, "admin"])] });

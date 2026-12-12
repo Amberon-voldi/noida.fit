@@ -1,3 +1,4 @@
+import { revokeAllPassesQuietly } from "@/lib/community/offline";
 import { z } from "zod";
 import { getSessionSecret, getSessionServices } from "@/lib/appwrite/server";
 import { isInvalidCredentials, reportAppwriteFailure } from "@/lib/appwrite/errors";
@@ -17,7 +18,7 @@ const passwordSchema = z.object({
  */
 export async function POST(request: Request) {
   try {
-    await requireMutationUser(request, "profile-password");
+    const user = await requireMutationUser(request, "profile-password");
     const input = await readJson(request, passwordSchema).catch(() => {
       throw new HttpError(400, "PASSWORD_WEAK", "Use at least 8 characters, including a letter and a number.");
     });
@@ -30,6 +31,8 @@ export async function POST(request: Request) {
       reportAppwriteFailure("auth.password.update", error);
       throw new HttpError(503, "PASSWORD_UNAVAILABLE", "Your password couldn’t be saved right now. Please try again.");
     }
+    // A new password switches off every offline .fit pass the member holds (lib/community/offline.ts).
+    await revokeAllPassesQuietly(user.id);
     return jsonOk({ ok: true });
   } catch (error) {
     return jsonError(error, "Your password couldn’t be saved right now. Please try again.");
