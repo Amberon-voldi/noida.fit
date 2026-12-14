@@ -201,3 +201,36 @@ test("listing pages share uploaded images through their preview version, with it
   const external = listingMetadata({ title: "Park", description: "A park", path: "/place/park", image: "https://images.unsplash.com/photo-1" });
   assert.deepEqual(external.openGraph?.images, [{ url: "https://images.unsplash.com/photo-1", alt: "Park" }]);
 });
+
+test("with S3 on, uploads go to the S3 bucket under media/<id> and are served from there, not Appwrite", async t => {
+  t.mock.method(console, "info", () => {});
+  const s3Module = await import("../lib/media-s3");
+  const objects = new Map<string, { bytes: Uint8Array; type: string; bucket: string }>();
+  s3Module.setS3ClientForTests({ async send(command) {
+    const input = command.input as { Bucket: string; Key: string; Body?: Uint8Array; ContentType?: string };
+    if ("Body" in input && input.Body) { objects.set(input.Key, { bytes: input.Body, type: input.ContentType!, bucket: input.Bucket }); return {}; }
+    const found = objects.get(input.Key);
+    if (!found) throw Object.assign(new Error("absent"), { name: "NoSuchKey" });
+    return { Body: { transformToByteArray: async () => found.bytes } };
+  } });
+  process.env.MEDIA_S3_BUCKET = "noida-media";
+  try {
+    const result = await media.uploadListingImage(new File([jpeg], "me.jpg"));
+    assert.equal(files.size, 0, "nothing written to Appwrite");
+    const object = objects.get(`media/${result.id}`)!;
+    assert.equal(object.bucket, "noida-media");
+    assert.equal(object.type, "image/jpeg");
+    const served = await media.readPublicMedia(result.id);
+    assert.equal(served?.type, "image/jpeg");
+    assert.equal(await media.readPublicMedia("missing123"), null);
+
+    // An image from before the move: served from Appwrite on first view, and copied to S3.
+    files.set("old123", { bucket: "main", bytes: png, mimeType: "image/png", permissions: ['read("any")'], name: "listing-old123.png" });
+    const old = await media.readPublicMedia("old123");
+    assert.equal(old?.type, "image/png");
+    assert.ok(objects.has("media/old123"), "copied to S3 on first view");
+  } finally {
+    delete process.env.MEDIA_S3_BUCKET;
+    s3Module.setS3ClientForTests(null);
+  }
+});

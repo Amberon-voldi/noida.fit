@@ -37,7 +37,7 @@ export const endpointGuide = [
   ["POST", "/api/admin/content/[kind]", "Admin + audit", "Create a validated content record. Conflict if the ID is already occupied."],
   ["PUT", "/api/admin/content/[kind]", "Admin + audit", "Edit/publish/draft/cancel/feature/verify/assign via a validated record; rejects stale versions."],
   ["DELETE", "/api/admin/content/[kind]", "Admin + audit", "Typed-ID confirmation, reason and reference guards; prefer draft/unpublish."],
-  ["POST", "/api/admin/media", "Admin + audit", "Upload one listing image (JPEG/PNG/WebP/GIF/AVIF, max 5 MB, checked by content) to the Appwrite Storage bucket in NEXT_PUBLIC_APPWRITE_BUCKET_MEDIA; returns its /media/<fileId> path. Public pages serve only images uploaded this way."],
+  ["POST", "/api/admin/media", "Admin + audit", "Upload one listing image (JPEG/PNG/WebP/GIF/AVIF, max 5 MB, checked by content) to the private S3 bucket in MEDIA_S3_BUCKET (Appwrite Storage when unset; older images are copied across on first view); returns its /media/<fileId> path. Public pages serve only images uploaded this way."],
   ["GET", "/api/admin/members?q=&offset=", "Admin", "25-account support page; no passwords, email addresses, prefs or sessions. ?ids=a,b instead returns up to 20 named accounts (absent ones left out), e.g. to show a record's organizers by name."],
   ["POST", "/api/admin/members", "Admin + audit", "suspend / restore / revoke-sessions / grant-admin / remove-admin / hide-profile."],
   ["GET", "/api/admin/attendance?eventId=&offset=", "Admin", "50-row event roster, RSVP/check-in counts and repair-needed states."],

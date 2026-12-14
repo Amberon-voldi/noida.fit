@@ -5,6 +5,7 @@ import { requireMediaBucketId } from "@/lib/appwrite/config";
 import { getAdminClient } from "@/lib/appwrite/server";
 import { HttpError } from "@/lib/http";
 import { isMediaFileId, MEDIA_MAX_BYTES, MEDIA_TYPES, mediaPath, sniffImageType, type MediaType } from "@/lib/media";
+import { getS3Image, isS3Media, putS3Image, s3Bucket } from "@/lib/media-s3";
 import { runAdminMutation } from "./audit";
 import { assertAdmin, type AdminActor } from "./auth";
 
@@ -17,6 +18,7 @@ function backend(error: unknown): { code: number; type: string } {
 }
 
 function bucket(): string {
+  if (isS3Media()) return s3Bucket()!;
   try { return requireMediaBucketId(); } catch {
     throw new HttpError(503, "MEDIA_NOT_CONFIGURED", "Image uploads are not configured. Set NEXT_PUBLIC_APPWRITE_BUCKET_MEDIA to the Appwrite Storage bucket ID.");
   }
@@ -35,6 +37,13 @@ async function readImage(file: unknown): Promise<{ bytes: Uint8Array<ArrayBuffer
 }
 
 async function storeImage(bucketId: string, id: string, { bytes, type }: { bytes: Uint8Array<ArrayBuffer>; type: MediaType }): Promise<UploadedMedia> {
+  if (isS3Media()) {
+    try { await putS3Image(id, bytes, type); } catch (error) {
+      console.error("[media] S3 upload failed", { id, error: error instanceof Error ? error.name : "unknown" });
+      throw new HttpError(503, "MEDIA_UPLOAD_FAILED", "The image could not be uploaded. Try again.");
+    }
+    return { id, path: mediaPath(id), type, size: bytes.length };
+  }
   // The stored name is generated: the uploader's file name never reaches storage or logs.
   const upload = new File([bytes], `listing-${id}.${extensions[type]}`, { type });
   const storage = new Storage(getAdminClient());
@@ -68,11 +77,30 @@ export async function uploadListingImage(file: unknown): Promise<UploadedMedia> 
 }
 
 /**
- * Bytes for /media/<id>. Only files that were uploaded as public listing images are
- * served: publicly readable and actually an allowed image. Anything else in the bucket is a 404.
+ * Bytes for /media/<id>. With S3 on (MEDIA_S3_BUCKET), from the S3 bucket, falling back to Appwrite for images
+ * uploaded before the move. Only allowed images within the size limit are served; anything else is a 404.
  */
 export async function readPublicMedia(id: string): Promise<{ bytes: ArrayBuffer; type: MediaType } | null> {
   if (!isMediaFileId(id)) return null;
+  if (isS3Media()) {
+    // An S3 failure (not just "absent") falls back to Appwrite too, so a misconfigured bucket never blanks every image.
+    const bytes = await getS3Image(id).catch(error => { console.error("[media] S3 read failed", { id, error: error instanceof Error ? error.name : "unknown" }); return null; });
+    if (bytes) {
+      const type = bytes.byteLength <= MEDIA_MAX_BYTES ? sniffImageType(new Uint8Array(bytes.slice(0, 16))) : null;
+      return type ? { bytes, type } : null;
+    }
+    // Not in S3 yet: an image from before the move. Serve it from Appwrite and copy it across, so each old image
+    // moves the first time it's viewed.
+    if (!process.env.NEXT_PUBLIC_APPWRITE_BUCKET_MEDIA?.trim()) return null;
+    const legacy = await readAppwriteMedia(id);
+    if (legacy) await putS3Image(id, new Uint8Array(legacy.bytes), legacy.type).catch(() => undefined);
+    return legacy;
+  }
+  return readAppwriteMedia(id);
+}
+
+/** An image from the Appwrite bucket (where images lived before S3), if it was uploaded as a public image. */
+async function readAppwriteMedia(id: string): Promise<{ bytes: ArrayBuffer; type: MediaType } | null> {
   const bucketId = requireMediaBucketId();
   const storage = new Storage(getAdminClient());
   try {

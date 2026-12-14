@@ -1,4 +1,4 @@
-/** Admin-uploaded images in Appwrite Storage, served by the site at /media/<fileId>. Safe for client and server. */
+/** Uploaded images (in S3, or Appwrite Storage before the move), served by the site at /media/<fileId>. Safe for client and server. */
 
 export const MEDIA_MAX_BYTES = 5 * 1024 * 1024;
 export const MEDIA_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"] as const;
