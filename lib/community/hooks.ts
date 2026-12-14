@@ -4,11 +4,24 @@ import { isTableConfigured } from "@/lib/community/config";
 import { personRef, profilesByIds, type Graph, type PersonRef } from "@/lib/community/people";
 import { deleteRow, listRows, listRowsIn, Query } from "@/lib/community/store";
 
-export interface KudosState { count: number; mine: boolean; recent: PersonRef[] }
+/** Kudos come as one of three reactions; rows from before reactions count as fire. */
+export const REACTIONS = ["fire", "strong", "clap"] as const;
+export type Reaction = (typeof REACTIONS)[number];
+export interface KudosState {
+  count: number; mine: boolean; recent: PersonRef[];
+  /** How many of each reaction (they add up to count). */
+  reactions: Record<Reaction, number>;
+  /** The viewer's own reaction, or null. */
+  myReaction: Reaction | null;
+}
 export interface Engagement { kudos: KudosState; commentsCount: number; sessionPostId?: string }
 
 export type SubjectType = "activity" | "session_post" | "member_post";
-export interface KudosRow { subjectType: SubjectType; subjectId: string; userId: string; ownerId: string; createdAt: string }
+export interface KudosRow { subjectType: SubjectType; subjectId: string; userId: string; ownerId: string; createdAt: string; reaction?: Reaction | null }
+export const reactionOf = (row: Pick<KudosRow, "reaction">): Reaction => row.reaction && (REACTIONS as readonly string[]).includes(row.reaction) ? row.reaction : "fire";
+const noReactions = (): Record<Reaction, number> => ({ fire: 0, strong: 0, clap: 0 });
+/** No kudos yet. */
+export const emptyKudos = (): KudosState => ({ count: 0, mine: false, recent: [], reactions: noReactions(), myReaction: null });
 export interface CommentRow {
   subjectType: SubjectType; subjectId: string; authorId: string; body: string; clientId: string; createdAt: string;
   /** Hidden after 3 different members report it, until an admin reviews it. */
@@ -17,7 +30,7 @@ export interface CommentRow {
 
 /** Kudos and comment counts, the viewer's kudos and up to 3 recent givers (people the viewer follows first), per subject. */
 export async function engagementFor(type: SubjectType, rows: { $id: string; eventId?: string | null }[], graph: Graph): Promise<Map<string, Engagement>> {
-  const out = new Map<string, Engagement>(rows.map(row => [row.$id, { kudos: { count: 0, mine: false, recent: [] }, commentsCount: 0 }]));
+  const out = new Map<string, Engagement>(rows.map(row => [row.$id, { kudos: emptyKudos(), commentsCount: 0 }]));
   if (!rows.length) return out;
   const ids = rows.map(row => row.$id);
   const [kudos, comments] = await Promise.all([
@@ -31,7 +44,10 @@ export async function engagementFor(type: SubjectType, rows: { $id: string; even
     recentIds.set(id, givers.slice(0, 3).map(row => row.userId));
     const entry = out.get(id)!;
     entry.kudos.count = givers.length;
-    entry.kudos.mine = givers.some(row => row.userId === graph.viewerId);
+    const mine = givers.find(row => row.userId === graph.viewerId);
+    entry.kudos.mine = Boolean(mine);
+    entry.kudos.myReaction = mine ? reactionOf(mine) : null;
+    for (const row of givers) entry.kudos.reactions[reactionOf(row)] += 1;
     entry.commentsCount = comments.filter(row => row.subjectId === id && !row.hidden && !graph.blocked.has(row.authorId)).length;
   }
   const profiles = await profilesByIds([...recentIds.values()].flat());

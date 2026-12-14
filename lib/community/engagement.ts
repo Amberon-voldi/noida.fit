@@ -8,7 +8,7 @@ import { getEventRecord } from "@/lib/admin/content";
 import { DAY, HOUR, isAdmin, MINUTE, paginate, parseInput, rateLimit, sortBy, type Page, type Viewer } from "@/lib/community/api";
 import { getActivityRow, viewContext, visibleTo } from "@/lib/community/activities";
 import { requireFeature } from "@/lib/community/config";
-import { engagementFor, type CommentRow, type KudosRow, type KudosState, type SubjectType } from "@/lib/community/hooks";
+import { engagementFor, REACTIONS, reactionOf, type CommentRow, type KudosRow, type KudosState, type SubjectType } from "@/lib/community/hooks";
 import { notify } from "@/lib/community/notify";
 import { loadGraph, personRef, profileById, profilesByIds, type Graph, type PersonRef } from "@/lib/community/people";
 import { getMemberPostRow, memberPostSubject } from "@/lib/community/member-posts";
@@ -55,15 +55,24 @@ async function kudosState(type: SubjectType, id: string, graph: Graph): Promise<
 
 const kudosId = (type: SubjectType, subjectId: string, userId: string) => keyId("kd_", type, subjectId, userId);
 
-export async function giveKudos(viewer: Viewer, type: SubjectType, id: string): Promise<{ kudos: KudosState }> {
+export const kudosSchema = z.object({ reaction: z.enum(REACTIONS).optional() }).strict();
+
+/** Give kudos as a reaction (fire unless told); giving again with another reaction changes it. Idempotent. */
+export async function giveKudos(viewer: Viewer, type: SubjectType, id: string, value: unknown = {}): Promise<{ kudos: KudosState }> {
   requireFeature("posts");
+  const reaction = parseInput(kudosSchema, value ?? {}).reaction ?? "fire";
   const graph = await loadGraph(viewer.id);
   const subject = await subjectFor(viewer, type, id, graph);
   if (subject.ownerId === viewer.id) throw new HttpError(400, "OWN_ACTIVITY", type === "member_post" ? "You can’t give kudos to your own post." : "You can’t give kudos to your own activity.");
   const rowId = kudosId(type, subject.id, viewer.id);
-  if (!(await getRow<KudosRow>("kudos", rowId))) {
+  const existing = await getRow<KudosRow>("kudos", rowId);
+  if (existing && reactionOf(existing) !== reaction) {
     rateLimit("kudos", viewer.id, 300, HOUR);
-    const { created } = await createRow<KudosRow>("kudos", rowId, { subjectType: type, subjectId: subject.id, userId: viewer.id, ownerId: subject.ownerId ?? "", createdAt: new Date().toISOString() });
+    await updateRow<KudosRow>("kudos", rowId, { reaction });
+  } else if (!existing) {
+    rateLimit("kudos", viewer.id, 300, HOUR);
+    // Fire is the default: rows only name another reaction, so they read the same before and after reactions.
+    const { created } = await createRow<KudosRow>("kudos", rowId, { subjectType: type, subjectId: subject.id, userId: viewer.id, ownerId: subject.ownerId ?? "", createdAt: new Date().toISOString(), ...(reaction !== "fire" ? { reaction } : {}) });
     if (created && subject.ownerId) await notify(subject.ownerId, "kudos", viewer.id, { subject: { type, id: subject.id, title: subject.title }, groupKey: `kudos:${type}:${subject.id}` });
   }
   return { kudos: await kudosState(type, subject.id, graph) };

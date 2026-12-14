@@ -91,3 +91,16 @@ test("kudos and comments on a post; only the author deletes it, and they go with
   assert.equal(rowsOf("kudos").length, 0);
   assert.equal(rowsOf("comments").length, 0);
 });
+
+test("kudos come as reactions: fire by default, changeable, counted per reaction", async () => {
+  const { post } = await write("asha");
+  const first = await engagement.giveKudos(viewer("ravi"), "member_post", post.id);
+  assert.equal(first.kudos.myReaction, "fire");
+  const changed = await engagement.giveKudos(viewer("ravi"), "member_post", post.id, { reaction: "clap" });
+  assert.equal(changed.kudos.count, 1, "changing a reaction is still one kudos");
+  assert.equal(changed.kudos.myReaction, "clap");
+  const both = await engagement.giveKudos(viewer("mia"), "member_post", post.id, { reaction: "strong" });
+  assert.deepEqual(both.kudos.reactions, { fire: 0, strong: 1, clap: 1 });
+  assert.equal(rowsOf("notifications").filter(row => row.userId === "asha" && row.kind === "kudos").length >= 1, true);
+  await rejectsWith(engagement.giveKudos(viewer("mia"), "member_post", post.id, { reaction: "heart" }), "VALIDATION");
+});

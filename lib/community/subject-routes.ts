@@ -9,7 +9,10 @@ import { giveKudos, listComments, listKudos, postComment, removeKudos, subjectTy
 type Segment = "activities" | "session-posts" | "posts";
 
 export const kudosRoute = {
-  give: (request: Request, segment: Segment, id: string) => handle(async () => jsonOk(await giveKudos(await requireMemberMutation(request), subjectTypeOf(segment), id)), "Your kudos didn’t go through."),
+  give: (request: Request, segment: Segment, id: string) => handle(async () => {
+    const viewer = await requireMemberMutation(request);
+    return jsonOk(await giveKudos(viewer, subjectTypeOf(segment), id, await readInput(request, z.unknown(), 1024, { optional: true })));
+  }, "Your kudos didn’t go through."),
   remove: (request: Request, segment: Segment, id: string) => handle(async () => jsonOk(await removeKudos(await requireMemberMutation(request), subjectTypeOf(segment), id)), "That didn’t work. Try again."),
   list: (request: Request, segment: Segment, id: string) => handle(async () => {
     const { cursor, limit } = pageParams(request);

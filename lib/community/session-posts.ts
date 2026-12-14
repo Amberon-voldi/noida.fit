@@ -9,7 +9,7 @@ import { DAY, MINUTE, paginate, sortBy, type Page, type Viewer } from "@/lib/com
 import { activitiesForEvents, type ActivityDoc } from "@/lib/community/activities";
 import { isFeatureOn, requireFeature } from "@/lib/community/config";
 import type { Sport } from "@/lib/community/geo";
-import { engagementFor, type KudosState } from "@/lib/community/hooks";
+import { engagementFor, emptyKudos, type KudosState } from "@/lib/community/hooks";
 import { notify } from "@/lib/community/notify";
 import { canSeeActivity, canSeePerson, loadGraph, personRef, profilesByIds, type Graph, type PersonRef } from "@/lib/community/people";
 import type { Presence } from "@/lib/community/presence";
@@ -155,7 +155,7 @@ export async function shapeSessionPosts(viewerId: string | null, rows: SessionPo
       totals: { activities: counted.length, distanceM: counted.reduce((sum, item) => sum + item.distanceM, 0), movingMs: counted.reduce((sum, item) => sum + item.movingMs, 0) },
       recapPhotos: event.recapPhotos ?? [],
       ...(route?.polyline ? { routePreview: route.polyline } : {}),
-      kudos: extra?.kudos ?? { count: 0, mine: false, recent: [] },
+      kudos: extra?.kudos ?? emptyKudos(),
       commentsCount: extra?.commentsCount ?? 0,
       createdAt: row.createdAt, updatedAt,
     }];

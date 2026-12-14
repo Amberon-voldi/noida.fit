@@ -91,7 +91,7 @@ const TABLES: Table[] = [
   },
   {
     variable: "NEXT_PUBLIC_APPWRITE_KUDOS_COLLECTION_ID", name: "Kudos",
-    fields: [text("subjectType", 16, true), id("subjectId"), id("userId"), text("ownerId", 36), time("createdAt", true)],
+    fields: [text("subjectType", 16, true), id("subjectId"), id("userId"), text("ownerId", 36), time("createdAt", true), text("reaction", 12)],
     indexes: [{ key: "kudos_subject", attributes: ["subjectType", "subjectId"] }, { key: "kudos_user", attributes: ["userId"] }, { key: "kudos_owner", attributes: ["ownerId"] }],
   },
   {

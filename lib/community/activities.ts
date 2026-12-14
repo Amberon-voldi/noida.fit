@@ -17,7 +17,7 @@ import { canSeeActivity, canSeePerson, loadGraph, personRef, profileById, profil
 import { computePresence, type Presence, type PresenceEvent } from "@/lib/community/presence";
 import { isMinor, readSettings, readSettingsMany, resolveSettings, VISIBILITIES, type StoredSettings, type Visibility } from "@/lib/community/settings";
 import { deleteRow, getRow, keyId, listRows, listRowsIn, parseJson, Query, updateRow, createRow, type Doc } from "@/lib/community/store";
-import { engagementFor, onActivityChanged, onActivityDeleted, type KudosState } from "@/lib/community/hooks";
+import { engagementFor, onActivityChanged, onActivityDeleted, emptyKudos, type KudosState } from "@/lib/community/hooks";
 import type { Event } from "@/types/event";
 
 export const MAX_ROUTE_POINTS = 5000;
@@ -242,7 +242,7 @@ export async function shapeActivities(ctx: ViewContext, rows: ActivityDoc[], for
       ...(shaped.points.length ? { bounds: boundsOf(shaped.points) } : {}),
       ...(links.get(row.$id) ? { link: links.get(row.$id) } : {}),
       ...(extra?.sessionPostId ? { sessionPostId: extra.sessionPostId } : {}),
-      kudos: extra?.kudos ?? { count: 0, mine: false, recent: [] },
+      kudos: extra?.kudos ?? emptyKudos(),
       commentsCount: extra?.commentsCount ?? 0,
       createdAt: row.createdAt, updatedAt: row.updatedAt,
     };
