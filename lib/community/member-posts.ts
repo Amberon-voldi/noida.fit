@@ -7,10 +7,10 @@ import { listAppwriteDocuments, Query as AppwriteQuery } from "@/lib/appwrite/da
 import { getCommunities, getEventBySlug } from "@/lib/data";
 import { HttpError } from "@/lib/http";
 import { isMediaPath } from "@/lib/media";
-import { DAY, HOUR, isAdmin, parseInput, rateLimit, type Viewer } from "@/lib/community/api";
+import { DAY, HOUR, isAdmin, paginate, parseInput, rateLimit, sortBy, type Page, type Viewer } from "@/lib/community/api";
 import { isTableConfigured, requireFeature } from "@/lib/community/config";
 import { engagementFor, type KudosState } from "@/lib/community/hooks";
-import { canSeePerson, loadGraph, personRef, profilesByIds, type Graph, type PersonRef, type ProfileRow } from "@/lib/community/people";
+import { canSeePerson, loadGraph, personRef, profileByUsername, profilesByIds, type Graph, type PersonRef, type ProfileRow } from "@/lib/community/people";
 import { createRow, deleteRow, getRow, keyId, listRows, parseJson, Query, type Doc } from "@/lib/community/store";
 
 /**
@@ -114,6 +114,21 @@ export async function getMemberPost(viewer: Viewer | null, id: string): Promise<
   const [post] = await shapeMemberPosts(viewer, [row], graph);
   if (!post) throw notFound();
   return post;
+}
+
+/**
+ * GET /api/app/people/{username}/posts: a person's posts, newest first, under the same rule as opening one (anyone
+ * who may see the person; private profiles and blocks: NOT_FOUND).
+ */
+export async function listPersonPosts(viewer: Viewer | null, username: string, cursor: string | null, limit: number): Promise<Page<MemberPost>> {
+  requireFeature("memberPosts");
+  const owner = await profileByUsername(username);
+  const graph = await loadGraph(viewer?.id ?? null);
+  if (!owner || !canSeePerson(graph, owner)) throw new HttpError(404, "NOT_FOUND", "That profile isn’t available.");
+  const rows = (await listRows<MemberPostRow>("memberPosts", [Query.equal("userId", owner.userId)])).filter(row => !row.hidden);
+  const sorted = sortBy(rows, row => row.createdAt, row => row.$id);
+  const page = paginate(sorted, row => row.createdAt, row => row.$id, cursor, limit);
+  return { items: await shapeMemberPosts(viewer, page.items, graph), nextCursor: page.nextCursor };
 }
 
 /** For kudos, comments and reports: the post if the viewer may see it, with its author as owner. */

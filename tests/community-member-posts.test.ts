@@ -104,3 +104,22 @@ test("kudos come as reactions: fire by default, changeable, counted per reaction
   assert.equal(rowsOf("notifications").filter(row => row.userId === "asha" && row.kind === "kudos").length >= 1, true);
   await rejectsWith(engagement.giveKudos(viewer("mia"), "member_post", post.id, { reaction: "heart" }), "VALIDATION");
 });
+
+test("a profile lists its member's posts, newest first, to anyone who may see them", async () => {
+  await write("asha", "first");
+  await new Promise(resolve => setTimeout(resolve, 5));
+  await write("asha", "second post");
+  const page = await posts.listPersonPosts(viewer("stranger"), "asha", null, 20);
+  assert.deepEqual(page.items.map(post => post.body), ["second post", "first"]);
+  assert.equal(page.items[0].author.username, "asha");
+  assert.equal(page.items[0].mine, false);
+  const firstOnly = await posts.listPersonPosts(viewer("asha"), "asha", null, 1);
+  assert.equal(firstOnly.items.length, 1);
+  assert.equal(firstOnly.items[0].mine, true);
+  assert.ok(firstOnly.nextCursor);
+  assert.equal((await posts.listPersonPosts(viewer("asha"), "asha", firstOnly.nextCursor, 1)).items[0].body, "first");
+  await write("priya");
+  await rejectsWith(posts.listPersonPosts(viewer("stranger"), "priya", null, 20), "NOT_FOUND");
+  await social.block(viewer("asha"), "ravi");
+  await rejectsWith(posts.listPersonPosts(viewer("ravi"), "asha", null, 20), "NOT_FOUND");
+});
