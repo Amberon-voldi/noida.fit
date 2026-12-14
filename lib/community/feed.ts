@@ -10,6 +10,7 @@ import { DAY, paginate, parseInput, sortBy, validation, type Page, type Viewer }
 import { shapeActivities, viewContext, visibleTo, type ActivityRow, type ActivitySummary } from "@/lib/community/activities";
 import { isFeatureOn, requireFeature } from "@/lib/community/config";
 import { canSeePerson, loadGraph, personRef, profilesByIds, type Graph, type PersonRef, type ProfileRow } from "@/lib/community/people";
+import { clubsOf, postReason, recentPosts, shapeMemberPosts, type MemberPost, type MemberPostDoc } from "@/lib/community/member-posts";
 import { buildDueSessionPosts, shapeSessionPosts, type SessionPost, type SessionPostRow } from "@/lib/community/session-posts";
 import { isMinor, readSettings, readSettingsMany, resolveSettings, writeSettings, type StoredSettings } from "@/lib/community/settings";
 import { listRows, listRowsIn, Query, type Doc } from "@/lib/community/store";
@@ -24,6 +25,7 @@ export type FeedItem = { id: string; at: string; reason: FeedReason } & (
   | { kind: "club_session_announced"; club: ClubRef; event: Event }
   | { kind: "badge_earned"; person: PersonRef; badge: EarnedBadge }
   | { kind: "member_joined_club"; person: PersonRef; club: ClubRef }
+  | { kind: "post"; post: MemberPost }
 );
 type Kind = FeedItem["kind"];
 
@@ -32,12 +34,12 @@ interface Candidate { id: string; at: string; kind: Kind; ref: string; reason: F
 
 export const FEED_DAYS = 90;
 const STRENGTH: Record<FeedReason, number> = { you: 4, following: 3, club: 2, trained_with: 1 };
-const KIND_CODE: Record<Kind, string> = { session_post: "s", activity: "a", club_session_announced: "e", badge_earned: "b", member_joined_club: "m" };
+const KIND_CODE: Record<Kind, string> = { session_post: "s", activity: "a", club_session_announced: "e", badge_earned: "b", member_joined_club: "m", post: "p" };
 
 /** Item IDs carry their time, so `feed/seen` needs no lookup: `<kind>-<ms base36>-<ref>`. */
 const itemId = (kind: Kind, atMs: number, ref: string) => `${KIND_CODE[kind]}-${atMs.toString(36)}-${ref}`;
 export function itemTime(id: string): number | null {
-  const match = /^[sabem]-([0-9a-z]{1,12})-[A-Za-z0-9_.:-]{1,80}$/.exec(id);
+  const match = /^[sabemp]-([0-9a-z]{1,12})-[A-Za-z0-9_.:-]{1,80}$/.exec(id);
   if (!match) return null;
   const ms = parseInt(match[1], 36);
   return Number.isFinite(ms) ? ms : null;
@@ -98,6 +100,22 @@ async function candidatesFor(viewer: Viewer, now = Date.now()): Promise<Sources>
     if (reason) add({ kind: "session_post", ref: row.$id, at: row.createdAt, reason, payload: row }, row.$id);
   }
 
+  // Members' posts: mine and people I follow; for public profiles also people in my clubs (or posting about one of
+  // my clubs' sessions) and people I trained with. Private profiles: approved followers only.
+  if (isFeatureOn("memberPosts")) {
+    const memberRows = (await recentPosts(cutoffIso).catch(() => [] as MemberPostDoc[])).filter(row => !row.hidden && !graph.blocked.has(row.userId));
+    const authors = [...new Set(memberRows.map(row => row.userId))];
+    if (authors.length) {
+      const [authorProfiles, authorClubs] = await Promise.all([profilesByIds(authors), clubsOf(authors.filter(id => id !== viewer.id))]);
+      for (const row of memberRows) {
+        const author = authorProfiles.get(row.userId);
+        if (!author) continue;
+        const reason = postReason(graph, row, author, myClubs, authorClubs.get(row.userId) ?? new Set(), trainedWith);
+        if (reason) add({ kind: "post", ref: row.$id, at: row.createdAt, reason, payload: row }, row.$id);
+      }
+    }
+  }
+
   // Sessions announced by my clubs: at most 3 per club per IST day, the newest.
   if (myClubs.size) {
     const docs = await listAppwriteDocuments<{ communitySlug: string; status: string }>(appwriteCollections.events, [AppwriteQuery.equal("communitySlug", [...myClubs].slice(0, 100)), AppwriteQuery.equal("status", "published")]);
@@ -156,12 +174,15 @@ const clubRef = (club: { slug: string; name: string; crestUrl?: string }): ClubR
 async function shape(viewer: Viewer, graph: Graph, page: Candidate[]): Promise<FeedItem[]> {
   const activityRows = page.filter(item => item.kind === "activity").map(item => item.payload as Doc<ActivityRow>);
   const postRows = page.filter(item => item.kind === "session_post").map(item => item.payload as Doc<SessionPostRow>);
+  const memberRows = page.filter(item => item.kind === "post").map(item => item.payload as MemberPostDoc);
   const personIds = page.flatMap(item => item.kind === "badge_earned" || item.kind === "member_joined_club" ? [(item.payload as { userId: string }).userId] : []);
-  const [ctx, posts, people] = await Promise.all([
+  const [ctx, posts, people, memberPosts] = await Promise.all([
     viewContext(viewer.id, [...new Set(activityRows.map(row => row.userId))], graph),
     shapeSessionPosts(viewer.id, postRows, graph),
     profilesByIds(personIds),
+    shapeMemberPosts(viewer, memberRows, graph),
   ]);
+  const memberById = new Map(memberPosts.map(post => [post.id, post]));
   ctx.trimAll = true;
   const summaries = new Map((await shapeActivities(ctx, activityRows, "summary")).map(item => [item.id, item as ActivitySummary]));
   const postById = new Map(posts.map(post => [post.id, post]));
@@ -169,6 +190,7 @@ async function shape(viewer: Viewer, graph: Graph, page: Candidate[]): Promise<F
     const base = { id: item.id, at: item.at, reason: item.reason };
     if (item.kind === "activity") return summaries.has(item.ref) ? [{ ...base, kind: "activity", activity: summaries.get(item.ref)! }] : [];
     if (item.kind === "session_post") return postById.has(item.ref) ? [{ ...base, kind: "session_post", post: postById.get(item.ref)! }] : [];
+    if (item.kind === "post") return memberById.has(item.ref) ? [{ ...base, kind: "post", post: memberById.get(item.ref)! }] : [];
     if (item.kind === "club_session_announced") {
       const event = item.payload as Event;
       return [{ ...base, kind: "club_session_announced", club: clubRef({ slug: event.communitySlug, name: event.communityName, crestUrl: event.communityCrestUrl }), event }];

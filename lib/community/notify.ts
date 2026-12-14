@@ -9,7 +9,7 @@ import { readSettings, resolveSettings, type NotifySettings } from "@/lib/commun
 import { createRow, deleteRow, getRow, keyId, listRows, parseJson, putRow, Query, randomId, updateRow, type Doc } from "@/lib/community/store";
 
 export type NotificationKind = "kudos" | "comment" | "follow" | "follow_request" | "follow_accepted" | "session_post_ready" | "challenge_completed" | "comment_reply";
-type Subject = { type: "activity" | "session_post" | "challenge" | "person"; id: string; title?: string };
+type Subject = { type: "activity" | "session_post" | "member_post" | "challenge" | "person"; id: string; title?: string };
 export interface NotifyOptions {
   subject?: Subject;
   commentPreview?: string;
@@ -40,6 +40,7 @@ const QUIET_HOURS_EXEMPT = new Set<NotificationKind>(["session_post_ready", "com
 function pathOf(subject: Subject | undefined, actorUsername: string | undefined): string {
   if (subject?.type === "activity") return `/activity/${subject.id}`;
   if (subject?.type === "session_post") return `/session-post/${subject.id}`;
+  if (subject?.type === "member_post") return `/post/${subject.id}`;
   if (subject?.type === "challenge") return `/challenge/${subject.id}`;
   if (subject?.type === "person") return `/people/${subject.id}`;
   return actorUsername ? `/people/${actorUsername}` : "/notifications";

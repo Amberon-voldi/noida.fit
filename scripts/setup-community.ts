@@ -123,6 +123,19 @@ const TABLES: Table[] = [
     indexes: [{ key: "challenges_club_month", attributes: ["communitySlug", "month"], unique: true }, { key: "challenges_month", attributes: ["month"] }],
   },
   {
+    // Members' own posts (row ID from author and clientId). `photos` is a JSON list of /media paths.
+    variable: "NEXT_PUBLIC_APPWRITE_MEMBER_POSTS_COLLECTION_ID", name: "Member posts",
+    fields: [
+      id("userId"), text("clientId", 64, true), text("body", 500), text("photos", 1000), id("eventId", false), text("eventSlug", 120),
+      text("eventTitle", 200), text("clubName", 120), text("communitySlug", 120), time("createdAt", true), flag("hidden"),
+    ],
+    indexes: [
+      { key: "member_posts_client", attributes: ["userId", "clientId"], unique: true },
+      { key: "member_posts_user", attributes: ["userId"] },
+      { key: "member_posts_created", attributes: ["createdAt"] },
+    ],
+  },
+  {
     // Booking notices sent (row ID from the kind and the ticket or pass), so each confirmation and pass link goes once.
     variable: "NEXT_PUBLIC_APPWRITE_BOOKING_NOTICES_COLLECTION_ID", name: "Booking notices",
     fields: [text("kind", 12, true), text("subjectId", 64, true), id("userId"), id("eventId"), time("sentAt", true)],

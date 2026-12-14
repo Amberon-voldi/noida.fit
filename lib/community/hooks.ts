@@ -7,7 +7,7 @@ import { deleteRow, listRows, listRowsIn, Query } from "@/lib/community/store";
 export interface KudosState { count: number; mine: boolean; recent: PersonRef[] }
 export interface Engagement { kudos: KudosState; commentsCount: number; sessionPostId?: string }
 
-export type SubjectType = "activity" | "session_post";
+export type SubjectType = "activity" | "session_post" | "member_post";
 export interface KudosRow { subjectType: SubjectType; subjectId: string; userId: string; ownerId: string; createdAt: string }
 export interface CommentRow {
   subjectType: SubjectType; subjectId: string; authorId: string; body: string; clientId: string; createdAt: string;

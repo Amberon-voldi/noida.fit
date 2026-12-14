@@ -11,6 +11,7 @@ import { requireFeature } from "@/lib/community/config";
 import { engagementFor, type CommentRow, type KudosRow, type KudosState, type SubjectType } from "@/lib/community/hooks";
 import { notify } from "@/lib/community/notify";
 import { loadGraph, personRef, profileById, profilesByIds, type Graph, type PersonRef } from "@/lib/community/people";
+import { getMemberPostRow, memberPostSubject } from "@/lib/community/member-posts";
 import { getSessionPostRow } from "@/lib/community/session-posts";
 import { isMinor, readSettings, resolveSettings } from "@/lib/community/settings";
 import { createRow, deleteRow, getRow, keyId, listRows, Query, updateRow } from "@/lib/community/store";
@@ -19,6 +20,7 @@ import { createRow, deleteRow, getRow, keyId, listRows, Query, updateRow } from 
 export function subjectTypeOf(segment: string): SubjectType {
   if (segment === "activities") return "activity";
   if (segment === "session-posts") return "session_post";
+  if (segment === "posts") return "member_post";
   throw new HttpError(404, "NOT_FOUND", "That isn’t available.");
 }
 
@@ -34,6 +36,11 @@ async function subjectFor(viewer: Viewer | null, type: SubjectType, id: string, 
     const ctx = await viewContext(viewer?.id ?? null, [row.userId], graph);
     if (!visibleTo(ctx, row)) throw notFound();
     return { type, id: row.$id, ownerId: row.userId, title: row.title };
+  }
+  if (type === "member_post") {
+    const post = await memberPostSubject(viewer, id, graph);
+    if (!post) throw notFound();
+    return { type, id: post.id, ownerId: post.ownerId, title: post.title };
   }
   const row = await getSessionPostRow(id);
   if (!row) throw notFound();
@@ -52,7 +59,7 @@ export async function giveKudos(viewer: Viewer, type: SubjectType, id: string): 
   requireFeature("posts");
   const graph = await loadGraph(viewer.id);
   const subject = await subjectFor(viewer, type, id, graph);
-  if (subject.ownerId === viewer.id) throw new HttpError(400, "OWN_ACTIVITY", "You can’t give kudos to your own activity.");
+  if (subject.ownerId === viewer.id) throw new HttpError(400, "OWN_ACTIVITY", type === "member_post" ? "You can’t give kudos to your own post." : "You can’t give kudos to your own activity.");
   const rowId = kudosId(type, subject.id, viewer.id);
   if (!(await getRow<KudosRow>("kudos", rowId))) {
     rateLimit("kudos", viewer.id, 300, HOUR);
@@ -175,6 +182,8 @@ export async function deleteComment(viewer: Viewer, id: string): Promise<{ delet
   const graph = await loadGraph(viewer.id);
   const subject: Subject = row.subjectType === "activity"
     ? { type: "activity", id: row.subjectId, ownerId: (await getActivityRow(row.subjectId))?.userId ?? null }
+    : row.subjectType === "member_post"
+    ? { type: "member_post", id: row.subjectId, ownerId: (await getMemberPostRow(row.subjectId))?.userId ?? null }
     : await getSessionPostRow(row.subjectId).then(post => ({ type: "session_post" as const, id: row.subjectId, ownerId: null, eventId: post?.eventId, communitySlug: post?.communitySlug }));
   if (!(await canDeleteIn(viewer, subject))(row)) throw new HttpError(403, "FORBIDDEN", "You can’t delete this comment.");
   await deleteRow("comments", row.$id);

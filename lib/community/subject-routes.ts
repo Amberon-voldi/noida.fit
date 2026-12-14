@@ -5,8 +5,8 @@ import { jsonOk } from "@/lib/http";
 import { handle, optionalViewer, pageParams, readInput, requireMemberMutation } from "@/lib/community/api";
 import { giveKudos, listComments, listKudos, postComment, removeKudos, subjectTypeOf } from "@/lib/community/engagement";
 
-/** The shared bodies of /api/app/{activities|session-posts}/{id}/kudos and /comments. */
-type Segment = "activities" | "session-posts";
+/** The shared bodies of /api/app/{activities|session-posts|posts}/{id}/kudos and /comments. */
+type Segment = "activities" | "session-posts" | "posts";
 
 export const kudosRoute = {
   give: (request: Request, segment: Segment, id: string) => handle(async () => jsonOk(await giveKudos(await requireMemberMutation(request), subjectTypeOf(segment), id)), "Your kudos didn’t go through."),

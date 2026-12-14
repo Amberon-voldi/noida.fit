@@ -177,7 +177,7 @@ export async function isBlockedBetween(viewerId: string | null, userId: string):
 // ---- Reports ----
 
 export const reportSchema = z.object({
-  subjectType: z.enum(["comment", "activity", "session_post", "person"]),
+  subjectType: z.enum(["comment", "activity", "session_post", "member_post", "person"]),
   subjectId: z.string().trim().min(1).max(64),
   reason: z.enum(["spam", "harassment", "inappropriate", "unsafe", "fake", "other"]),
   note: z.string().trim().max(500).optional(),
@@ -205,6 +205,13 @@ const snapshots: Partial<Record<z.infer<typeof reportSchema>["subjectType"], Sub
   },
   comment: async (viewer, id) => isTableConfigured("comments") ? (await import("@/lib/community/engagement")).commentSnapshot(viewer, id) : null,
   session_post: async (viewer, id) => isTableConfigured("sessionPosts") ? (await import("@/lib/community/engagement")).sessionPostSnapshot(viewer, id) : null,
+  member_post: async (viewer, id) => {
+    if (!isTableConfigured("memberPosts")) return null;
+    const { getMemberPostRow, memberPostSubject } = await import("@/lib/community/member-posts");
+    const [row, graph] = await Promise.all([getMemberPostRow(id), loadGraph(viewer.id)]);
+    if (!row || !(await memberPostSubject(viewer, id, graph))) return null;
+    return { ownerId: row.userId, snapshot: { body: row.body, photos: row.photos, eventSlug: row.eventSlug, createdAt: row.createdAt } };
+  },
 };
 
 export async function report(viewer: Viewer, value: unknown): Promise<{ reported: true }> {

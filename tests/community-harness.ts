@@ -20,6 +20,7 @@ export const COMMUNITY_ENV: Record<string, string> = {
   NEXT_PUBLIC_APPWRITE_NOTIFICATIONS_COLLECTION_ID: "notifications",
   NEXT_PUBLIC_APPWRITE_PUSH_DEVICES_COLLECTION_ID: "push_devices",
   NEXT_PUBLIC_APPWRITE_CHALLENGES_COLLECTION_ID: "challenges",
+  NEXT_PUBLIC_APPWRITE_MEMBER_POSTS_COLLECTION_ID: "member_posts",
 };
 
 export const db = new Map<string, Map<string, Record<string, unknown>>>();
