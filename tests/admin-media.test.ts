@@ -234,3 +234,42 @@ test("with S3 on, uploads go to the S3 bucket under media/<id> and are served fr
     s3Module.setS3ClientForTests(null);
   }
 });
+
+test("direct uploads: signed for the member's own staging key, size-capped, and readable only by them", async () => {
+  const s3Module = await import("../lib/media-s3");
+  const objects = new Map<string, Uint8Array>();
+  let signed: { Key: string; Conditions: unknown[]; Expires: number } | null = null;
+  s3Module.setS3ClientForTests({ async send(command) {
+    const input = command.input as { Key: string; Body?: Uint8Array };
+    if (input.Body) { objects.set(input.Key, input.Body); return {}; }
+    const found = objects.get(input.Key);
+    if (!found) throw Object.assign(new Error("absent"), { name: "NoSuchKey" });
+    return { Body: { transformToByteArray: async () => found } };
+  } }, (async (_client: unknown, options: { Key: string; Conditions: unknown[]; Expires: number }) => { signed = options; return { url: "https://s3.test/bucket", fields: { key: options.Key } }; }) as never);
+  process.env.MEDIA_S3_BUCKET = "noida-media";
+  try {
+    const staged = await s3Module.createStagedUpload("member-1");
+    assert.match(staged.upload, /^[a-f0-9]{24}$/);
+    assert.equal(signed!.Key, `uploads/member-1/${staged.upload}`);
+    assert.ok(JSON.stringify(signed!.Conditions).includes(`["content-length-range",1,${5 * 1024 * 1024}]`));
+    assert.ok(signed!.Expires <= 600);
+    objects.set(`uploads/member-1/${staged.upload}`, jpeg);
+    const blob = await s3Module.readStagedUpload("member-1", staged.upload);
+    assert.deepEqual(new Uint8Array(await blob.arrayBuffer()), jpeg);
+    // Someone else's upload, an expired one, and a malformed id are all refused.
+    await assert.rejects(s3Module.readStagedUpload("member-2", staged.upload), /expired/);
+    await assert.rejects(s3Module.readStagedUpload("member-1", "0".repeat(24)), /expired/);
+    await assert.rejects(s3Module.readStagedUpload("member-1", "../media/x"), /isn’t valid/);
+    // The staged photo then goes through the same checks as any upload.
+    const stored = await media.uploadListingImage(blob);
+    assert.equal(stored.type, "image/jpeg");
+  } finally {
+    delete process.env.MEDIA_S3_BUCKET;
+    s3Module.setS3ClientForTests(null);
+  }
+});
+
+test("direct uploads are off without S3", async () => {
+  const s3Module = await import("../lib/media-s3");
+  await assert.rejects(s3Module.createStagedUpload("member-1"), /not available/);
+});

@@ -2,7 +2,7 @@ import { uploadListingImage } from "@/lib/admin/media";
 import { setProfileImage } from "@/lib/appwrite/profiles";
 import { DAY, handle, rateLimit, requireMemberMutation } from "@/lib/community/api";
 import { HttpError, jsonOk } from "@/lib/http";
-import { MEDIA_MAX_BYTES } from "@/lib/media";
+import { photoFromRequest } from "@/lib/media-request";
 
 export const runtime = "nodejs";
 
@@ -13,20 +13,17 @@ function kindOf(value: unknown): Kind {
 }
 
 /**
- * Your profile photo or banner. POST multipart/form-data `kind` (avatar | banner) and `file` (an image, 5 MB max,
+ * Your profile photo or banner. POST multipart/form-data `kind` (avatar | banner) and `file`, or JSON `{ kind, upload }`
+ * for a photo uploaded straight to storage (lib/media-request.ts). An image, 5 MB max,
  * 20 a day): stored as /media, set on your profile, returned as `{ media: { path } }` (as post photos are). DELETE ?kind=…: back to the drawn one.
  */
 export async function POST(request: Request) {
   return handle(async () => {
     const viewer = await requireMemberMutation(request);
-    const length = Number(request.headers.get("content-length") ?? 0);
-    if (length > MEDIA_MAX_BYTES + 64 * 1024) throw new HttpError(413, "MEDIA_TOO_LARGE", "Photos must be 5 MB or smaller");
-    if (!request.headers.get("content-type")?.startsWith("multipart/form-data")) throw new HttpError(415, "INVALID_INPUT", "Send the photo as multipart form data");
-    let form: FormData;
-    try { form = await request.formData(); } catch { throw new HttpError(400, "INVALID_INPUT", "The photo could not be read"); }
-    const kind = kindOf(form.get("kind"));
+    const photo = await photoFromRequest(request, viewer.id);
+    const kind = kindOf(photo.field("kind"));
     rateLimit("profile-photo", viewer.id, 20, DAY);
-    const { path } = await uploadListingImage(form.get("file"));
+    const { path } = await uploadListingImage(photo.file);
     await setProfileImage(viewer.id, kind, path);
     return jsonOk({ media: { path } }, 201);
   }, "Your photo couldn’t be uploaded.");

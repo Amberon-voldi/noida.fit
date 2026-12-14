@@ -1,7 +1,9 @@
 import "server-only";
 
 import { GetObjectCommand, NoSuchKey, PutObjectCommand, S3Client, S3ServiceException } from "@aws-sdk/client-s3";
-import type { MediaType } from "@/lib/media";
+import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
+import { HttpError } from "@/lib/http";
+import { MEDIA_MAX_BYTES, type MediaType } from "@/lib/media";
 
 /**
  * Listing and member images in Amazon S3: a private bucket (no public access) under `media/<id>`, read and
@@ -13,18 +15,19 @@ import type { MediaType } from "@/lib/media";
  */
 export interface S3Like { send(command: GetObjectCommand | PutObjectCommand): Promise<unknown> }
 
-let client: S3Like | null = null;
+let client: S3Client | null = null;
 let testClient: S3Like | null = null;
+let testPresign: typeof createPresignedPost | null = null;
 
 export const s3Bucket = () => process.env.MEDIA_S3_BUCKET?.trim() || null;
 export const isS3Media = () => s3Bucket() !== null;
 const key = (id: string) => `media/${id}`;
 
 /** For tests: an in-memory stand-in for S3 (null restores the real client). */
-export function setS3ClientForTests(fake: S3Like | null) { testClient = fake; }
+export function setS3ClientForTests(fake: S3Like | null, presign: typeof createPresignedPost | null = null) { testClient = fake; testPresign = presign; }
 
-function s3(): S3Like {
-  if (testClient) return testClient;
+function s3(): S3Like { return testClient ?? realClient(); }
+function realClient(): S3Client {
   if (!client) {
     const accessKeyId = process.env.MEDIA_S3_ACCESS_KEY_ID?.trim();
     const secretAccessKey = process.env.MEDIA_S3_SECRET_ACCESS_KEY?.trim();
@@ -45,9 +48,11 @@ export async function putS3Image(id: string, bytes: Uint8Array, type: MediaType)
 }
 
 /** The image's bytes, or null if the bucket has no such image. */
-export async function getS3Image(id: string): Promise<ArrayBuffer | null> {
+export const getS3Image = (id: string) => getS3Object(key(id));
+
+async function getS3Object(objectKey: string): Promise<ArrayBuffer | null> {
   try {
-    const result = await s3().send(new GetObjectCommand({ Bucket: s3Bucket()!, Key: key(id) })) as { Body?: { transformToByteArray(): Promise<Uint8Array> } };
+    const result = await s3().send(new GetObjectCommand({ Bucket: s3Bucket()!, Key: objectKey })) as { Body?: { transformToByteArray(): Promise<Uint8Array> } };
     if (!result.Body) return null;
     const bytes = await result.Body.transformToByteArray();
     return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -56,4 +61,38 @@ export async function getS3Image(id: string): Promise<ArrayBuffer | null> {
     if (error && typeof error === "object" && (error as { name?: string }).name === "NoSuchKey") return null;
     throw error;
   }
+}
+
+// ---- Direct uploads ----
+// The app uploads a photo straight to S3 with a short-lived signed form, then names it to the endpoint that uses it.
+// Large phone photos never pass through the site's servers (Amplify refuses request bodies over ~4.5 MB). Staged
+// objects live under uploads/<member>/<id>, so a member can only ever use their own; a bucket lifecycle rule
+// deletes them after a day. The bytes are checked like any other upload before they become /media.
+
+const STAGED_ID = /^[a-f0-9]{24}$/;
+const stagedKey = (ownerId: string, id: string) => `uploads/${ownerId}/${id}`;
+
+export interface StagedUpload { upload: string; url: string; fields: Record<string, string>; maxBytes: number }
+
+export async function createStagedUpload(ownerId: string): Promise<StagedUpload> {
+  if (!isS3Media()) throw new HttpError(503, "DIRECT_UPLOAD_OFF", "Direct uploads are not available");
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  const id = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  const presign = testPresign ?? createPresignedPost;
+  const { url, fields } = await presign(realClientOrStub(), {
+    Bucket: s3Bucket()!, Key: stagedKey(ownerId, id), Expires: 600,
+    Conditions: [["content-length-range", 1, MEDIA_MAX_BYTES], ["starts-with", "$Content-Type", "image/"]],
+  });
+  return { upload: id, url, fields, maxBytes: MEDIA_MAX_BYTES };
+}
+// Tests stub the presigner, so they never build a real client.
+const realClientOrStub = () => (testPresign ? ({} as S3Client) : realClient());
+
+/** A photo this member staged, as a Blob for the usual checks. 400 if it's missing, expired or not theirs. */
+export async function readStagedUpload(ownerId: string, id: unknown): Promise<Blob> {
+  if (typeof id !== "string" || !STAGED_ID.test(id)) throw new HttpError(400, "INVALID_INPUT", "That upload isn’t valid");
+  const bytes = await getS3Object(stagedKey(ownerId, id)).catch(() => null);
+  if (!bytes) throw new HttpError(400, "UPLOAD_MISSING", "That upload has expired. Choose the photo again.");
+  return new Blob([bytes]);
 }
