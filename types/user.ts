@@ -9,6 +9,8 @@ export interface FitnessProfile {
   joinedAt: string;
   bio?: string;
   avatarUrl?: string;
+  /** The member's uploaded profile banner (a /media path); the app draws one when absent. */
+  bannerUrl?: string;
   city: string;
   visibility: "public" | "private";
   showActivity: boolean;

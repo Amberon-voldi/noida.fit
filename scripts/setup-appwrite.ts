@@ -60,7 +60,7 @@ function getCollectionSpecs(): CollectionSpec[] {
     name: "Profiles",
     attributes: [
       string("userId", 36), string("username", 40), string("displayName", 128),
-      string("avatarUrl", 2048, false), string("bio", 1000, false), string("city", 100),
+      string("avatarUrl", 2048, false), string("bannerUrl", 2048, false), string("bio", 1000, false), string("city", 100),
       string("fitnessId", 32), datetime("memberSince"), string("visibility", 16, false, "private"),
       boolean("showActivity", false, false), boolean("showCommunities", false, false), boolean("notifications", false, false),
     ],

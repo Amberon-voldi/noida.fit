@@ -24,6 +24,7 @@ export interface ProfileData {
   username: string;
   displayName: string;
   avatarUrl?: string;
+  bannerUrl?: string;
   bio?: string;
   city: string;
   fitnessId: string;
@@ -236,6 +237,7 @@ export function toFitnessProfile(
     joinedAt: profile.memberSince,
     ...(profile.bio ? { bio: profile.bio } : {}),
     ...(profile.avatarUrl ? { avatarUrl: profile.avatarUrl } : {}),
+    ...(profile.bannerUrl ? { bannerUrl: profile.bannerUrl } : {}),
     city: profile.city,
     visibility: profile.visibility === "public" ? "public" : "private",
     showActivity: profile.showActivity === true,
@@ -300,12 +302,24 @@ export async function updateProfileForUser(
   return data;
 }
 
+/**
+ * Sets (or clears, with null) the member's profile photo or banner: a /media path from uploadListingImage. Only
+ * this field changes; nothing else on the profile is touched.
+ */
+export async function setProfileImage(userId: string, kind: "avatar" | "banner", path: string | null): Promise<void> {
+  const { databases } = getAdminServices();
+  const { databaseId } = getAppwriteDatabaseConfig();
+  const field = kind === "avatar" ? "avatarUrl" : "bannerUrl";
+  await databases.updateDocument({ databaseId, collectionId: appwriteCollections.profiles, documentId: userId, data: { [field]: path } });
+}
+
 export function toPublicProfileDto(profile: FitnessProfile) {
   if (profile.visibility !== "public") throw new Error("Profile is private");
   return {
     username: profile.slug,
     displayName: profile.name,
     ...(profile.avatarUrl ? { avatarUrl: profile.avatarUrl } : {}),
+    ...(profile.bannerUrl ? { bannerUrl: profile.bannerUrl } : {}),
     ...(profile.bio ? { bio: profile.bio } : {}),
     city: profile.city,
     fitnessId: profile.cardNumber,
