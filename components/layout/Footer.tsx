@@ -25,6 +25,7 @@ const FOOTER_COLUMNS = [
       { label: "Leaderboard", href: "/leaderboard" },
       { label: "Stories", href: "/stories" },
       { label: "For Organizers", href: "/for-organizers" },
+      { label: "Android app beta", href: "/beta" },
       { label: "About", href: "/about" },
     ],
   },

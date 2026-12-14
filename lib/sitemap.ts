@@ -11,6 +11,7 @@ const PUBLIC_PATHS = [
   "/communities",
   "/stories",
   "/about",
+  "/beta",
   "/for-organizers",
   "/privacy",
   "/dot-fit-privacy",
