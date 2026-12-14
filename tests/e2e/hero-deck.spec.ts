@@ -2,17 +2,26 @@ import { test, expect, type Page } from "@playwright/test";
 
 const front = (page: Page) => page.locator('.hero-card[data-pos="0"]');
 const focusableCards = (page: Page) => page.locator(".hero-card:not([inert])");
+/** Drags the top card sideways with the mouse, past the swipe threshold. */
+async function swipe(page: Page, direction: -1 | 1 = -1) {
+  const box = (await front(page).boundingBox())!;
+  const y = box.y + box.height * 0.35;
+  await page.mouse.move(box.x + box.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + direction * box.width * 0.6, y + 4, { steps: 8 });
+  await page.mouse.up();
+}
 
 for (const width of [320, 390, 768, 1440]) {
-  test(`hero deck tilts with the pointer, shuffles by click and keyboard, and stops for pause/reduced motion at ${width}px`, async ({ page }) => {
+  test(`hero deck tilts with the pointer, swipes by drag and arrow keys, and stops for pause/reduced motion at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 }); await page.goto("/");
     // At narrow widths the cookie notice covers the top of the hero, where the pointer is moved.
     const notice = page.getByRole("button", { name: "Got it", exact: true });
     if (await notice.isVisible()) await notice.click();
     const deck = page.locator(".hero-deck");
-    const next = page.getByRole("button", { name: "Next move", exact: true });
     await expect(deck).toHaveAttribute("data-tilt", "running");
-    await expect(next).toBeEnabled();
+    await expect(page.locator(".hero-deck-next")).toHaveAttribute("href", "/home");
+    await expect(page.getByRole("button", { name: "Next move" })).toHaveCount(0);
     await expect(page.locator(".hero-vector-backdrop")).toHaveAttribute("aria-hidden", "true");
     await expect(page.locator(".kinetic-hero-art img, canvas")).toHaveCount(0);
     await expect(focusableCards(page)).toHaveCount(1);
@@ -24,13 +33,13 @@ for (const width of [320, 390, 768, 1440]) {
     expect(Math.abs(pose[1])).toBeLessThanOrEqual(14);
     expect(Math.abs(pose[2])).toBeLessThanOrEqual(5);
 
-    await next.click();
+    await swipe(page);
     await expect(front(page)).toHaveAttribute("data-deck-label", "RIDE");
     await expect(focusableCards(page)).toHaveCount(1);
     await expect(page.getByRole("link", { name: "Explore cycling", exact: true })).toHaveAttribute("href", "/activities/cycling");
     await expect(page.getByRole("link", { name: "Explore running", exact: true })).toHaveCount(0);
     await expect(deck.getByRole("status")).toHaveText("RIDE — 2 of 5");
-    await next.focus(); await next.press("Enter");
+    await deck.focus(); await deck.press("ArrowRight");
     await expect(front(page)).toHaveAttribute("data-deck-label", "LIFT");
     await expect.poll(() => deck.evaluate(node => node.getAnimations({ subtree: true }).filter(animation => animation.playState === "running").length)).toBe(0);
 
@@ -40,7 +49,7 @@ for (const width of [320, 390, 768, 1440]) {
     expect(await deck.evaluate(node => (node as HTMLElement).style.getPropertyValue("--hero-x"))).toBe("");
     expect(await page.locator(".hero-deck-plane").evaluate(node => getComputedStyle(node).transform)).toBe("none");
     // The shuffle is content, not decoration: it still works while motion is paused, without animating.
-    await next.press("Space");
+    await deck.press("ArrowLeft");
     await expect(front(page)).toHaveAttribute("data-deck-label", "FLOW");
     expect(await deck.evaluate(node => node.getAnimations({ subtree: true }).filter(animation => !(animation instanceof CSSTransition)).length)).toBe(0);
     await page.getByRole("button", { name: "Resume landing motion" }).click();
@@ -48,10 +57,10 @@ for (const width of [320, 390, 768, 1440]) {
 
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect(deck).toHaveAttribute("data-tilt", "still");
-    await next.click();
+    await swipe(page, 1);
     await expect(front(page)).toHaveAttribute("data-deck-label", "PLAY");
     await expect.poll(() => deck.evaluate(node => node.getAnimations({ subtree: true }).length)).toBe(0);
-    await next.click();
+    await swipe(page);
     await expect(front(page)).toHaveAttribute("data-deck-label", "RUN");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -84,13 +93,26 @@ test("hero tilt stops offscreen, in a hidden page and on pagehide; resumes only 
   await expect(deck).toHaveAttribute("data-tilt", "still");
 });
 
-test("touch can shuffle the deck without tracking or preventing touch movement", async ({ browser, baseURL }) => {
+test("a short drag springs back without changing the card, and a swipe never follows the card's link", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 }); await page.goto("/");
+  const box = (await front(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - 30, box.y + box.height / 2, { steps: 4 }); await page.mouse.up();
+  await expect(front(page)).toHaveAttribute("data-deck-label", "RUN");
+  const link = (await page.getByRole("link", { name: "Explore running", exact: true }).boundingBox())!;
+  await page.mouse.move(link.x + 10, link.y + link.height / 2); await page.mouse.down();
+  await page.mouse.move(link.x + 10 - box.width * 0.6, link.y + link.height / 2, { steps: 8 }); await page.mouse.up();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("touch can swipe the deck; vertical touch movement stays a page scroll", async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 900 }, hasTouch: true, isMobile: true });
   try {
     const page = await context.newPage(); await page.goto("/");
     const deck = page.locator(".hero-deck");
     await expect(deck).toHaveAttribute("data-tilt", "running");
-    await page.getByRole("button", { name: "Next move" }).tap();
+    await expect(page.locator(".hero-deck-plane")).toHaveCSS("touch-action", "pan-y");
+    await swipe(page);
     await expect(front(page)).toHaveAttribute("data-deck-label", "RIDE");
     const prevented = await page.locator(".kinetic-hero").evaluate(node => {
       const event = new PointerEvent("pointermove", { pointerType: "touch", clientX: 24, clientY: 180, bubbles: true, cancelable: true });
@@ -129,12 +151,12 @@ test("hero interaction listeners clean up on navigation and do not multiply afte
   await expect(page).toHaveURL(/\/home$/); await expect.poll(heroRegistrations).toEqual([]);
 });
 
-test("missing visibility observation keeps a static deck that still shuffles", async ({ page }) => {
+test("missing visibility observation keeps a static deck that still swipes", async ({ page }) => {
   await page.addInitScript(() => { Object.defineProperty(window, "IntersectionObserver", { configurable: true, value: undefined }); });
   await page.goto("/");
   await expect(front(page)).toBeVisible();
   await expect(page.locator(".hero-deck")).toHaveAttribute("data-tilt", "still");
-  await page.getByRole("button", { name: "Next move" }).click();
+  await swipe(page);
   await expect(front(page)).toHaveAttribute("data-deck-label", "RIDE");
   expect(await page.locator(".hero-deck").evaluate(node => node.getAnimations({ subtree: true }).filter(animation => !(animation instanceof CSSTransition)).length)).toBe(0);
 });

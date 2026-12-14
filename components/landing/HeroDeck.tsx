@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, Bike, Dumbbell, Footprints, PersonStanding, Trophy, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Bike, Dumbbell, Footprints, PersonStanding, Trophy, type LucideIcon } from "lucide-react";
 
 type Tone = "lime" | "energy" | "paper" | "ink" | "olive";
 const CARDS: { slug: string; word: string; label: string; line: string; icon: LucideIcon; tone: Tone }[] = [
@@ -31,9 +31,12 @@ export function HeroBackdrop() {
   </svg>;
 }
 
-/** A shuffleable deck of activity posters. Content control first; the pointer tilt is decorative and bounded. */
+/**
+ * A deck of activity posters: swipe the top card (or press ← →) to send it to the back. The home hub button sits on
+ * its corner, so on phones (deck first) the way in is right at the top. The pointer tilt is decorative and bounded.
+ */
 export function HeroDeck() {
-  return <div className="hero-deck" data-hero-deck data-tilt="still" role="group" aria-label="Ways to move" aria-roledescription="card deck">
+  return <div className="hero-deck" data-hero-deck data-tilt="still" role="group" aria-label="Ways to move" aria-roledescription="card deck" aria-describedby="hero-deck-hint" tabIndex={0}>
     <div className="hero-deck-depth" data-depth="-48">
       <div className="hero-deck-plane">
         {CARDS.map(({ slug, word, label, line, icon: Icon, tone }, index) => <div key={slug} className="hero-card" data-deck-card data-deck-label={word.replace(".", "")} data-tone={tone} data-pos={index} inert={index > 0 || undefined} aria-hidden={index > 0 || undefined}>
@@ -48,7 +51,8 @@ export function HeroDeck() {
         </div>)}
       </div>
     </div>
-    <button type="button" className="hero-deck-next" data-hero-next aria-label="Next move"><span aria-hidden="true">Next move</span><ArrowRight size={18} aria-hidden="true" /></button>
+    <Link href="/home" className="hero-deck-next">Explore the home hub<ArrowUpRight size={18} aria-hidden="true" /></Link>
+    <p id="hero-deck-hint" className="hero-deck-hint" data-deck-hint>Swipe the cards</p>
     <span className="sr-only" role="status" data-deck-status />
   </div>;
 }

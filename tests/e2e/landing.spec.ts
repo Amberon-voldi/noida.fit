@@ -39,7 +39,7 @@ for (const width of [320, 390, 768, 1440]) {
     await expect(page.locator(".hero-vector-backdrop")).toHaveAttribute("aria-hidden", "true");
     await expect(page.locator(".hero-card")).toHaveCount(5);
     await expect(page.locator(".hero-deck")).toHaveAttribute("data-tilt", "running");
-    await expect(page.getByRole("button", { name: "Next move", exact: true })).toBeEnabled();
+    await expect(page.locator(".hero-deck")).toHaveAttribute("data-interactive", "true");
     await expect(page.locator(".kinetic-hero-art img, .kinetic-hero-image, .hero-sculpture")).toHaveCount(0);
     const heroAction = page.getByRole("link", { name: "Explore the home hub", exact: true }).first();
     await expect(heroAction).toBeInViewport();
@@ -216,7 +216,8 @@ test("kinetic landing and the card preview stay readable without JavaScript", as
     await expect(page.locator(".kinetic-landing")).toHaveAttribute("data-motion", "static");
     await expect(page.locator('.hero-card[data-pos="0"]')).toBeVisible();
     await expect(page.getByRole("link", { name: "Explore running", exact: true })).toHaveAttribute("href", "/activities/running");
-    await expect(page.locator(".hero-deck-next")).toBeHidden();
+    // Without JavaScript the deck is static, but the way into the home hub is still a plain link on it.
+    await expect(page.locator(".hero-deck-next")).toHaveAttribute("href", "/home");
     await page.locator("#fitness-id").scrollIntoViewIfNeeded();
     await expect(page.locator(".kinetic-id-figure figcaption")).toBeVisible();
     await expect(page.locator(".kinetic-curtain-left")).toBeHidden();

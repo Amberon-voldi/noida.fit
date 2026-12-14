@@ -14,15 +14,15 @@ export function deckPosition(index: number, active: number, count: number): numb
 
 /**
  * Pointer tilt shares landing mode; no render-on-pointer, timers, continuous RAF, or touch/scroll interception.
- * The deck shuffle is a content control: it always works with JavaScript and only animates when motion is allowed.
+ * The deck is swiped (pointer drag on the top card, or ← → when focused): it always works with JavaScript and only
+ * animates when motion is allowed.
  */
 export function createHeroInteraction(root: HTMLElement, canMove: () => boolean) {
   const hero = root.querySelector<HTMLElement>(".kinetic-hero");
   const deck = root.querySelector<HTMLElement>("[data-hero-deck]");
-  const button = deck?.querySelector<HTMLButtonElement>("[data-hero-next]");
   const status = deck?.querySelector<HTMLElement>("[data-deck-status]");
   const cards = deck ? Array.from(deck.querySelectorAll<HTMLElement>("[data-deck-card]")) : [];
-  if (!hero || !deck || !button || !cards.length) return { sync() {}, destroy() {} };
+  if (!hero || !deck || !cards.length) return { sync() {}, destroy() {} };
   // Older browsers without visibility observation get the readable static deck.
   let visible = false;
   let suspended = false;
@@ -31,6 +31,7 @@ export function createHeroInteraction(root: HTMLElement, canMove: () => boolean)
   let active = 0;
   let pointer: { x: number; y: number } | null = null;
   let leaving: Animation | null = null;
+  let drag: { id: number; startX: number; startY: number; dx: number; lastX: number; lastT: number; velocity: number; card: HTMLElement; horizontal: boolean | null } | null = null;
   const running = () => !disposed && visible && !suspended && canMove();
   const settle = () => {
     deck.style.removeProperty("--hero-x");
@@ -86,20 +87,66 @@ export function createHeroInteraction(root: HTMLElement, canMove: () => boolean)
   const dealt = (event: AnimationEvent) => {
     if ((event.target as HTMLElement).dataset?.pos === "3") deck.dataset.dealt = "true";
   };
-  const next = () => {
+  /** Sends the top card to the back, flying off to the left (-1) or right (1), from wherever a drag left it. */
+  const next = (direction: -1 | 1 = -1, from = "none") => {
     if (disposed || leaving) return;
     deck.dataset.dealt = "true";
     const front = cards[active];
-    if (!running() || typeof front.animate !== "function") { advance(); return; }
+    if (!running() || typeof front.animate !== "function") { front.style.removeProperty("transform"); advance(); return; }
     deck.dataset.shuffling = "true";
     const animation = front.animate([
-      { transform: "none", opacity: 1 },
-      { transform: "translate3d(-118%, 6%, 0) rotate(-18deg)", opacity: 0 },
-    ], { duration: 320, easing: "cubic-bezier(.55,0,.8,.3)", fill: "forwards" });
+      { transform: from, opacity: 1 },
+      { transform: `translate3d(${118 * direction}%, 6%, 0) rotate(${18 * direction}deg)`, opacity: 0 },
+    ], { duration: 300, easing: "cubic-bezier(.33,0,.67,1)", fill: "forwards" });
+    front.style.removeProperty("transform");
     leaving = animation;
     const done = () => { if (leaving === animation) finishLeaving(); };
     void animation.finished.then(done, done);
   };
+  // Swipe: drag the top card sideways. Vertical drags stay page scrolls (touch-action: pan-y on the plane).
+  const down = (event: PointerEvent) => {
+    if (leaving || drag || event.button > 0) return;
+    const card = (event.target as HTMLElement).closest<HTMLElement>("[data-deck-card]");
+    if (!card || card.dataset.pos !== "0" || (event.target as HTMLElement).closest("a")) return;
+    drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, dx: 0, lastX: event.clientX, lastT: event.timeStamp, velocity: 0, card, horizontal: null };
+  };
+  const dragMove = (event: PointerEvent) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY;
+    if (drag.horizontal === null) {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      drag.horizontal = Math.abs(dx) > Math.abs(dy);
+      if (!drag.horizontal) { drag = null; return; }
+      deck.dataset.dragging = "true";
+      drag.card.setPointerCapture?.(event.pointerId);
+    }
+    const dt = Math.max(1, event.timeStamp - drag.lastT);
+    drag.velocity = (event.clientX - drag.lastX) / dt;
+    drag.lastX = event.clientX; drag.lastT = event.timeStamp; drag.dx = dx;
+    drag.card.style.transform = `translate3d(${dx}px, ${Math.abs(dx) * 0.04}px, 0) rotate(${dx * 0.05}deg)`;
+  };
+  const up = (event: PointerEvent) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const { card, dx, velocity, horizontal } = drag;
+    drag = null;
+    delete deck.dataset.dragging;
+    if (!horizontal) return;
+    deck.dataset.swiped = "true";
+    setTimeout(() => delete deck.dataset.swiped, 0);
+    const width = card.getBoundingClientRect().width || 1;
+    const from = card.style.transform || "none";
+    if (Math.abs(dx) > width * 0.28 || Math.abs(velocity) > 0.5) { next(dx < 0 ? -1 : 1, from); return; }
+    // Not far enough: ease back into place.
+    card.style.removeProperty("transform");
+    if (running() && typeof card.animate === "function") card.animate([{ transform: from }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.16,1,.3,1)" });
+  };
+  const key = (event: KeyboardEvent) => {
+    if (event.target !== deck || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+    event.preventDefault();
+    next(event.key === "ArrowLeft" ? -1 : 1);
+  };
+  // A swipe that ends on the card's link shouldn't also follow it.
+  const click = (event: MouseEvent) => { if (deck.dataset.swiped) { event.preventDefault(); delete deck.dataset.swiped; } };
   const hide = () => { suspended = true; sync(); };
   const show = () => { suspended = false; sync(); };
   const observer = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
@@ -109,7 +156,12 @@ export function createHeroInteraction(root: HTMLElement, canMove: () => boolean)
   hero.addEventListener("pointermove", move, { passive: true });
   hero.addEventListener("pointerleave", leave, { passive: true });
   hero.addEventListener("pointercancel", leave, { passive: true });
-  button.addEventListener("click", next);
+  deck.addEventListener("pointerdown", down);
+  deck.addEventListener("pointermove", dragMove);
+  deck.addEventListener("pointerup", up);
+  deck.addEventListener("pointercancel", up);
+  deck.addEventListener("keydown", key);
+  deck.addEventListener("click", click, true);
   deck.addEventListener("animationend", dealt);
   window.addEventListener("pagehide", hide);
   window.addEventListener("pageshow", show);
@@ -122,7 +174,12 @@ export function createHeroInteraction(root: HTMLElement, canMove: () => boolean)
       hero.removeEventListener("pointermove", move);
       hero.removeEventListener("pointerleave", leave);
       hero.removeEventListener("pointercancel", leave);
-      button.removeEventListener("click", next);
+      deck.removeEventListener("pointerdown", down);
+      deck.removeEventListener("pointermove", dragMove);
+      deck.removeEventListener("pointerup", up);
+      deck.removeEventListener("pointercancel", up);
+      deck.removeEventListener("keydown", key);
+      deck.removeEventListener("click", click, true);
       deck.removeEventListener("animationend", dealt);
       window.removeEventListener("pagehide", hide);
       window.removeEventListener("pageshow", show);

@@ -34,7 +34,7 @@ export function IntroLanding() {
           </h1>
           <div data-scroll-reveal className="kinetic-hero-bottom">
             <p className="kinetic-hero-description">A morning run. A weekend game.<br /><strong>A reason to show up again.</strong></p>
-            <div className="kinetic-actions"><Link href="/home" className="kinetic-button">Explore the home hub<ArrowUpRight size={20} aria-hidden="true" /></Link><Link href="/communities" className="kinetic-link">Find a community<ArrowUpRight size={18} aria-hidden="true" /></Link></div>
+            <div className="kinetic-actions"><Link href="/communities" className="kinetic-link">Find a community<ArrowUpRight size={18} aria-hidden="true" /></Link></div>
           </div>
         </div>
         <div className="kinetic-hero-art"><HeroDeck /></div>
