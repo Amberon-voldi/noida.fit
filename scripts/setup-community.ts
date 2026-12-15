@@ -36,7 +36,7 @@ const TABLES: Table[] = [
     fields: [
       id("userId"), text("clientId", 64, true), text("sport", 8, true), text("title", 80, true), text("visibility", 12, true),
       time("startedAt", true), time("endedAt", true), int("movingMs", 86_400_000, true), int("distanceM", 1_000_000, true),
-      int("elevationGainM", 50_000, true), text("route", 200_000), id("eventId", false), text("presence", 16), time("linkedAt"),
+      int("elevationGainM", 50_000, true), int("steps", 300_000), text("route", 200_000), id("eventId", false), text("presence", 16), time("linkedAt"),
       text("meta", 2000), time("createdAt", true), time("updatedAt", true),
     ],
     indexes: [

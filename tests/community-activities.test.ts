@@ -74,6 +74,19 @@ test("an upload is idempotent on clientId and the server recomputes the figures"
   assert.equal(rowsOf("member_activities").length, 1);
 });
 
+test("steps from the phone are kept for runs and walks when believable, and dropped otherwise", async () => {
+  // 11 minutes: up to 2,640 steps (4 a second) is believable.
+  const run = await activities.uploadActivity(viewer("asha"), upload({ clientId: "steps-run-1", steps: 1800 }));
+  assert.equal(run.activity.steps, 1800);
+  const tooMany = await activities.uploadActivity(viewer("asha"), upload({ clientId: "steps-run-2", steps: 9000 }));
+  assert.equal(tooMany.activity.steps, undefined, "more than 4 steps a second is dropped, the run still uploads");
+  const ride = await activities.uploadActivity(viewer("asha"), upload({ clientId: "steps-ride-1", sport: "ride", steps: 500 }));
+  assert.equal(ride.activity.steps, undefined, "rides don't carry steps");
+  const none = await activities.uploadActivity(viewer("asha"), upload({ clientId: "steps-none-1" }));
+  assert.equal(none.activity.steps, undefined);
+  await assert.rejects(activities.uploadActivity(viewer("asha"), upload({ clientId: "steps-bad-1", steps: -5 })));
+});
+
 test("fixes faster than the sport allows are dropped from the server's distance", async () => {
   const { points } = route(100);
   points[50] = { ...points[50], lat: points[50].lat + 0.05 }; // a 5 km jump in 3 s

@@ -36,6 +36,8 @@ export interface ServerActivity {
   sport: Sport; title: string; visibility: Visibility;
   startedAt: string; endedAt: string;
   movingMs: number; distanceM: number; elevationGainM: number;
+  /** Steps the phone counted, when it did (runs and walks). */
+  steps?: number;
   route: EncodedRoute | null;
   routeTrimmed: boolean;
   bounds?: Bounds;
@@ -69,6 +71,8 @@ export interface ActivityRow {
   movingMs: number;
   distanceM: number;
   elevationGainM: number;
+  /** Steps the phone counted (runs and walks); null when it didn't count them. */
+  steps?: number | null;
   /** The full EncodedRoute as JSON, or "" for none. Only ever sent trimmed to anyone but the owner. */
   route: string;
   eventId?: string | null;
@@ -102,6 +106,8 @@ export const uploadSchema = z.object({
   movingMs: z.number().int().min(0).max(DAY),
   distanceM: z.number().min(0).max(1_000_000),
   elevationGainM: z.number().min(0).max(50_000),
+  /** Steps from the phone's step counter, for runs and walks. */
+  steps: z.number().int().min(0).max(300_000).optional(),
   route: routeSchema.nullable(),
   eventId: z.string().trim().min(1).max(36).regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/).optional(),
   device: z.object({ platform: z.enum(["ios", "android", "web"]), appVersion: z.string().max(40), source: z.enum(["background", "foreground"]) }).strict().optional(),
@@ -115,6 +121,15 @@ export const patchSchema = z.object({
   sport: z.enum(SPORTS as unknown as [Sport, ...Sport[]]).optional(),
   eventId: z.string().trim().min(1).max(36).regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/).nullable().optional(),
 }).strict();
+
+/**
+ * The phone's step count, if it's believable: runs and walks only, and no more than ~4 steps a second over the whole
+ * activity (elite sprint cadence is under 4). Anything else is dropped rather than refused, so the run still uploads.
+ */
+function plausibleSteps(input: ActivityUpload, started: number, ended: number): number | null {
+  if (input.steps === undefined || input.sport === "ride") return null;
+  return input.steps <= Math.max(0, (ended - started) / 1000) * 4 ? input.steps : null;
+}
 
 const routeInvalid = (message = "The route didn’t read cleanly. Record it again or upload without it.") => new HttpError(400, "ROUTE_INVALID", message);
 
@@ -238,6 +253,7 @@ export async function shapeActivities(ctx: ViewContext, rows: ActivityDoc[], for
       visibility: effectiveVisibility(row, ctx),
       startedAt: row.startedAt, endedAt: row.endedAt,
       movingMs: row.movingMs, distanceM: row.distanceM, elevationGainM: row.elevationGainM,
+      ...(typeof row.steps === "number" ? { steps: row.steps } : {}),
       routeTrimmed: shaped.trimmed,
       ...(shaped.points.length ? { bounds: boundsOf(shaped.points) } : {}),
       ...(links.get(row.$id) ? { link: links.get(row.$id) } : {}),
@@ -303,6 +319,7 @@ export async function uploadActivity(viewer: Viewer, value: unknown, now = Date.
     movingMs: stats ? stats.movingMs : input.movingMs,
     distanceM: stats ? stats.distanceM : Math.round(input.distanceM),
     elevationGainM: stats ? stats.elevationGainM : Math.round(input.elevationGainM),
+    steps: plausibleSteps(input, started, ended),
     route: points ? JSON.stringify(encodeRoute(points, started)) : "",
     eventId: event?.id ?? null, presence: null, linkedAt: event ? at : null,
     meta: JSON.stringify(meta), createdAt: at, updatedAt: at,
