@@ -35,8 +35,8 @@ beforeEach(async () => {
 });
 
 let counter = 0;
-const run = (who: string, distanceM: number, visibility = "everyone", sport = "run") => activities.uploadActivity(viewer(who), {
-  clientId: `client-${++counter}-${who}`, sport, title: "run", visibility, eventId: "ev1",
+const run = (who: string, distanceM: number, visibility = "everyone", sport = "run", steps?: number) => activities.uploadActivity(viewer(who), {
+  clientId: `client-${++counter}-${who}`, sport, title: "run", visibility, eventId: "ev1", ...(steps === undefined ? {} : { steps }),
   startedAt: new Date(START).toISOString(), endedAt: new Date(END).toISOString(), movingMs: 60_000, distanceM, elevationGainM: 0, route: null,
 });
 const set = (body: unknown, who = "organizer", month = MONTH) => challenges.putChallenge(viewer(who), "dawn-runners", month, body);
@@ -83,6 +83,21 @@ test("distance: the longest linked activity per member and event, sports permitt
   const page = await challenges.listContributions(viewer("dev"), challenge.id, null, 20);
   assert.deepEqual(page.items.map(item => [item.person.username, item.progress, item.rank]), [["asha", 7000, 1]]);
   assert.equal(page.others, 2, "only_me and showActivity: false are counted, not named");
+});
+
+test("steps: the linked activity with the most steps per member and event; no count adds nothing", async () => {
+  await rejectsWith(set({ title: "Steps", metric: "steps", target: 999 }), "VALIDATION");
+  await run("asha", 5000, "everyone", "run", 600);
+  await run("asha", 7000, "everyone", "walk", 800);
+  await run("ravi", 3000, "everyone", "run");
+  await run("quiet", 2000, "everyone", "run", 400);
+  const { challenge } = await set({ title: "Steps", metric: "steps", target: 1000 });
+  assert.equal(challenge.metric, "steps");
+  assert.equal(challenge.progress, 800 + 400);
+  assert.equal(challenge.contributorsCount, 2, "ravi's run had no step count");
+  assert.ok(challenge.completedAt);
+  const { challenge: walks } = await set({ title: "Steps", metric: "steps", target: 1000, sports: ["run"] });
+  assert.equal(walks.progress, 600 + 400, "sports narrow steps too");
 });
 
 test("past challenges and my clubs' challenges", async () => {

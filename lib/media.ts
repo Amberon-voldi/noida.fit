@@ -9,6 +9,18 @@ export const MEDIA_ACCEPT = MEDIA_TYPES.join(",");
 const fileId = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/;
 export function isMediaFileId(value: string): boolean { return fileId.test(value); }
 export function mediaPath(id: string): string { return `/media/${id}`; }
+/** Widths the image optimizer accepts (next.config.ts imageSizes + deviceSizes); others are a 400. */
+export const OPTIMIZED_WIDTHS = [32, 48, 64, 96, 128, 192, 256, 384, 640, 750, 828, 1080, 1200, 1920, 2048, 3840] as const;
+
+/**
+ * A resized copy of an upload through Next's image optimizer: `/_next/image?url=%2Fmedia%2F<id>&w=<w>&q=75`, as
+ * WebP when the client accepts it. `width` is rounded up to the next allowed width. Not an upload path: as is.
+ */
+export function optimizedMediaUrl(path: string, width: number): string {
+  if (!isMediaPath(path)) return path;
+  const w = OPTIMIZED_WIDTHS.find(size => size >= width) ?? OPTIMIZED_WIDTHS[OPTIMIZED_WIDTHS.length - 1];
+  return `/_next/image?url=${encodeURIComponent(path)}&w=${w}&q=75`;
+}
 /** Exactly /media/<Appwrite file ID>: no query, fragment, extra segments or traversal. */
 export function isMediaPath(value: string | undefined): boolean {
   return typeof value === "string" && value.startsWith("/media/") && isMediaFileId(value.slice("/media/".length));

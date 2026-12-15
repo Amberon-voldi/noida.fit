@@ -1,11 +1,11 @@
 import "server-only";
 
-import { ID, Permission, Role, Storage } from "node-appwrite";
+import { ID, Permission, Query, Role, Storage, type Models } from "node-appwrite";
 import { requireMediaBucketId } from "@/lib/appwrite/config";
 import { getAdminClient } from "@/lib/appwrite/server";
 import { HttpError } from "@/lib/http";
 import { isMediaFileId, MEDIA_MAX_BYTES, MEDIA_TYPES, mediaPath, sniffImageType, type MediaType } from "@/lib/media";
-import { getS3Image, isS3Media, putS3Image, s3Bucket } from "@/lib/media-s3";
+import { getS3Image, isS3Media, listS3MediaIds, putS3Image, s3Bucket } from "@/lib/media-s3";
 import { runAdminMutation } from "./audit";
 import { assertAdmin, type AdminActor } from "./auth";
 
@@ -105,12 +105,55 @@ async function readAppwriteMedia(id: string): Promise<{ bytes: ArrayBuffer; type
   const storage = new Storage(getAdminClient());
   try {
     const file = await storage.getFile({ bucketId, fileId: id });
-    if (!file.$permissions.includes(PUBLIC_READ) || !(MEDIA_TYPES as readonly string[]).includes(file.mimeType) || file.sizeOriginal > MEDIA_MAX_BYTES) return null;
+    if (!servable(file)) return null;
     const bytes = await storage.getFileView({ bucketId, fileId: id });
     const type = sniffImageType(new Uint8Array(bytes.slice(0, 16)));
     return type ? { bytes, type } : null;
   } catch (error) {
     if (backend(error).code === 404) return null;
     throw error;
+  }
+}
+
+/** What /media would serve from Appwrite: a public image of an allowed type within the size limit. */
+function servable(file: Pick<Models.File, "$id" | "$permissions" | "mimeType" | "sizeOriginal">): boolean {
+  return isMediaFileId(file.$id) && file.$permissions.includes(PUBLIC_READ) && (MEDIA_TYPES as readonly string[]).includes(file.mimeType) && file.sizeOriginal <= MEDIA_MAX_BYTES;
+}
+
+export interface MediaMove { mediaCopied: number; mediaFailed: number; mediaRemaining: boolean }
+
+/**
+ * For the scheduler: copies up to `limit` old images from the Appwrite bucket to S3 (media/<same id>), so they no
+ * longer wait for a first view. Keeps no state: whatever S3 already holds is skipped, so a re-run carries on where
+ * the last stopped, and once every servable image is in S3 a run copies nothing. An image that fails to copy is
+ * counted, not retried in the same run, and never holds `mediaRemaining` true on its own.
+ */
+export async function moveAppwriteMediaToS3(limit = 40, budgetMs = 20_000): Promise<MediaMove | null> {
+  const bucketId = process.env.NEXT_PUBLIC_APPWRITE_BUCKET_MEDIA?.trim();
+  if (!isS3Media() || !bucketId) return null;
+  const deadline = Date.now() + budgetMs;
+  const inS3 = await listS3MediaIds();
+  const storage = new Storage(getAdminClient());
+  const result: MediaMove = { mediaCopied: 0, mediaFailed: 0, mediaRemaining: false };
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await storage.listFiles({ bucketId, queries: [Query.limit(100), ...(cursor ? [Query.cursorAfter(cursor)] : [])] });
+    for (const file of page.files) {
+      if (inS3.has(file.$id) || !servable(file)) continue;
+      if (result.mediaCopied + result.mediaFailed >= limit || Date.now() > deadline) { result.mediaRemaining = true; return result; }
+      try {
+        const bytes = await storage.getFileView({ bucketId, fileId: file.$id });
+        const type = sniffImageType(new Uint8Array(bytes.slice(0, 16)));
+        // Bytes that aren't really an image are never served, so there is nothing to move.
+        if (!type) continue;
+        await putS3Image(file.$id, new Uint8Array(bytes), type);
+        result.mediaCopied += 1;
+      } catch (error) {
+        console.error("[media] Move to S3 failed", { id: file.$id, error: error instanceof Error ? error.name : "unknown" });
+        result.mediaFailed += 1;
+      }
+    }
+    if (page.files.length < 100) return result;
+    cursor = page.files[page.files.length - 1].$id;
   }
 }

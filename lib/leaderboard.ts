@@ -7,6 +7,9 @@ import { getAppwriteDocument, listAppwriteDocuments, Query } from "@/lib/appwrit
 import { getAdminServices } from "@/lib/appwrite/server";
 import { publicDisplayPrefs } from "@/lib/appwrite/auth";
 import { getCommunities, getEvents } from "@/lib/data";
+import { indiaWeekStart } from "@/lib/achievements";
+import { isTableConfigured } from "@/lib/community/config";
+import { listRows, Query as RowQuery } from "@/lib/community/store";
 
 /**
  * Monthly leaderboards from organizer-verified check-ins. Members appear only when they switched on
@@ -139,14 +142,19 @@ export interface MemberEntry { rank: number; name: string; count: number }
 export interface ClubEntry { rank: number; slug: string; name: string; count: number }
 
 async function topMembers(rows: CheckInRow[], limit: number): Promise<MemberEntry[]> {
-  const candidates = rankAllMembers(rows).slice(0, MAX_LOOKUPS);
+  return topOptedIn(rankAllMembers(rows), limit);
+}
+
+/** The first `limit` opted-in members of an already-ranked list, renumbered. */
+async function topOptedIn(ranked: RankedMember[], limit: number): Promise<MemberEntry[]> {
+  const candidates = ranked.slice(0, MAX_LOOKUPS);
   const found = new Map<string, PublicMember>();
   for (let index = 0; index < candidates.length && [...found.values()].filter(item => item.optedIn).length < limit; index += 10) {
     const batch = candidates.slice(index, index + 10);
     const looked = await Promise.all(batch.map(item => publicMember(item.userId)));
     batch.forEach((item, position) => found.set(item.userId, looked[position]));
   }
-  return rankMembers(rows, userId => found.get(userId)?.optedIn === true, limit).map((item, index) => {
+  return ranked.filter(item => found.get(item.userId)?.optedIn === true).slice(0, limit).map((item, index) => {
     const member = found.get(item.userId)!;
     return { rank: index + 1, name: member.name, count: item.count };
   });
@@ -171,4 +179,87 @@ export async function getClubTopMembers(clubSlug: string, limit = 5, now = new D
   const [rows, events] = await Promise.all([verifiedRowsThisMonth(now), getEvents()]);
   const clubEvents = new Set(events.filter(event => event.communitySlug === clubSlug).map(event => event.id));
   return { month: indiaMonth(now).label, members: await topMembers(rows.filter(row => row.eventId && clubEvents.has(row.eventId)), limit) };
+}
+
+// ---- Steps: this India week (Monday 00:00 to Sunday 23:59), from the phone-counted steps on recorded activities ----
+
+export interface StepsRow { userId: string; steps: number; startedAt: string; eventId?: string | null; visibility?: string }
+
+/** One week's [start, end) as UTC instants, and a label like "14–20 Dec 2026". */
+export function indiaWeek(now = new Date()): { start: Date; end: Date; label: string } {
+  const start = new Date(indiaWeekStart(now.getTime()));
+  const end = new Date(start.getTime() + 7 * 24 * 60 * 60_000);
+  const last = new Date(end.getTime() - 1);
+  const day = (date: Date, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-IN", { ...options, timeZone: "Asia/Kolkata" }).format(date);
+  const sameMonth = day(start, { month: "short" }) === day(last, { month: "short" });
+  const label = sameMonth ? `${day(start, { day: "numeric" })}–${day(last, { day: "numeric", month: "short", year: "numeric" })}` : `${day(start, { day: "numeric", month: "short" })} – ${day(last, { day: "numeric", month: "short", year: "numeric" })}`;
+  return { start, end, label };
+}
+
+/**
+ * Steps totals ranked, most first; a tie goes to whoever reached that total first. Guests never rank, and
+ * "only me" activities never count (a leaderboard total shouldn't reveal them).
+ */
+export function rankSteps(rows: StepsRow[], keyOf: (row: StepsRow) => string | undefined): { key: string; count: number; reachedAt: string }[] {
+  const totals = new Map<string, { key: string; count: number; reachedAt: string }>();
+  for (const row of [...rows].sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))) {
+    if (!(row.steps > 0) || row.visibility === "only_me" || row.userId.startsWith("guest.")) continue;
+    const key = keyOf(row);
+    if (!key) continue;
+    const entry = totals.get(key) ?? { key, count: 0, reachedAt: "" };
+    entry.count += row.steps;
+    entry.reachedAt = row.startedAt;
+    totals.set(key, entry);
+  }
+  return rank(totals, item => item.key);
+}
+
+let weekRows: { key: number; expires: number; rows: StepsRow[] } | null = null;
+
+/** This week's activities with a step count (empty while activities are switched off). */
+async function stepsRowsThisWeek(now: Date): Promise<StepsRow[]> {
+  const week = indiaWeek(now);
+  if (weekRows && weekRows.key === week.start.getTime() && weekRows.expires > Date.now()) return weekRows.rows;
+  if (!isTableConfigured("activities")) return [];
+  const documents = await listRows<StepsRow>("activities", [
+    RowQuery.greaterThanEqual("startedAt", week.start.toISOString()),
+    RowQuery.lessThan("startedAt", week.end.toISOString()),
+    RowQuery.select(["userId", "steps", "startedAt", "eventId", "visibility"]),
+  ]);
+  const rows = documents.filter(row => typeof row.steps === "number" && row.steps > 0)
+    .map(row => ({ userId: row.userId, steps: row.steps, startedAt: row.startedAt, eventId: row.eventId ?? null, visibility: row.visibility }));
+  weekRows = { key: week.start.getTime(), expires: Date.now() + ROWS_TTL_MS, rows };
+  return rows;
+}
+
+const asMembers = (ranked: { key: string; count: number; reachedAt: string }[]): RankedMember[] => ranked.map(item => ({ userId: item.key, count: item.count, reachedAt: item.reachedAt }));
+
+export interface StepsLeaderboard { metric: "steps"; period: "week"; week: string; weekStartsAt: string; weekEndsAt: string; month: string; members: MemberEntry[]; clubs: ClubEntry[] }
+
+/**
+ * This week's steps boards: opted-in members by all their steps, and clubs by the steps on activities linked to
+ * their sessions. `count` is the step total, so a board drawn for check-ins draws steps unchanged.
+ */
+export async function getWeeklyStepsLeaderboard(limit = 10, now = new Date()): Promise<StepsLeaderboard> {
+  const [rows, events, communities] = await Promise.all([stepsRowsThisWeek(now), getEvents(), getCommunities()]);
+  const week = indiaWeek(now);
+  const clubs = new Map(communities.filter(community => !community.demo).map(community => [community.slug, community]));
+  const clubOf = new Map(events.filter(event => !event.demo && event.communitySlug && clubs.has(event.communitySlug)).map(event => [event.id, event.communitySlug]));
+  const clubRanks = rankSteps(rows, row => row.eventId ? clubOf.get(row.eventId) : undefined).slice(0, limit);
+  return {
+    metric: "steps", period: "week", week: week.label, weekStartsAt: week.start.toISOString(), weekEndsAt: week.end.toISOString(), month: indiaMonth(now).label,
+    members: await topOptedIn(asMembers(rankSteps(rows, row => row.userId)), limit),
+    clubs: clubRanks.map((item, index) => ({ rank: index + 1, slug: item.key, name: (clubs.get(item.key) as Community).name, count: item.count })),
+  };
+}
+
+/** This week's opted-in members by steps on activities linked to one club's sessions. */
+export async function getClubWeeklySteps(clubSlug: string, limit = 5, now = new Date()): Promise<Omit<StepsLeaderboard, "clubs">> {
+  const [rows, events] = await Promise.all([stepsRowsThisWeek(now), getEvents()]);
+  const week = indiaWeek(now);
+  const clubEvents = new Set(events.filter(event => event.communitySlug === clubSlug).map(event => event.id));
+  return {
+    metric: "steps", period: "week", week: week.label, weekStartsAt: week.start.toISOString(), weekEndsAt: week.end.toISOString(), month: indiaMonth(now).label,
+    members: await topOptedIn(asMembers(rankSteps(rows, row => row.eventId && clubEvents.has(row.eventId) ? row.userId : undefined)), limit),
+  };
 }

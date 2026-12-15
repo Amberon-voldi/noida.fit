@@ -10,7 +10,8 @@ const originalFetch = globalThis.fetch;
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82]);
 const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1]);
 let media: typeof import("../lib/admin/media");
-let files: Map<string, { bucket: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; permissions: string[]; name: string }>;
+let files: Map<string, { bucket: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; permissions: string[]; name: string; sizeOverride?: number }>;
+let listCalls = 0;
 let audits: { status: string; action: string; target: string }[];
 let storageFailure: { code: number; type: string } | null;
 
@@ -41,6 +42,16 @@ before(async () => {
       const permissions = [...form.getAll("permissions[]")].map(String);
       files.set(String(form.get("fileId")), { bucket, bytes: new Uint8Array(await file.arrayBuffer()), mimeType: file.type, permissions, name: file.name });
       return Response.json({ $id: form.get("fileId"), bucketId: bucket }, { status: 201 });
+    }
+    if (method === "GET" && !id) {
+      // listFiles: insertion order, with limit and cursorAfter like Appwrite's.
+      const queries = [...url.searchParams].filter(([key]) => /^queries\[\d*\]$/.test(key)).map(([, value]) => value).map(query => JSON.parse(query) as { method: string; values?: unknown[] });
+      const limit = Number(queries.find(query => query.method === "limit")?.values?.[0] ?? 25);
+      const after = queries.find(query => query.method === "cursorAfter")?.values?.[0];
+      const all = [...files].filter(([, file]) => file.bucket === bucket).map(([fileId, file]) => ({ $id: fileId, bucketId: bucket, $permissions: file.permissions, mimeType: file.mimeType, sizeOriginal: file.sizeOverride ?? file.bytes.length, name: file.name }));
+      const start = after ? all.findIndex(file => file.$id === after) + 1 : 0;
+      listCalls += 1;
+      return Response.json({ total: all.length, files: all.slice(start, start + limit) });
     }
     const file = id ? files.get(id) : undefined;
     if (!file || file.bucket !== bucket) return Response.json({ code: 404, type: "storage_file_not_found", message: "Synthetic absent file" }, { status: 404 });
@@ -272,4 +283,60 @@ test("direct uploads: signed for the member's own staging key, size-capped, and 
 test("direct uploads are off without S3", async () => {
   const s3Module = await import("../lib/media-s3");
   await assert.rejects(s3Module.createStagedUpload("member-1"), /not available/);
+});
+
+test("the scheduled move copies old public Appwrite images to S3 in batches, skips the rest, and finishes", async t => {
+  t.mock.method(console, "error", () => {});
+  const s3Module = await import("../lib/media-s3");
+  const objects = new Map<string, { bytes: Uint8Array; type: string }>();
+  let failKey: string | null = null;
+  s3Module.setS3ClientForTests({ async send(command) {
+    const input = command.input as { Bucket: string; Key?: string; Body?: Uint8Array; ContentType?: string; Prefix?: string; ContinuationToken?: string };
+    assert.equal(input.Bucket, "noida-media");
+    if (input.Prefix !== undefined) {
+      // Two keys a page, so continuation is exercised.
+      const keys = [...objects.keys()].filter(key => key.startsWith(input.Prefix!)).sort();
+      const start = Number(input.ContinuationToken ?? 0);
+      return { Contents: keys.slice(start, start + 2).map(Key => ({ Key })), IsTruncated: start + 2 < keys.length, NextContinuationToken: String(start + 2) };
+    }
+    if (input.Body) {
+      if (input.Key === failKey) throw Object.assign(new Error("denied"), { name: "AccessDenied" });
+      objects.set(input.Key!, { bytes: input.Body, type: input.ContentType! }); return {};
+    }
+    throw new Error("unexpected S3 call");
+  } });
+  const pub = ['read("any")'];
+  // 230 public images (more than two Appwrite pages), some already in S3, and files /media would never serve.
+  for (let index = 0; index < 230; index += 1) files.set(`img${String(index).padStart(3, "0")}`, { bucket: "main", bytes: index % 2 ? png : jpeg, mimeType: index % 2 ? "image/png" : "image/jpeg", permissions: pub, name: "x" });
+  for (const id of ["img000", "img001", "img150"]) objects.set(`media/${id}`, { bytes: jpeg, type: "image/jpeg" });
+  files.set("private1", { bucket: "main", bytes: png, mimeType: "image/png", permissions: [], name: "x" });
+  files.set("pdf1", { bucket: "main", bytes: new TextEncoder().encode("%PDF-1.7"), mimeType: "application/pdf", permissions: pub, name: "x" });
+  files.set("liar1", { bucket: "main", bytes: new TextEncoder().encode("<html>"), mimeType: "image/png", permissions: pub, name: "x" });
+  files.set("huge1", { bucket: "main", bytes: png, mimeType: "image/png", permissions: pub, name: "x", sizeOverride: 6 * 1024 * 1024 });
+  files.set("elsewhere", { bucket: "other", bytes: png, mimeType: "image/png", permissions: pub, name: "x" });
+
+  assert.equal(await media.moveAppwriteMediaToS3(40), null, "off without S3");
+  process.env.MEDIA_S3_BUCKET = "noida-media";
+  try {
+    const first = await media.moveAppwriteMediaToS3(40);
+    assert.deepEqual(first, { mediaCopied: 40, mediaFailed: 0, mediaRemaining: true });
+    assert.equal(objects.get("media/img002")?.type, "image/jpeg");
+    assert.equal(objects.get("media/img003")?.type, "image/png");
+    failKey = "media/img200";
+    let runs = 1;
+    let last = first!;
+    while (last.mediaRemaining) { last = (await media.moveAppwriteMediaToS3(40))!; runs += 1; assert.ok(runs < 20, "finishes"); }
+    assert.equal(runs, 6, "227 to copy at 40 a run");
+    assert.deepEqual(last, { mediaCopied: 27, mediaFailed: 1, mediaRemaining: false }, "a failing image is counted (and retried), never holds the run open");
+    for (const id of ["private1", "pdf1", "liar1", "huge1", "elsewhere"]) assert.ok(!objects.has(`media/${id}`), id);
+    assert.equal(objects.size, 230 - 1);
+    failKey = null;
+    assert.deepEqual(await media.moveAppwriteMediaToS3(40), { mediaCopied: 1, mediaFailed: 0, mediaRemaining: false }, "the failed one goes next time");
+    listCalls = 0;
+    assert.deepEqual(await media.moveAppwriteMediaToS3(40), { mediaCopied: 0, mediaFailed: 0, mediaRemaining: false }, "a re-run after the end copies nothing");
+    assert.equal(listCalls, 3, "one pass over the bucket's pages");
+  } finally {
+    delete process.env.MEDIA_S3_BUCKET;
+    s3Module.setS3ClientForTests(null);
+  }
 });

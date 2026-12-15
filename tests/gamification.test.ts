@@ -180,6 +180,22 @@ test("leaderboard ranking: opt-in only, one credit per event, ties to whoever go
   assert.deepEqual(leaderboard.rankClubs([row("1", "a", "e1", "2026-11-02T00:00:00Z"), row("2", "b", "e2", "2026-11-03T00:00:00Z")], events).map(item => item.slug), ["runners", "riders"], "a tie goes to the club that got there first");
 });
 
+test("steps leaderboard: weekly totals, no only-me activities or guests, ties to whoever got there first", () => {
+  const row = (userId: string, steps: number, startedAt: string, extra: { eventId?: string; visibility?: string } = {}) => ({ userId, steps, startedAt, ...extra });
+  const rows = [
+    row("asha", 4000, "2026-12-14T01:00:00Z", { eventId: "e1" }), row("asha", 3000, "2026-12-15T01:00:00Z"),
+    row("bala", 7000, "2026-12-14T02:00:00Z", { eventId: "e1" }),
+    row("chen", 9000, "2026-12-14T03:00:00Z", { visibility: "only_me" }), row("chen", 0, "2026-12-14T04:00:00Z"),
+    row("guest.abc", 20000, "2026-12-14T05:00:00Z", { eventId: "e1" }),
+  ];
+  assert.deepEqual(leaderboard.rankSteps(rows, item => item.userId).map(item => [item.key, item.count]), [["bala", 7000], ["asha", 7000]], "bala reached 7,000 first");
+  assert.deepEqual(leaderboard.rankSteps(rows, item => item.eventId ? "runners" : undefined).map(item => [item.key, item.count]), [["runners", 11000]]);
+  const week = leaderboard.indiaWeek(new Date("2026-12-15T12:00:00Z"));
+  assert.equal(week.start.toISOString(), "2026-12-13T18:30:00.000Z", "Monday 00:00 India time");
+  assert.equal(week.end.toISOString(), "2026-12-20T18:30:00.000Z");
+  assert.equal(week.label, "14–20 Dec 2026");
+});
+
 test("public names are a first name and last initial, never more", () => {
   assert.equal(leaderboard.publicName("Riya Sharma"), "Riya S.");
   assert.equal(leaderboard.publicName("  aman  kumar  verma "), "aman V.");

@@ -16,7 +16,8 @@ import { canSeePerson, loadGraph, personRef, profilesByIds, type Graph, type Per
 import { isMinor, readSettingsMany } from "@/lib/community/settings";
 import { deleteRow, getRow, keyId, listRows, putRow, Query, updateRow, type Doc } from "@/lib/community/store";
 
-export type ChallengeMetric = "distance" | "sessions";
+/** distance: metres; sessions: check-ins; steps: phone-counted steps on linked runs and walks. */
+export type ChallengeMetric = "distance" | "sessions" | "steps";
 type ClubRef = { slug: string; name: string; crestUrl?: string };
 export interface Challenge {
   id: string; club: ClubRef; month: string; title: string; metric: ChallengeMetric; target: number; sports?: Sport[];
@@ -59,7 +60,10 @@ export const clearChallengeCache = () => cache.clear();
 
 interface CheckInRow { eventId: string; userId: string; timestamp: string }
 
-/** What counts (docs § 5): organizer check-ins at the club's events, or the longest linked activity per member and event. */
+/**
+ * What counts (docs § 5): organizer check-ins at the club's events, or the longest linked activity per member and
+ * event (for steps, the one with the most steps; activities without a step count add nothing).
+ */
 async function tally(row: ChallengeDoc, now = Date.now()): Promise<Tally> {
   const key = `${row.metric}:${row.target}:${row.sports}:${row.updatedAt}`;
   const hit = cache.get(row.$id);
@@ -77,14 +81,17 @@ async function tally(row: ChallengeDoc, now = Date.now()): Promise<Tally> {
   } else {
     const sports = row.sports ? JSON.parse(row.sports) as Sport[] : null;
     const present = new Set(checkins.map(checkin => `${checkin.eventId}:${checkin.userId}`));
-    const longest = new Map<string, { userId: string; distanceM: number; startedAt: string; visibility: string }>();
+    const amountOf = (activity: { distanceM: number; steps?: number | null }) => row.metric === "steps" ? activity.steps ?? 0 : activity.distanceM;
+    const longest = new Map<string, { userId: string; amount: number; startedAt: string; visibility: string }>();
     for (const activity of await activitiesForEvents(eventIds)) {
       if (!activity.eventId || !present.has(`${activity.eventId}:${activity.userId}`) || !inMonth(activity.startedAt)) continue;
       if (sports && !sports.includes(activity.sport)) continue;
+      const amount = amountOf(activity);
+      if (row.metric === "steps" && amount <= 0) continue;
       const slot = `${activity.eventId}:${activity.userId}`;
-      if (!longest.has(slot) || activity.distanceM > longest.get(slot)!.distanceM) longest.set(slot, activity);
+      if (!longest.has(slot) || amount > longest.get(slot)!.amount) longest.set(slot, { userId: activity.userId, amount, startedAt: activity.startedAt, visibility: activity.visibility });
     }
-    for (const activity of longest.values()) units.push({ userId: activity.userId, amount: activity.distanceM, at: activity.startedAt, listed: activity.visibility !== "only_me" });
+    for (const activity of longest.values()) units.push({ userId: activity.userId, amount: activity.amount, at: activity.startedAt, listed: activity.visibility !== "only_me" });
   }
   units.sort((a, b) => a.at.localeCompare(b.at));
   let progress = 0;
@@ -204,7 +211,7 @@ export async function myChallenges(viewer: Viewer): Promise<{ challenges: Challe
 
 export const challengeInputSchema = z.object({
   title: z.string().trim().min(3, "At least 3 characters").max(80, "At most 80 characters"),
-  metric: z.enum(["distance", "sessions"]),
+  metric: z.enum(["distance", "sessions", "steps"]),
   target: z.number().int("A whole number").positive(),
   sports: z.array(z.enum(SPORTS as unknown as [Sport, ...Sport[]])).min(1).max(SPORTS.length).optional(),
 }).strict();
@@ -227,7 +234,8 @@ export async function putChallenge(viewer: Viewer, slug: string, month: string, 
   const input = parseInput(challengeInputSchema, value);
   if (input.metric === "sessions" && input.target > 100_000) throw validation({ target: "At most 100,000 sessions" });
   if (input.metric === "distance" && (input.target < 1000 || input.target > 100_000_000)) throw validation({ target: "Between 1 km and 100,000 km (in metres)" });
-  if (input.metric === "sessions" && input.sports) throw validation({ sports: "Only for distance challenges" });
+  if (input.metric === "steps" && (input.target < 1000 || input.target > 100_000_000)) throw validation({ target: "Between 1,000 and 100,000,000 steps" });
+  if (input.metric === "sessions" && input.sports) throw validation({ sports: "Only for distance and steps challenges" });
   const id = challengeId(slug, month);
   const existing = await getRow<ChallengeRow>("challenges", id);
   if (existing && existing.metric !== input.metric && (await tally(existing)).progress > 0) throw new HttpError(409, "METRIC_LOCKED", "The metric can’t change once there’s progress.");

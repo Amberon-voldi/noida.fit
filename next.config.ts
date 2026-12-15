@@ -10,6 +10,15 @@ const nextConfig: NextConfig = {
   },
   images: {
     remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com", pathname: "/photo-*" }],
+    // Only the site's own images, without query strings: bundled ones and uploads (/media/<id>, which the .fit app
+    // asks for resized: /_next/image?url=%2Fmedia%2F<id>&w=<width>&q=75; see lib/media.ts optimizedMediaUrl).
+    localPatterns: [{ pathname: "/images/**", search: "" }, { pathname: "/media/**", search: "" }],
+    // Next's defaults, plus 192 (a 96 pt avatar at 2x) so the app's thumbnail widths are all allowed.
+    imageSizes: [32, 48, 64, 96, 128, 192, 256, 384],
+    deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
+    qualities: [75],
+    // Resized copies are cached a day, like /media itself (a removed upload must stop showing).
+    minimumCacheTTL: 86_400,
   },
   async headers() {
     return [{ source: "/:path*", headers: [

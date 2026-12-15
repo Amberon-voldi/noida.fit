@@ -1,6 +1,6 @@
 import "server-only";
 
-import { GetObjectCommand, NoSuchKey, PutObjectCommand, S3Client, S3ServiceException } from "@aws-sdk/client-s3";
+import { GetObjectCommand, ListObjectsV2Command, NoSuchKey, PutObjectCommand, S3Client, S3ServiceException } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { HttpError } from "@/lib/http";
 import { MEDIA_MAX_BYTES, type MediaType } from "@/lib/media";
@@ -13,7 +13,7 @@ import { MEDIA_MAX_BYTES, type MediaType } from "@/lib/media";
  * Amplify app's SSR compute role in production (no keys stored), or MEDIA_S3_ACCESS_KEY_ID /
  * MEDIA_S3_SECRET_ACCESS_KEY when a host has no role (Amplify reserves the AWS_ prefix for its own variables).
  */
-export interface S3Like { send(command: GetObjectCommand | PutObjectCommand): Promise<unknown> }
+export interface S3Like { send(command: GetObjectCommand | PutObjectCommand | ListObjectsV2Command): Promise<unknown> }
 
 let client: S3Client | null = null;
 let testClient: S3Like | null = null;
@@ -45,6 +45,20 @@ export async function putS3Image(id: string, bytes: Uint8Array, type: MediaType)
     // IDs are never reused, so a stored image never changes.
     CacheControl: "public, max-age=31536000, immutable",
   }));
+}
+
+/** Every image ID already under media/ (the move from Appwrite skips these). One request per 1,000 objects. */
+export async function listS3MediaIds(): Promise<Set<string>> {
+  const ids = new Set<string>();
+  let token: string | undefined;
+  do {
+    const page = await s3().send(new ListObjectsV2Command({ Bucket: s3Bucket()!, Prefix: "media/", ContinuationToken: token })) as {
+      Contents?: { Key?: string }[]; IsTruncated?: boolean; NextContinuationToken?: string;
+    };
+    for (const item of page.Contents ?? []) if (item.Key?.startsWith("media/")) ids.add(item.Key.slice("media/".length));
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  return ids;
 }
 
 /** The image's bytes, or null if the bucket has no such image. */
