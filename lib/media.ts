@@ -13,13 +13,15 @@ export function mediaPath(id: string): string { return `/media/${id}`; }
 export const OPTIMIZED_WIDTHS = [32, 48, 64, 96, 128, 192, 256, 384, 640, 750, 828, 1080, 1200, 1920, 2048, 3840] as const;
 
 /**
- * A resized copy of an upload through Next's image optimizer: `/_next/image?url=%2Fmedia%2F<id>&w=<w>&q=75`, as
- * WebP when the client accepts it. `width` is rounded up to the next allowed width. Not an upload path: as is.
+ * A resized copy of an upload through the image optimizer:
+ * `/_next/image?url=https%3A%2F%2Fnoida.fit%2Fmedia%2F<id>&w=<w>&q=75`, as WebP when the client accepts it.
+ * The source is absolute because the host's optimizer (Amplify) fetches routes like /media as remote images
+ * (next.config.ts remotePatterns). `width` is rounded up to the next allowed width. Not an upload path: as is.
  */
 export function optimizedMediaUrl(path: string, width: number): string {
   if (!isMediaPath(path)) return path;
   const w = OPTIMIZED_WIDTHS.find(size => size >= width) ?? OPTIMIZED_WIDTHS[OPTIMIZED_WIDTHS.length - 1];
-  return `/_next/image?url=${encodeURIComponent(path)}&w=${w}&q=75`;
+  return `/_next/image?url=${encodeURIComponent(`https://noida.fit${path}`)}&w=${w}&q=75`;
 }
 /** Exactly /media/<Appwrite file ID>: no query, fragment, extra segments or traversal. */
 export function isMediaPath(value: string | undefined): boolean {

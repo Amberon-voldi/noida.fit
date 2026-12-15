@@ -9,9 +9,14 @@ const nextConfig: NextConfig = {
     turbopackFileSystemCacheForBuild: false,
   },
   images: {
-    remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com", pathname: "/photo-*" }],
-    // Only the site's own images, without query strings: bundled ones and uploads (/media/<id>, which the .fit app
-    // asks for resized: /_next/image?url=%2Fmedia%2F<id>&w=<width>&q=75; see lib/media.ts optimizedMediaUrl).
+    remotePatterns: [
+      { protocol: "https", hostname: "images.unsplash.com", pathname: "/photo-*" },
+      // Uploads, resized for the .fit app: /_next/image?url=https%3A%2F%2Fnoida.fit%2Fmedia%2F<id>&w=<width>&q=75
+      // (lib/media.ts optimizedMediaUrl). Absolute, because Amplify's optimizer only reads bundled files locally:
+      // /media is a route, so it fetches it like any remote image.
+      { protocol: "https", hostname: "noida.fit", pathname: "/media/**", search: "" },
+    ],
+    // Only the site's own images, without query strings (relative /media works where Next itself optimizes, as in dev).
     localPatterns: [{ pathname: "/images/**", search: "" }, { pathname: "/media/**", search: "" }],
     // Next's defaults, plus 192 (a 96 pt avatar at 2x) so the app's thumbnail widths are all allowed.
     imageSizes: [32, 48, 64, 96, 128, 192, 256, 384],
