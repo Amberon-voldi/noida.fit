@@ -354,7 +354,7 @@ export async function holdTicket(userId: string, eventId: string, expectedAmount
     const changes: Partial<TicketRow> = lapsed ? { createdAt: new Date().toISOString() } : {};
     if (reprice) {
       const { amount, paymentRef } = await price();
-      Object.assign(changes, { amount, paymentRef: paymentRef as string | undefined });
+      Object.assign(changes, { amount: storedAmount(amount), paymentRef: paymentRef as string | undefined });
     }
     // Re-read just before writing: a payment that confirmed this hold a moment ago wins over a new price.
     const latest = await getAppwriteDocument<TicketRow>(collections.rsvps, id);
@@ -368,11 +368,14 @@ export async function holdTicket(userId: string, eventId: string, expectedAmount
     }
   }
   const { amount, paymentRef } = await price();
-  const rsvp = await allocateSeat(event, eventId, userId, { status: "pending", amount, paymentStatus: "pending", ...(paymentRef ? { paymentRef } : {}) }, closes);
+  const rsvp = await allocateSeat(event, eventId, userId, { status: "pending", amount: storedAmount(amount), paymentStatus: "pending", ...(paymentRef ? { paymentRef } : {}) }, closes);
   // A concurrent request may have taken the seat with other tags: read back what was stored.
   const row = await getAppwriteDocument<TicketRow>(collections.rsvps, id);
   return row ? held(row) : { ...rsvp, refTags: paymentRef ?? "" };
 }
+
+/** The rsvps amount attribute holds at least 1 paisa: a hold a discount code made free stores no amount (null). */
+const storedAmount = (amount: number): number | undefined => amount > 0 ? amount : null as unknown as undefined;
 
 /** A hold or ticket, with the ticket type and coupon tags its paymentRef carries (server-side only). */
 export type HeldTicket = RSVP & { refTags: string };
@@ -389,7 +392,7 @@ export async function confirmFreeTicket(userId: string, eventId: string): Promis
   const row = await getAppwriteDocument<TicketRow>(collections.rsvps, id);
   if (row && isFreeWithCode(row)) return rsvpDto(row);
   const tags = ticketRefTags(row?.paymentRef);
-  if (!row || row.status !== "pending" || row.amount !== 0 || !couponIdOf(tags)) throw new HttpError(409, "NOT_FREE", "This ticket isn’t free. Check the price and confirm again.");
+  if (!row || row.status !== "pending" || row.amount || !couponIdOf(tags)) throw new HttpError(409, "NOT_FREE", "This ticket isn’t free. Check the price and confirm again.");
   if (holdEnded(row)) throw new HttpError(409, "HOLD_ENDED", "Your seat hold ran out. Apply the code again to book.");
   const changes = { status: "confirmed", paymentStatus: "paid", paymentRef: `${FREE_COUPON_REF}${tags}`.slice(0, 128) } as const;
   await updateAppwriteDocument(collections.rsvps, id, changes);

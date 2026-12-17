@@ -353,7 +353,7 @@ test("a 100% code books the ticket with no payment, counts against its limit, an
   assert.ok("free" in result && result.free, "no PayU form: the ticket is confirmed");
   assert.deepEqual({ status: result.rsvp.status, amount: result.rsvp.amount, paymentStatus: result.rsvp.paymentStatus }, { status: "confirmed", amount: 0, paymentStatus: "paid" });
   const row = ticketRow("paid")!;
-  assert.deepEqual({ status: row.status, amount: row.amount, paymentStatus: row.paymentStatus, paymentRef: row.paymentRef }, { status: "confirmed", amount: 0, paymentStatus: "paid", paymentRef: `coupon;c=${coupon.id}` });
+  assert.deepEqual({ status: row.status, amount: row.amount, paymentStatus: row.paymentStatus, paymentRef: row.paymentRef }, { status: "confirmed", amount: null, paymentStatus: "paid", paymentRef: `coupon;c=${coupon.id}` }, "stored with no amount: the attribute's minimum is 1 paisa");
   assert.equal(participation.isFreeWithCode(row as never), true);
   await assert.rejects(participation.quoteTicketCoupon(other.id, "paid", "COMP"), { code: "COUPON_USED_UP" }, "the free ticket uses the code up");
   await assert.rejects(start({ amount: 0, coupon: "COMP" } as never), { code: "TICKET_PAID" }, "booking again changes nothing");
