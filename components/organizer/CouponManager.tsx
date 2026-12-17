@@ -18,9 +18,14 @@ interface Props {
   initialCoupons: EditableCoupon[];
 }
 
-/** The ticket price with a code, as the server prices it: percent discounts round to whole rupees. */
+/** The ticket price with a code, as the server prices it: percent discounts round to whole rupees, and never below free. */
 function discounted(price: number, kind: "percent" | "flat", value: number): number {
-  return price - (kind === "percent" ? Math.round(price * value / 10000) * 100 : value * 100);
+  return Math.max(0, price - (kind === "percent" ? Math.round(price * value / 10000) * 100 : value * 100));
+}
+
+/** The price a code leaves: "Free" when it takes the whole price off (the ticket is booked with no payment). */
+function finalLabel(amount: number): string {
+  return amount === 0 ? "Free" : amount < 100 ? "too large" : formatInr(amount);
 }
 
 /** A paid session's discount codes: create, pause, resume and delete them without editing the session. */
@@ -128,7 +133,7 @@ export function CouponManager({ eventId, ticketPaise, initialCoupons }: Props) {
           </label>
         </div>
       </fieldset>
-      <p className="text-sm text-text-secondary">{formatInr(price)} → <span className={`font-mono font-bold ${preview !== null && preview < 100 ? "text-rose-200" : "text-white"}`}>{preview === null ? "—" : preview < 100 ? "too large" : formatInr(preview)}</span></p>
+      <p className="text-sm text-text-secondary">{formatInr(price)} → <span className={`font-mono font-bold ${preview !== null && preview > 0 && preview < 100 ? "text-rose-200" : preview === 0 ? "text-velocity" : "text-white"}`}>{preview === null ? "—" : finalLabel(preview)}</span></p>
       <button type="submit" disabled={pending === "create" || coupons.length >= MAX_COUPONS_PER_EVENT} className="button-primary w-full">{pending === "create" ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <TicketPercent className="h-4 w-4" aria-hidden="true" />}Create code</button>
       {error && <p role="alert" className="rounded-lg border border-rose-400/60 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}
     </form>
@@ -146,7 +151,7 @@ export function CouponManager({ eventId, ticketPaise, initialCoupons }: Props) {
               <div className="min-w-0">
                 <p className="font-mono text-lg font-bold text-white">{coupon.code}</p>
                 <p className="mt-0.5 text-xs text-text-secondary">
-                  {coupon.kind === "percent" ? `${coupon.value}% off` : `${formatInr(coupon.value * 100)} off`} · {final >= 100 ? formatInr(final) : "too large"} · used {coupon.uses}{coupon.maxUses ? `/${coupon.maxUses}` : ""}{coupon.expiresAt ? ` · until ${dateFormatter.format(new Date(coupon.expiresAt))}` : ""}
+                  {coupon.kind === "percent" ? `${coupon.value}% off` : `${formatInr(coupon.value * 100)} off`} · {finalLabel(final)} · used {coupon.uses}{coupon.maxUses ? `/${coupon.maxUses}` : ""}{coupon.expiresAt ? ` · until ${dateFormatter.format(new Date(coupon.expiresAt))}` : ""}
                 </p>
               </div>
               <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${status === "Active" ? "bg-velocity/15 text-velocity" : "border border-border-subtle text-text-secondary"}`}>{status}</span>

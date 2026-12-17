@@ -88,7 +88,9 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, amoun
   const nextFriendKey = useRef(0);
   const friendCount = friends ? friendRows.length : 0;
   const total = amount === undefined ? undefined : amount + friendCount * (friends?.price ?? 0);
-  const payLabel = total === undefined ? priceLabel : formatInr(total);
+  // A code that takes the whole price off (and no friends to pay for): nothing to pay, the ticket is booked.
+  const free = total === 0;
+  const payLabel = total === undefined ? priceLabel : free ? "Free" : formatInr(total);
   function addFriend(): void {
     if (!friends || friendRows.length >= friends.max) return;
     nextFriendKey.current += 1;
@@ -293,7 +295,7 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, amoun
               ? <button type="button" onClick={addFriend} disabled={pending} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-velocity hover:text-velocity-glow"><Plus className="h-4 w-4" aria-hidden="true" />Add a friend</button>
               : <p className="text-xs text-text-secondary">You can bring up to {friends.max} friends.</p>}
           </fieldset>}
-          <p className="text-xs text-text-secondary">By {whatsapp ? "booking" : "paying"}, you agree to the <a href="/terms" target="_blank" className="font-semibold text-velocity underline">Terms</a> and <a href="/refund-policy" target="_blank" className="font-semibold text-velocity underline">Refund Policy</a>.</p>
+          <p className="text-xs text-text-secondary">By {whatsapp || free ? "booking" : "paying"}, you agree to the <a href="/terms" target="_blank" className="font-semibold text-velocity underline">Terms</a> and <a href="/refund-policy" target="_blank" className="font-semibold text-velocity underline">Refund Policy</a>.</p>
           {error && <p ref={serverErrorRef} role="alert" className="field-nudge rounded-lg border border-rose-400/60 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}
         </div>
         <div className="filter-dialog-actions flex flex-wrap gap-3 border-t border-border-subtle p-4 sm:p-6">
@@ -301,7 +303,7 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, amoun
           <button type="button" onClick={onClose} className="button-secondary">Not now</button>
           <button type="submit" disabled={pending || applying} className="button-primary flex-1">
             {(pending || applying) && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
-            {whatsapp ? "Confirm my spot" : `Pay ${payLabel}`}
+            {whatsapp ? "Confirm my spot" : free ? "Get my free ticket" : `Pay ${payLabel}`}
           </button>
         </div>
       </form>

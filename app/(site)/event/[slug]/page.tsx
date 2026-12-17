@@ -81,7 +81,7 @@ export default async function EventPage({ params, searchParams }: Props) {
   const ticket: BookedTicket | null = rsvp?.status === "confirmed" ? {
     eventId: event.id, eventSlug: event.slug, title: event.title, date: event.date, dateLabel: formatDate(event.date), startTime: event.startTime, endTime: event.endTime,
     venueName: event.venueName, sector: event.sector, communityName: event.communityName, category: event.category, image: event.coverImageUrl ?? event.imageUrl,
-    seatNumber: rsvp.seatNumber, kind: rsvp.paymentStatus === "gift" ? "gift" : rsvp.paymentStatus === "paid" ? "paid" : "reserved", priceLabel: rsvp.amount ? formatInr(rsvp.amount) : pricing.label,
+    seatNumber: rsvp.seatNumber, kind: rsvp.paymentStatus === "gift" ? "gift" : rsvp.paymentStatus === "paid" ? (rsvp.amount === 0 ? "free" : "paid") : "reserved", priceLabel: rsvp.amount ? formatInr(rsvp.amount) : pricing.label,
     holder: rsvp.whatsapp?.name || viewer?.name || undefined, whatsapp: rsvp.whatsapp?.phone, countdown: seeYouLabel(event.date, event.startTime),
   } : null;
   const account = { savedPhone, savedName: viewer?.name || undefined, accountEmail: viewer?.email || undefined };

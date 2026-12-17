@@ -219,7 +219,17 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
         router.push(loginUrl({ book: true }));
         return;
       }
-      const data = await response.json().catch(() => null) as { action?: string; fields?: Record<string, string>; error?: string; code?: string } | null;
+      const data = await response.json().catch(() => null) as { action?: string; fields?: Record<string, string>; free?: boolean; error?: string; code?: string } | null;
+      // A code took the whole price off: the ticket is already confirmed, so the page celebrates it like a booked spot.
+      if (response.ok && data?.free) {
+        await refreshParticipation();
+        startNavigation(() => {
+          setCheckoutOpen(false);
+          setPending(false);
+          router.replace(`${window.location.pathname}?booked=1`, { scroll: false });
+        });
+        return;
+      }
       if (!response.ok || !data?.action || !data.fields) {
         if (data?.code === "PRICE_CHANGED") router.refresh();
         // The code stopped working (expired or used up) since it was applied: pay without it, or try another.
@@ -283,7 +293,7 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
       if (response.status === 401) { router.push(loginUrl({ book: true })); return { error: "Sign in to use a discount code" }; }
       const data = await response.json().catch(() => null) as (Partial<AppliedCoupon> & { error?: string }) | null;
       if (!response.ok || !data?.code || typeof data.amount !== "number") return { error: data?.error || "That discount code couldn’t be applied" };
-      const applied = { code: data.code, amount: data.amount, label: data.label ?? "Discount", priceLabel: data.priceLabel ?? formatInr(data.amount) };
+      const applied = { code: data.code, amount: data.amount, label: data.label ?? "Discount", priceLabel: data.amount === 0 ? "Free" : data.priceLabel ?? formatInr(data.amount) };
       setCoupon(applied);
       return { error: null, coupon: applied };
     } catch {

@@ -12,12 +12,13 @@ import { couponIdOf } from "@/lib/coupons";
 import { tierIdOf } from "@/lib/ticket-tiers";
 import { claimOnce } from "@/lib/metrics";
 import { cleanFriends, friendsSchema, holdFriendsForPayment } from "@/lib/services/friends";
-import { confirmFriendSeats, confirmTicketPayment, documentIdSchema, friendSeatsForPayment, getTicketEvent, getUserRsvp, holdTicket, reserveTicket, type RSVP } from "@/lib/services/participation";
+import { confirmFreeTicket, confirmFriendSeats, confirmTicketPayment, documentIdSchema, friendSeatsForPayment, getTicketEvent, getUserRsvp, holdTicket, reserveTicket, type RSVP } from "@/lib/services/participation";
 
 /** `amount` (paise) is the price the member confirmed: the page price for a new ticket, the issued price for a held one. */
 export const ticketPaymentInputSchema = z.object({
   eventId: documentIdSchema,
-  amount: z.number().int().positive().max(MAX_TICKET_RUPEES * 100),
+  /** 0 only with a code that takes the whole price off: the ticket is then confirmed without PayU. */
+  amount: z.number().int().nonnegative().max(MAX_TICKET_RUPEES * 100),
   phone: z.string().trim().max(20),
   /** A discount code the member applied; the amount is then the discounted price. */
   coupon: z.string().trim().max(40).optional(),
@@ -25,7 +26,7 @@ export const ticketPaymentInputSchema = z.object({
   tier: z.string().regex(/^[a-z0-9]{6}$/).optional(),
   /** Friends the member pays for with their own ticket (lib/services/friends.ts), each at the type's full price. */
   friends: friendsSchema.optional(),
-}).strict();
+}).strict().refine(input => input.amount > 0 || Boolean(input.coupon), { message: "Enter the ticket price", path: ["amount"] });
 
 export const PAYU_RETURN_PATH = "/api/payments/payu/return";
 
@@ -35,23 +36,38 @@ export const PAYU_RETURN_PATH = "/api/payments/payu/return";
  * (settlePayuTransaction). A hold is charged at the price it was taken at; one left unpaid runs out
  * and its seat can go to someone else.
  */
-export async function startTicketPayment(user: Pick<AuthUser, "id" | "name" | "email">, input: z.infer<typeof ticketPaymentInputSchema>, origin: string): Promise<PayuCheckoutForm> {
-  assertPayuConfigured();
+/** A ticket a discount code made free, confirmed without PayU: the page shows it as booked. */
+export interface FreeTicketResult { free: true; rsvp: RSVP }
+
+export async function startTicketPayment(user: Pick<AuthUser, "id" | "name" | "email">, input: z.infer<typeof ticketPaymentInputSchema>, origin: string): Promise<PayuCheckoutForm | FreeTicketResult> {
+  // A code that makes the ticket free needs no gateway, unless friends are paid for with it.
+  const mayBeFree = input.amount === 0;
+  const paysFriends = Boolean(input.friends?.length);
+  if (!mayBeFree || paysFriends) assertPayuConfigured();
   const phone = normalizeIndianMobile(input.phone);
   if (!phone) throw new HttpError(400, "PHONE_INVALID", "Enter a 10-digit Indian mobile number");
   const event = await getTicketEvent(input.eventId);
   if (event.demo) throw new HttpError(409, "DEMO_EVENT", "This is a demo listing, so it can’t take a payment");
   // Before holding a seat for a payment PayU would refuse.
-  assertPayableEmail(user.email);
+  if (!mayBeFree || paysFriends) assertPayableEmail(user.email);
   const friends = cleanFriends(input.friends ?? [], phone);
   const ticket = await holdTicket(user.id, input.eventId, input.amount, input.coupon || undefined, input.tier);
-  if (!ticket.amount) throw new HttpError(409, "NO_TICKET_DUE", "You already have a free RSVP for this event");
-  if (ticket.paymentStatus === "paid") throw new HttpError(409, "TICKET_PAID", "Your ticket is already paid for");
+  if (ticket.paymentStatus === "paid") throw new HttpError(409, "TICKET_PAID", ticket.amount === 0 ? "You already have a ticket for this event" : "Your ticket is already paid for");
+  // A ticket priced at nothing by a discount code is confirmed now; any other ticket without a price is a free RSVP.
+  // (A hold shows no amount when it is 0; its coupon tag says a code priced it.)
+  const free = !ticket.amount && ticket.status === "pending" && Boolean(couponIdOf(ticket.refTags));
+  if (!ticket.amount && !free) throw new HttpError(409, "NO_TICKET_DUE", "You already have a free RSVP for this event");
+  let member: RSVP | null = null;
+  if (free) {
+    // Its confirmation email comes from the booking-notices sweep, like any other free booking.
+    member = await confirmFreeTicket(user.id, input.eventId);
+    if (!friends.length) return { free: true, rsvp: member };
+  }
   const txnid = newTxnId();
   // The friends' seats are held with this payment's ID, so settling it confirms them with the member's ticket.
   const friendsTotal = await holdFriendsForPayment(user.id, input.eventId, friends, txnid, tierIdOf(ticket.refTags));
   return payuCheckoutForm({
-    txnid, amount: ticket.amount + friendsTotal, productinfo: friends.length ? `${event.title} x ${friends.length + 1}` : event.title, firstname: user.name, email: user.email, phone,
+    txnid, amount: (free ? 0 : ticket.amount!) + friendsTotal, productinfo: friends.length ? `${event.title} x ${friends.length + 1}` : event.title, firstname: user.name, email: user.email, phone,
     returnUrl: `${origin}${PAYU_RETURN_PATH}`, eventId: input.eventId, userId: user.id,
     tierId: tierIdOf(ticket.refTags), couponId: couponIdOf(ticket.refTags),
   });
@@ -108,7 +124,9 @@ export async function settlePayuTransaction(txnid: string): Promise<{ outcome: P
     // A payment can cover friends' tickets too: their held prices come off before the member's ticket is matched.
     const friends = await friendSeatsForPayment(eventId, userId, txnid, paymentRef);
     const friendsTotal = friends.reduce((sum, seat) => sum + (seat.amount ?? 0), 0);
-    const ticket = await confirmTicketPayment(eventId, userId, transaction.amount - friendsTotal, paymentRef, transaction.tags);
+    // Nothing left for the member's own ticket: a discount code made it free and it was confirmed when the payment started.
+    const own = transaction.amount - friendsTotal;
+    const ticket = own === 0 && before?.status === "confirmed" && before.amount === 0 ? before : await confirmTicketPayment(eventId, userId, own, paymentRef, transaction.tags);
     if (friends.length) await confirmFriendSeats(eventId, userId, txnid, paymentRef);
     // The ticket email goes once, when this payment first confirms it (the return page and webhook both settle).
     // The return page and the webhook can settle at the same moment: a one-time marker lets only one send it.

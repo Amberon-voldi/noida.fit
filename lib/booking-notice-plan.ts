@@ -24,7 +24,8 @@ export interface BookingNoticePlan {
 }
 
 export function ticketVariant(row: Pick<PlanTicketRow, "amount" | "paymentStatus">): TicketVariant {
-  if (row.paymentStatus === "paid") return "paid";
+  // Paid with nothing to pay: a discount code took the whole price off, so it reads as a free booking.
+  if (row.paymentStatus === "paid") return row.amount ? "paid" : "free";
   return row.amount && row.amount > 0 ? "spot" : "free";
 }
 

@@ -16,7 +16,11 @@ export type { CouponInput, EditableCoupon, StoredCoupon } from "@/lib/coupon-sch
  * which is what usage limits count.
  */
 
-/** The cheapest a discounted ticket can be (paise): PayU can't take less, and a free spot is an RSVP. */
+/**
+ * The cheapest a discounted ticket can be (paise) and still go through PayU, which can't take less. A code
+ * that takes the whole price off (100%, or a flat amount at least the price) makes the ticket free instead:
+ * it is confirmed without a payment (confirmFreeTicket in lib/services/participation.ts).
+ */
 export const MIN_DISCOUNTED_PAISE = 100;
 
 
@@ -109,13 +113,17 @@ export function quoteCoupon(coupons: StoredCoupon[], typed: string, price: numbe
   if (coupon.maxUses !== undefined && (uses.get(coupon.id) ?? 0) >= coupon.maxUses) throw new HttpError(409, "COUPON_USED_UP", "That discount code has been fully used");
   const amount = discountedPrice(price, coupon);
   const discount = price - amount;
-  if (amount < MIN_DISCOUNTED_PAISE) throw new HttpError(409, "COUPON_TOO_LARGE", "That discount code can’t be used for this ticket");
+  // Free (0) is fine; a few paise left over is not, as PayU can't take it. Prices are whole rupees, so this is a safeguard.
+  if (amount > 0 && amount < MIN_DISCOUNTED_PAISE) throw new HttpError(409, "COUPON_TOO_LARGE", "That discount code can’t be used for this ticket");
   return { couponId: coupon.id, code: parsed.data, amount, discount, label: coupon.kind === "percent" ? `${coupon.value}% off` : `${formatInr(coupon.value * 100)} off` };
 }
 
-/** A ticket's price with a coupon (paise). A percent discount is rounded to whole rupees, like ticket prices. */
+/**
+ * A ticket's price with a coupon (paise), never below free. A percent discount is rounded to whole rupees,
+ * like ticket prices; 100% off, or a flat discount at least the price, makes it 0.
+ */
 export function discountedPrice(price: number, coupon: Pick<StoredCoupon, "kind" | "value">): number {
-  return price - (coupon.kind === "percent" ? Math.round(price * coupon.value / 10000) * 100 : coupon.value * 100);
+  return Math.max(0, price - (coupon.kind === "percent" ? Math.round(price * coupon.value / 10000) * 100 : coupon.value * 100));
 }
 
 /** An event's coupons for its organizer's form: codes in plain text, with how many tickets used each. */

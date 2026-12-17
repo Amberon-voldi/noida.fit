@@ -80,7 +80,13 @@ function reset(capacity = 2) {
   rows.set("events/free", { $id: "free", slug: "free-run", title: "Free run", demo: false, ...schedule, payload: JSON.stringify({ price: "FREE" }) });
 }
 const ticketRow = (eventId: string, userId = member.id) => rows.get(`rsvps/${participation.rsvpDocumentId(eventId, userId)}`);
-const start = (input: Partial<{ eventId: string; amount: number; phone: string }> = {}, user = member) => payments.startTicketPayment(user, { eventId: "paid", amount: 19900, phone: "9876543210", ...input }, "https://noida.fit");
+/** startTicketPayment for a ticket with a price: PayU's form (a free ticket fails the test). */
+async function payForm(...args: Parameters<typeof payments.startTicketPayment>): Promise<import("../lib/payments/payu").PayuCheckoutForm> {
+  const result = await payments.startTicketPayment(...args);
+  assert.ok(!("free" in result), "expected a PayU form, got a free ticket");
+  return result;
+}
+const start = (input: Partial<{ eventId: string; amount: number; phone: string }> = {}, user = member) => payForm(user, { eventId: "paid", amount: 19900, phone: "9876543210", ...input }, "https://noida.fit");
 const captured = (fields: Record<string, string>, overrides: Record<string, unknown> = {}) => ({ mihpayid: "403993715531", status: "success", unmappedstatus: "captured", amt: "199.00", udf1: fields.udf1, udf2: fields.udf2, udf3: fields.udf3, udf4: fields.udf4, udf5: fields.udf5, ...overrides });
 
 /** What PayU posts back for a request form, signed with the documented response hash. */
@@ -304,7 +310,7 @@ test("a discount code is stored encrypted, quoted by the server and charged on P
   const quote = await participation.quoteTicketCoupon(member.id, "paid", " early20 ");
   assert.deepEqual({ code: quote.code, amount: quote.amount, discount: quote.discount, label: quote.label }, { code: "EARLY20", amount: 15900, discount: 4000, label: "20% off" });
   await assert.rejects(start({ amount: 19900, coupon: "EARLY20" } as never), { code: "PRICE_CHANGED" }, "the amount must be the discounted price");
-  const { fields } = await payments.startTicketPayment(member, { eventId: "paid", amount: 15900, phone: "9876543210", coupon: "early20" }, "https://noida.fit");
+  const { fields } = await payForm(member, { eventId: "paid", amount: 15900, phone: "9876543210", coupon: "early20" }, "https://noida.fit");
   assert.equal(fields.amount, "159.00");
   assert.equal(ticketRow("paid")!.amount, 15900);
   assert.equal(ticketRow("paid")!.paymentRef, `;c=${coupon.id}`);
@@ -315,7 +321,7 @@ test("a discount code is stored encrypted, quoted by the server and charged on P
   assert.deepEqual(await payments.settlePayuTransaction(fields.txnid), { outcome: "paid", eventId: "paid" }, "settling again is a no-op");
 });
 
-test("a discount code is refused when unknown, expired, used up or larger than the ticket", async t => {
+test("a discount code is refused when unknown, expired or used up; one that covers the whole price makes the ticket free", async t => {
   t.mock.method(console, "info", () => {}); reset(5);
   await withCoupons([
     { code: "ONCE", kind: "flat", value: 50, maxUses: 1 },
@@ -325,10 +331,10 @@ test("a discount code is refused when unknown, expired, used up or larger than t
   ]);
   await assert.rejects(participation.quoteTicketCoupon(member.id, "paid", "NOPE"), { code: "COUPON_INVALID" });
   await assert.rejects(participation.quoteTicketCoupon(member.id, "paid", "OLD"), { code: "COUPON_EXPIRED" });
-  await assert.rejects(participation.quoteTicketCoupon(member.id, "paid", "HUGE"), { code: "COUPON_TOO_LARGE" });
-  await assert.rejects(participation.quoteTicketCoupon(member.id, "paid", "ALL"), { code: "COUPON_TOO_LARGE" });
+  assert.deepEqual(await participation.quoteTicketCoupon(member.id, "paid", "HUGE").then(quote => [quote.amount, quote.discount]), [0, 19900], "a flat code at least the price makes it free");
+  assert.deepEqual(await participation.quoteTicketCoupon(member.id, "paid", "ALL").then(quote => [quote.amount, quote.label]), [0, "100% off"]);
   // Holding with ONCE uses it up for everyone else, while the hold runs; the holder can re-apply it.
-  await payments.startTicketPayment(member, { eventId: "paid", amount: 14900, phone: "9876543210", coupon: "ONCE" }, "https://noida.fit");
+  await payForm(member, { eventId: "paid", amount: 14900, phone: "9876543210", coupon: "ONCE" }, "https://noida.fit");
   await assert.rejects(participation.quoteTicketCoupon(other.id, "paid", "ONCE"), { code: "COUPON_USED_UP" });
   assert.equal((await participation.quoteTicketCoupon(member.id, "paid", "ONCE")).amount, 14900);
   // Once the hold runs out unpaid, the code is free again.
@@ -337,13 +343,34 @@ test("a discount code is refused when unknown, expired, used up or larger than t
   await assert.rejects(participation.quoteTicketCoupon(member.id, "free", "ONCE"), { code: "COUPON_INVALID" });
 });
 
+test("a 100% code books the ticket with no payment, counts against its limit, and can't be used for nothing twice", async t => {
+  t.mock.method(console, "info", () => {}); reset(5);
+  const [coupon] = await withCoupons([{ code: "COMP", kind: "percent", value: 100, maxUses: 1 }]);
+  await assert.rejects(start({ amount: 0 }), "no price without a code");
+  await assert.rejects(start({ amount: 0, coupon: "NOPE" } as never), { code: "COUPON_INVALID" });
+  await assert.rejects(start({ amount: 19900, coupon: "COMP" } as never), { code: "PRICE_CHANGED" }, "the amount must be the free price");
+  const result = await payments.startTicketPayment(member, { eventId: "paid", amount: 0, phone: "9876543210", coupon: "comp" }, "https://noida.fit");
+  assert.ok("free" in result && result.free, "no PayU form: the ticket is confirmed");
+  assert.deepEqual({ status: result.rsvp.status, amount: result.rsvp.amount, paymentStatus: result.rsvp.paymentStatus }, { status: "confirmed", amount: 0, paymentStatus: "paid" });
+  const row = ticketRow("paid")!;
+  assert.deepEqual({ status: row.status, amount: row.amount, paymentStatus: row.paymentStatus, paymentRef: row.paymentRef }, { status: "confirmed", amount: 0, paymentStatus: "paid", paymentRef: `coupon;c=${coupon.id}` });
+  assert.equal(participation.isFreeWithCode(row as never), true);
+  await assert.rejects(participation.quoteTicketCoupon(other.id, "paid", "COMP"), { code: "COUPON_USED_UP" }, "the free ticket uses the code up");
+  await assert.rejects(start({ amount: 0, coupon: "COMP" } as never), { code: "TICKET_PAID" }, "booking again changes nothing");
+  assert.deepEqual(await participation.getUserRsvp("paid", member.id).then(rsvp => [rsvp?.status, rsvp?.amount]), ["confirmed", 0]);
+  // Only a hold a code priced at nothing is confirmed for free.
+  reset(5); await withCoupons([{ code: "COMP", kind: "percent", value: 100 }]);
+  await start();
+  await assert.rejects(participation.confirmFreeTicket(member.id, "paid"), { code: "NOT_FREE" }, "a full-price hold isn't free");
+});
+
 test("applying a code to a running hold re-prices it on the same seat; a lapsed coupon hold is priced afresh", async t => {
   t.mock.method(console, "info", () => {}); reset();
   const [coupon] = await withCoupons([{ code: "FIFTY", kind: "flat", value: 50 }]);
   await start();
   assert.equal(ticketRow("paid")!.amount, 19900);
   const seat = ticketRow("paid")!.seatNumber;
-  assert.equal((await payments.startTicketPayment(member, { eventId: "paid", amount: 14900, phone: "9876543210", coupon: "FIFTY" }, "https://noida.fit")).fields.amount, "149.00");
+  assert.equal((await payForm(member, { eventId: "paid", amount: 14900, phone: "9876543210", coupon: "FIFTY" }, "https://noida.fit")).fields.amount, "149.00");
   assert.deepEqual({ amount: ticketRow("paid")!.amount, paymentRef: ticketRow("paid")!.paymentRef, seat: ticketRow("paid")!.seatNumber }, { amount: 14900, paymentRef: `;c=${coupon.id}`, seat }, "same seat, new price");
   assert.equal((await start({ amount: 14900 })).fields.amount, "149.00", "a running hold keeps its discounted price");
   ticketRow("paid")!.createdAt = new Date(Date.now() - 31 * 60_000).toISOString();
@@ -364,7 +391,7 @@ test("a paused code is refused, and percent discounts round to whole rupees", as
 function withTiers(coupons: Record<string, unknown>[] = []) {
   rows.get("events/paid")!.payload = JSON.stringify({ price: "₹249", tiers: [{ id: "gen001", name: "General", price: 249 }, { id: "full01", name: "Full experience", price: 499, description: "Includes laser tag" }], coupons });
 }
-const startTier = (amount: number, tier?: string, extra: Record<string, unknown> = {}, user = member) => payments.startTicketPayment(user, { eventId: "paid", amount, phone: "9876543210", ...(tier ? { tier } : {}), ...extra } as never, "https://noida.fit");
+const startTier = (amount: number, tier?: string, extra: Record<string, unknown> = {}, user = member) => payForm(user, { eventId: "paid", amount, phone: "9876543210", ...(tier ? { tier } : {}), ...extra } as never, "https://noida.fit");
 
 test("a ticket type is charged its own price, and picking another type re-prices the held seat", async t => {
   t.mock.method(console, "info", () => {}); reset();
@@ -381,7 +408,7 @@ test("a ticket type is charged its own price, and picking another type re-prices
   assert.equal((await startTier(24900, undefined, {}, other)).fields.amount, "249.00");
   assert.equal(ticketRow("paid", other.id)!.paymentRef, ";t=gen001");
   rows.get("events/free")!.payload = JSON.stringify({ price: "FREE" });
-  await assert.rejects(payments.startTicketPayment(member, { eventId: "free", amount: 100, phone: "9876543210", tier: "gen001" } as never, "https://noida.fit"), { code: "PRICE_CHANGED" });
+  await assert.rejects(payForm(member, { eventId: "free", amount: 100, phone: "9876543210", tier: "gen001" } as never, "https://noida.fit"), { code: "PRICE_CHANGED" });
 });
 
 test("a discount code applies to the chosen type, and the paid ticket keeps its type and code", async t => {
@@ -445,6 +472,6 @@ test("the payment names the ticket type and coupon it was priced for, and a held
 
 test("an email PayU can't take is refused before any seat is held", async t => {
   t.mock.method(console, "info", () => {}); reset();
-  await assert.rejects(payments.startTicketPayment({ ...other, email: "a b@example.test" }, { eventId: "paid", amount: 19900, phone: "9876543210" }, "https://noida.fit"), { code: "EMAIL_UNSUPPORTED" });
+  await assert.rejects(payForm({ ...other, email: "a b@example.test" }, { eventId: "paid", amount: 19900, phone: "9876543210" }, "https://noida.fit"), { code: "EMAIL_UNSUPPORTED" });
   assert.equal(ticketRow("paid", other.id), undefined);
 });

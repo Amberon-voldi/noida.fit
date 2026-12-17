@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     const input = await readJson(request, inputSchema);
     if ((await getTicketEvent(input.eventId)).demo) throw new HttpError(409, "DEMO_EVENT", "This is a demo listing, so it can’t take a payment");
     const quote = await quoteTicketCoupon(user.id, input.eventId, input.code, input.tier);
-    return jsonOk({ code: quote.code, amount: quote.amount, discount: quote.discount, label: quote.label, priceLabel: formatInr(quote.amount) });
+    return jsonOk({ code: quote.code, amount: quote.amount, discount: quote.discount, label: quote.label, priceLabel: quote.amount === 0 ? "Free" : formatInr(quote.amount) });
   } catch (error) {
     return jsonError(error, "The discount code could not be checked");
   }

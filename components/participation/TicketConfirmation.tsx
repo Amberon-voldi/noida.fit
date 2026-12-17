@@ -24,8 +24,8 @@ export interface BookedTicket {
   category?: string;
   image?: string;
   seatNumber?: number;
-  /** "paid" shows the price stamped PAID; "gift" stamps it GIFTED; "reserved" (booked to pay on WhatsApp) stamps it CONFIRMED. */
-  kind: "paid" | "gift" | "reserved";
+  /** "paid" shows the price stamped PAID; "gift" stamps it GIFTED; "free" (a discount code took the whole price off) stamps it FREE WITH CODE; "reserved" (booked to pay on WhatsApp) stamps it CONFIRMED. */
+  kind: "paid" | "gift" | "free" | "reserved";
   /** The price, e.g. "₹99". */
   priceLabel?: string;
   /** A reserved spot's WhatsApp number, where its payment link goes. */
@@ -113,7 +113,7 @@ export function downloadTicketCalendar(ticket: BookedTicket): boolean {
 
 /** The printed ticket: the session up top, a tear-off stub with the holder below. `qr` replaces the stub's barcode with a real check-in QR. */
 export function TicketCard({ ticket, qr }: { ticket: BookedTicket; qr?: ReactNode }) {
-  const stamp = ticket.kind === "gift" ? "Gifted" : ticket.kind === "reserved" ? "Confirmed" : `${ticket.priceLabel ?? ""} paid`.trim();
+  const stamp = ticket.kind === "gift" ? "Gifted" : ticket.kind === "free" ? "Free with code" : ticket.kind === "reserved" ? "Confirmed" : `${ticket.priceLabel ?? ""} paid`.trim();
   return <>
     <article className={qr ? "ticket ticket-pass" : "ticket"} aria-label={`Your ticket for ${ticket.title}`}>
       <div className="ticket-main">
@@ -278,7 +278,7 @@ export function TicketConfirmation({ ticket, open = true, onClose, clearParam, g
         </div>
       </> : <>
         <h2 id={titleId} className="ticket-headline">You’re <span>in!</span></h2>
-        <p className="ticket-lede">{ticket.kind === "gift" ? "Your gifted spot is confirmed." : "Payment received. Your ticket is confirmed."} {ticket.countdown}.</p>
+        <p className="ticket-lede">{ticket.kind === "gift" ? "Your gifted spot is confirmed." : ticket.kind === "free" ? "Your discount code covered it. Your ticket is confirmed." : "Payment received. Your ticket is confirmed."} {ticket.countdown}.</p>
       </>}
 
       <TicketCard ticket={ticket} />

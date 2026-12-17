@@ -12,7 +12,7 @@ import { HttpError } from "@/lib/http";
 import { formatInr, MAX_TICKET_RUPEES, parseEventPrice, ticketHoldEndsAt } from "@/lib/pricing";
 import { bookingCloseTime } from "@/lib/booking-window";
 import { couponIdOf, couponTag, couponUses, discountedPrice, quoteCoupon, storedCouponsOf, type CouponQuote } from "@/lib/coupons";
-import { ticketRefTags, tierIdOf, tiersOf, tierTag } from "@/lib/ticket-tiers";
+import { FREE_COUPON_REF, ticketRefTags, tierIdOf, tiersOf, tierTag } from "@/lib/ticket-tiers";
 import type { AuthUser } from "@/lib/auth";
 import { getAdminServices } from "@/lib/appwrite/server";
 import { clubOrganizerIds, organizerIdsOf } from "@/lib/services/organizers";
@@ -92,11 +92,16 @@ export function whatsappContactOf(paymentRef: string | undefined): { name: strin
 }
 
 /** Explicit field selection keeps DB metadata and future private attributes out of API DTOs. */
+/** A paid event's ticket that a discount code made free (100% off): confirmed with nothing to pay. */
+export const isFreeWithCode = (row: { status: string; paymentStatus?: string; paymentRef?: string }) =>
+  row.status === "confirmed" && row.paymentStatus === "paid" && Boolean(row.paymentRef?.startsWith(`${FREE_COUPON_REF};`));
 const rsvpDto = (r: AppwriteDocument<TicketRow>): RSVP => {
   const whatsapp = r.amount ? whatsappContactOf(r.paymentRef) : undefined;
   return {
     id: r.$id, eventId: r.eventId, userId: r.userId, status: r.status, seatNumber: r.seatNumber, createdAt: r.createdAt,
-    ...(r.amount ? { amount: r.amount, paymentStatus: r.paymentStatus === "paid" ? "paid" as const : "pending" as const, ...(whatsapp ? { whatsapp } : {}) } : r.paymentStatus === "gift" ? { paymentStatus: "gift" as const } : {}),
+    ...(r.amount ? { amount: r.amount, paymentStatus: r.paymentStatus === "paid" ? "paid" as const : "pending" as const, ...(whatsapp ? { whatsapp } : {}) }
+      : isFreeWithCode(r) ? { amount: 0, paymentStatus: "paid" as const }
+      : r.paymentStatus === "gift" ? { paymentStatus: "gift" as const } : {}),
     ...(tierIdOf(r.paymentRef) ? { ticketTier: tierIdOf(r.paymentRef) } : {}),
   };
 };
@@ -372,6 +377,24 @@ export async function holdTicket(userId: string, eventId: string, expectedAmount
 /** A hold or ticket, with the ticket type and coupon tags its paymentRef carries (server-side only). */
 export type HeldTicket = RSVP & { refTags: string };
 const held = (row: AppwriteDocument<TicketRow>): HeldTicket => ({ ...rsvpDto(row), refTags: ticketRefTags(row.paymentRef) });
+
+/**
+ * Confirms a hold that a discount code priced at nothing (100% off, or a flat amount at least the price):
+ * there is nothing for PayU to take, so the ticket is issued here. Only a hold holdTicket priced with a
+ * coupon qualifies, and only while it runs; its paymentRef becomes "coupon;t=<type>;c=<coupon>", so the
+ * coupon keeps counting against its usage limit and the guest list shows the type. Idempotent.
+ */
+export async function confirmFreeTicket(userId: string, eventId: string): Promise<RSVP> {
+  const id = rsvpDocumentId(documentIdSchema.parse(eventId), documentIdSchema.parse(userId));
+  const row = await getAppwriteDocument<TicketRow>(collections.rsvps, id);
+  if (row && isFreeWithCode(row)) return rsvpDto(row);
+  const tags = ticketRefTags(row?.paymentRef);
+  if (!row || row.status !== "pending" || row.amount !== 0 || !couponIdOf(tags)) throw new HttpError(409, "NOT_FREE", "This ticket isn’t free. Check the price and confirm again.");
+  if (holdEnded(row)) throw new HttpError(409, "HOLD_ENDED", "Your seat hold ran out. Apply the code again to book.");
+  const changes = { status: "confirmed", paymentStatus: "paid", paymentRef: `${FREE_COUPON_REF}${tags}`.slice(0, 128) } as const;
+  await updateAppwriteDocument(collections.rsvps, id, changes);
+  return rsvpDto({ ...row, ...changes });
+}
 
 /**
  * A paid event's spot booked to pay later, while online payment is off (PAID_TICKET_BOOKING): confirmed

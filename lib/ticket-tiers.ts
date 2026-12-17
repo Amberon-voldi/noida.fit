@@ -54,12 +54,14 @@ export function tierPriceLabel(tiers: TicketTier[], fallback: string): string {
   return `${Math.max(...prices) > min ? "From " : ""}${formatInr(min * 100)}`;
 }
 
-/** The tags a ticket's paymentRef carries (";t=...;c=..."), from a hold or a PayU payment only. */
+/** The tags a ticket's paymentRef carries (";t=...;c=..."), from a hold, a PayU payment or a ticket a code made free only. */
 export function ticketRefTags(paymentRef: string | undefined): string {
-  if (!paymentRef || !(paymentRef.startsWith(";") || paymentRef.startsWith("payu:"))) return "";
+  if (!paymentRef || !(paymentRef.startsWith(";") || paymentRef.startsWith("payu:") || paymentRef.startsWith(`${FREE_COUPON_REF};`))) return "";
   return /(?:;[tc]=[a-z0-9]+)+$/.exec(paymentRef)?.[0] ?? "";
 }
 export const tierTag = (id: string) => `;t=${id}`;
+/** The paymentRef of a ticket a discount code made free, before its tags: "coupon;t=<type>;c=<coupon>". */
+export const FREE_COUPON_REF = "coupon";
 export function tierIdOf(paymentRef: string | undefined): string | undefined {
   return /;t=([a-z0-9]{6})(?=;|$)/.exec(ticketRefTags(paymentRef))?.[1];
 }
