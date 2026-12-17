@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowUpRight, Check, Copy, CopyPlus, Download, Gift, LayoutDashboard, LoaderCircle, MessageCircle, Pencil, Phone, ScanLine, Search, Share2, TicketPercent, UsersRound, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, Copy, CopyPlus, Download, Gift, LayoutDashboard, LoaderCircle, MessageCircle, Pencil, Phone, ScanLine, Search, Share2, TicketPercent, UsersRound, X, type LucideIcon } from "lucide-react";
 import type { GiftLink, OrganizerAttendee, OrganizerEventSummary } from "@/types/organizer";
 import { OrganizerCheckInForm } from "@/components/participation/OrganizerCheckInForm";
 import { formatDate, SITE_CONFIG } from "@/lib/config";
@@ -25,7 +25,7 @@ const tabs: Array<{ id: DashboardTab; label: string; Icon: LucideIcon }> = [
   { id: "coupons", label: "Discount codes", Icon: TicketPercent },
 ];
 
-type Filter = "all" | "waiting" | "in" | "paid" | "due" | "gift";
+type Filter = "all" | "waiting" | "in" | "paid" | "due" | "gift" | "code";
 const timeFormatter = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
 function Stat({ label, value, detail, accent = false, percent }: { label: string; value: string; detail: string; accent?: boolean; percent?: number }) {
@@ -58,12 +58,14 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
   const showUp = summary.confirmedRsvps ? Math.round((summary.checkedIn / summary.confirmedRsvps) * 100) : 0;
   const paidCount = attendees.filter(attendee => attendee.ticket?.paid).length;
   const dueCount = attendees.filter(attendee => attendee.ticket?.paid === false).length;
+  const freeCodeCount = attendees.filter(attendee => attendee.code?.free).length;
+  const codeNames = useMemo(() => new Map(coupons.map(coupon => [coupon.id, coupon.code])), [coupons]);
   const activeGiftLinks = giftLinks?.filter(link => link.status === "active").length ?? 0;
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const digits = needle.replace(/\D/g, "");
     return attendees.filter(attendee => {
-      const match = filter === "all" ? true : filter === "in" ? attendee.checkInStatus === "checked_in" : filter === "waiting" ? attendee.checkInStatus !== "checked_in" : filter === "paid" ? attendee.ticket?.paid === true : filter === "due" ? attendee.ticket?.paid === false : Boolean(attendee.gift);
+      const match = filter === "all" ? true : filter === "in" ? attendee.checkInStatus === "checked_in" : filter === "waiting" ? attendee.checkInStatus !== "checked_in" : filter === "paid" ? attendee.ticket?.paid === true : filter === "due" ? attendee.ticket?.paid === false : filter === "code" ? Boolean(attendee.code?.free) : Boolean(attendee.gift);
       return match && (!needle || attendee.displayName.toLowerCase().includes(needle) || attendee.gift?.label?.toLowerCase().includes(needle) || (digits.length >= 3 && Boolean(attendee.guest?.phone.includes(digits) || attendee.whatsapp?.includes(digits))));
     });
   }, [attendees, filter, query]);
@@ -140,6 +142,23 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
     }
   }
 
+  const [confirmRemove, setConfirmRemove] = useState<number | null>(null);
+  /** Takes back a spot a discount code made free (e.g. a test booking): nothing was paid, so nothing is refunded. */
+  async function removeSpot(seatNumber: number): Promise<void> {
+    if (confirmRemove !== seatNumber) { setConfirmRemove(seatNumber); window.setTimeout(() => setConfirmRemove(current => current === seatNumber ? null : current), 4000); return; }
+    setConfirmRemove(null); setPaying(seatNumber); setPayError(null);
+    try {
+      const response = await fetch(`/api/organizer/events/${encodeURIComponent(event.id)}/payments`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seatNumber, remove: true }) });
+      const data = await response.json().catch(() => null) as { removed?: boolean; error?: string } | null;
+      if (!response.ok || !data?.removed) { setPayError({ seat: seatNumber, message: data?.error || "It didn’t save. Try again." }); return; }
+      router.refresh();
+    } catch {
+      setPayError({ seat: seatNumber, message: "Nothing was saved. Check the connection and try again." });
+    } finally {
+      setPaying(null);
+    }
+  }
+
   // On a phone the tab row scrolls sideways: keep the open tab in view, including a deep-linked one.
   useEffect(() => { document.getElementById(`tab-${tab}`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [tab]);
 
@@ -158,7 +177,7 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
     try { await navigator.share({ title: event.title, text: `${event.title} · ${formatDate(event.date)}, ${event.startTime}`, url: publicUrl }); } catch { /* Cancelled. */ }
   }
   function exportCsv(): void {
-    const blob = new Blob([guestListCsv(attendees)], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob([guestListCsv(attendees, undefined, codeNames)], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -173,6 +192,7 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
   if (paidCount) filters.push(["paid", `Paid ${paidCount}`]);
   if (dueCount) filters.push(["due", `Payment due ${dueCount}`]);
   if (summary.giftsClaimed) filters.push(["gift", `Gifts ${summary.giftsClaimed}`]);
+  if (freeCodeCount) filters.push(["code", `Free with code ${freeCodeCount}`]);
 
   return <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
     <Link href="/organizer" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-text-secondary hover:text-white"><ArrowLeft size={16} aria-hidden="true" />All sessions</Link>
@@ -203,7 +223,7 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Going" value={capacity === null ? String(summary.confirmedRsvps) : `${summary.confirmedRsvps} / ${capacity}`} detail={capacity === null ? "No capacity limit" : summary.capacityRemaining ? `${summary.capacityRemaining} spot${summary.capacityRemaining === 1 ? "" : "s"} left` : "Full"} percent={capacity ? (summary.confirmedRsvps / capacity) * 100 : undefined} />
         <Stat label="Checked in" value={String(summary.checkedIn)} detail={summary.confirmedRsvps ? `${showUp}% of guests` : "No guests yet"} accent percent={summary.confirmedRsvps ? showUp : undefined} />
-        {pricing.kind === "paid" || summary.revenue ? <Stat label="Ticket revenue" value={formatInr(summary.revenue)} detail={`${paidCount} paid ticket${paidCount === 1 ? "" : "s"}${dueCount ? ` · ${dueCount} payment${dueCount === 1 ? "" : "s"} due` : ""}${summary.payingNow ? ` · ${summary.payingNow} paying now` : ""}`} />
+        {pricing.kind === "paid" || summary.revenue ? <Stat label="Ticket revenue" value={formatInr(summary.revenue)} detail={`${paidCount} paid ticket${paidCount === 1 ? "" : "s"}${freeCodeCount ? ` · ${freeCodeCount} free with a code` : ""}${dueCount ? ` · ${dueCount} payment${dueCount === 1 ? "" : "s"} due` : ""}${summary.payingNow ? ` · ${summary.payingNow} paying now` : ""}`} />
           : <Stat label="Still to arrive" value={String(waiting)} detail="Free session" />}
         <Stat label="Gifted spots" value={String(summary.giftsClaimed)} detail={giftLinks === null ? "Gift links are off" : `${activeGiftLinks} active link${activeGiftLinks === 1 ? "" : "s"}`} />
       </dl>
@@ -288,13 +308,21 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
                 {attendee.guest && <span className="shrink-0 rounded-full border border-border-strong px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-text-secondary">Guest pass</span>}
               </span>
               <span className="block text-xs text-text-secondary">
-                {[attendee.seatNumber !== undefined && `Spot #${attendee.seatNumber}`, (attendee.ticket || attendee.gift) && guestTicketLabel(attendee)].filter(Boolean).join(" · ")}
+                {[attendee.seatNumber !== undefined && `Spot #${attendee.seatNumber}`, (attendee.ticket || attendee.gift || attendee.code) && guestTicketLabel(attendee, codeNames)].filter(Boolean).join(" · ")}
                 {attendee.guest && <> · <a href={`tel:+91${attendee.guest.phone}`} className="inline-flex items-center gap-1 font-medium text-velocity hover:text-velocity-glow"><Phone size={11} aria-hidden="true" />{attendee.guest.phone.replace(/^(\d{5})(\d{5})$/, "$1 $2")}</a></>}
                 {attendee.whatsapp && <> · <a href={whatsappChat({ ...attendee, whatsapp: attendee.whatsapp })} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${attendee.displayName} at ${formatIndianMobile(attendee.whatsapp)}`} className="inline-flex items-center gap-1 font-medium text-velocity hover:text-velocity-glow"><MessageCircle size={11} aria-hidden="true" />{formatIndianMobile(attendee.whatsapp)}</a></>}
               </span>
             </span>
             <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">
               {attendee.gift && <Gift size={15} className="text-velocity" aria-label="Gifted spot" />}
+              {attendee.code?.free && <span className="inline-flex items-center gap-1 rounded-full border border-velocity/50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-velocity"><TicketPercent size={11} aria-hidden="true" />Free</span>}
+              {attendee.code?.free && attendee.checkInStatus !== "checked_in" && attendee.seatNumber !== undefined && (() => {
+                const seat = attendee.seatNumber;
+                return <button type="button" onClick={() => removeSpot(seat)} disabled={paying !== null} aria-label={`Remove ${attendee.displayName}’s free spot`}
+                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-bold disabled:opacity-60 ${confirmRemove === seat ? "bg-rose-500/20 text-rose-200 ring-1 ring-rose-300" : "border border-border-strong text-text-secondary hover:text-white"}`}>
+                  {paying === seat ? <LoaderCircle size={13} className="animate-spin" aria-hidden="true" /> : <X size={13} aria-hidden="true" />}{confirmRemove === seat ? "Tap again to remove" : "Remove"}
+                </button>;
+              })()}
               {attendee.ticket && !attendee.ticket.online && attendee.seatNumber !== undefined && (() => {
                 const seat = attendee.seatNumber;
                 const paid = attendee.ticket.paid;

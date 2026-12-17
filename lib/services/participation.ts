@@ -507,6 +507,24 @@ export async function setTicketGift(operator: Pick<AuthUser, "id" | "labels">, e
   return { seatNumber, gift: true };
 }
 
+/**
+ * An event's organizer takes back a spot a discount code made free (a test booking, or a code given out by
+ * mistake): nothing was paid, so there is nothing to refund, and the code's use is freed. Never a spot
+ * someone has checked in with, and never a paid or gifted one.
+ */
+export async function removeFreeCodeTicket(operator: Pick<AuthUser, "id" | "labels">, eventId: string, seatNumber: number): Promise<{ seatNumber: number; removed: true }> {
+  const event = await getEvent(eventId, false);
+  if (!(await managesEvent(operator, { organizerIds: organizerIdsOf(event), communitySlug: event.communitySlug }))) {
+    throw new HttpError(403, "ORGANIZER_REQUIRED", "Only this session’s organizers or an administrator can update its tickets");
+  }
+  const [row] = await listAppwriteDocuments<TicketRow>(collections.rsvps, [Query.equal("eventId", event.$id), Query.equal("seatNumber", seatNumber), Query.limit(1)]);
+  if (!row || row.status !== "confirmed") throw new HttpError(404, "TICKET_NOT_FOUND", "No ticket holds that spot");
+  if (!isFreeWithCode(row)) throw new HttpError(409, "NOT_FREE_WITH_CODE", "Only a spot a discount code made free can be removed here");
+  if (await getAppwriteDocument(collections.checkins, checkInDocumentId(event.$id, row.userId))) throw new HttpError(409, "ALREADY_CHECKED_IN", "They’ve already checked in, so this spot stays");
+  await deleteIfPresent(collections.rsvps, row.$id);
+  return { seatNumber, removed: true };
+}
+
 /** Still waiting on its WhatsApp payment link: a confirmed spot booked to pay later, not yet paid. */
 const awaitingWhatsappPayment = (row: TicketRow) => row.status === "confirmed" && Boolean(row.amount) && row.paymentStatus !== "paid" ? whatsappContactOf(row.paymentRef) : undefined;
 
@@ -755,7 +773,9 @@ export async function cancelRsvp(userId: string, eventId: string): Promise<void>
   const checkedIn = await getAppwriteDocument<Row<CheckIn>>(collections.checkins, checkInDocumentId(eventId, userId));
   if (checkedIn) throw new HttpError(409, "ALREADY_CHECKED_IN", "You have already checked in to this event");
   // Deleting a paid ticket would erase the payment record; refunds go through the organizer.
-  if ((await getUserRsvp(eventId, userId))?.paymentStatus === "paid") {
+  // A ticket a discount code made free took no money, so it can be given back (and the code's use with it).
+  const row = await getAppwriteDocument<TicketRow>(collections.rsvps, rsvpDocumentId(eventId, userId));
+  if (row?.paymentStatus === "paid" && !isFreeWithCode(row)) {
     throw new HttpError(409, "TICKET_PAID", "This ticket is paid for. Contact the organizer about a refund.");
   }
   if (event.status !== "cancelled" && Date.now() >= eventWindow(event).start) {

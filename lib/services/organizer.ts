@@ -2,6 +2,7 @@ import "server-only";
 
 import { appwriteCollections as collections } from "@/lib/appwrite/config";
 import { tierIdOf } from "@/lib/ticket-tiers";
+import { couponIdOf } from "@/lib/coupons";
 import {
   listAppwriteDocuments,
   Query,
@@ -12,7 +13,7 @@ import { ticketHoldEndsAt } from "@/lib/pricing";
 import { giftGuests, giftLinkLabels } from "@/lib/services/gifts";
 import { presenceHints } from "@/lib/community/presence-hints";
 import { allClubOrganizers, organizerIdsOf, runsEvent } from "@/lib/services/organizers";
-import { DESK_GIFT, eventWindow, isAdminUser, isGuestHolder, isPaidOnline, whatsappContactOf } from "@/lib/services/participation";
+import { DESK_GIFT, eventWindow, isAdminUser, isFreeWithCode, isGuestHolder, isPaidOnline, whatsappContactOf } from "@/lib/services/participation";
 import type { AuthUser } from "@/lib/auth";
 import type { Event } from "@/types/event";
 import type { OrganizerAttendee, OrganizerEventSummary, CheckInWindowState } from "@/types/organizer";
@@ -113,11 +114,14 @@ export async function getOrganizerEventSummaries(
       const giftLabel = giftLinkId === DESK_GIFT ? "at the desk" : giftLinkId ? giftLabels.get(giftLinkId) : undefined;
       const guest = isGuestHolder(rsvp.userId) ? guests.get(rsvp.userId) : undefined;
       const whatsapp = rsvp.amount ? whatsappContactOf(rsvp.paymentRef) : undefined;
+      const couponId = couponIdOf(rsvp.paymentRef);
+      const freeWithCode = isFreeWithCode(rsvp);
       return {
         displayName: guest ? safeDisplayName(guest.name) : isGuestHolder(rsvp.userId) ? "Guest" : safeDisplayName(whatsapp?.name ?? names.get(rsvp.userId)),
         rsvpStatus: "confirmed",
         ...(Number.isSafeInteger(rsvp.seatNumber) ? { seatNumber: rsvp.seatNumber } : {}),
         ...(rsvp.amount ? { ticket: { amount: rsvp.amount, paid: rsvp.paymentStatus === "paid", ...(isPaidOnline(rsvp.paymentRef) ? { online: true } : {}), ...(tierNames.get(tierIdOf(rsvp.paymentRef) ?? "") ? { tier: tierNames.get(tierIdOf(rsvp.paymentRef) ?? "") } : {}) } } : {}),
+        ...(couponId ? { code: { couponId, ...(freeWithCode ? { free: true } : {}) } } : {}),
         ...(giftLinkId ? { gift: { linkId: giftLinkId, ...(giftLabel ? { label: giftLabel } : {}) } } : {}),
         ...(guest ? { guest: { pass: guest.pass, phone: guest.phone } } : {}),
         ...(whatsapp ? { whatsapp: whatsapp.phone } : {}),

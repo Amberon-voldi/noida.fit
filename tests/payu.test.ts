@@ -358,10 +358,21 @@ test("a 100% code books the ticket with no payment, counts against its limit, an
   await assert.rejects(participation.quoteTicketCoupon(other.id, "paid", "COMP"), { code: "COUPON_USED_UP" }, "the free ticket uses the code up");
   await assert.rejects(start({ amount: 0, coupon: "COMP" } as never), { code: "TICKET_PAID" }, "booking again changes nothing");
   assert.deepEqual(await participation.getUserRsvp("paid", member.id).then(rsvp => [rsvp?.status, rsvp?.amount]), ["confirmed", 0]);
+  // Nothing was paid, so an organizer can take the spot back (a test booking), and the code's use is freed.
+  const seat = ticketRow("paid")!.seatNumber as number;
+  await assert.rejects(participation.removeFreeCodeTicket(other as never, "paid", seat), { code: "ORGANIZER_REQUIRED" });
+  assert.deepEqual(await participation.removeFreeCodeTicket({ id: "site-admin", labels: ["admin"] }, "paid", seat), { seatNumber: seat, removed: true });
+  assert.equal(ticketRow("paid"), undefined);
+  assert.equal((await participation.quoteTicketCoupon(other.id, "paid", "COMP")).amount, 0, "the code can be used again");
+  // The member can give it back themselves too.
+  assert.ok("free" in await payments.startTicketPayment(member, { eventId: "paid", amount: 0, phone: "9876543210", coupon: "COMP" }, "https://noida.fit"));
+  await participation.cancelRsvp(member.id, "paid");
+  assert.equal(ticketRow("paid"), undefined);
   // Only a hold a code priced at nothing is confirmed for free.
   reset(5); await withCoupons([{ code: "COMP", kind: "percent", value: 100 }]);
   await start();
   await assert.rejects(participation.confirmFreeTicket(member.id, "paid"), { code: "NOT_FREE" }, "a full-price hold isn't free");
+  await assert.rejects(participation.removeFreeCodeTicket({ id: "site-admin", labels: ["admin"] }, "paid", 1), { code: "TICKET_NOT_FOUND" }, "a hold isn't a ticket");
 });
 
 test("applying a code to a running hold re-prices it on the same seat; a lapsed coupon hold is priced afresh", async t => {
