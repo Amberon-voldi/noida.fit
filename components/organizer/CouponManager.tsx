@@ -63,7 +63,7 @@ export function CouponManager({ eventId, ticketPaise, initialCoupons }: Props) {
     const parsed = couponCodeSchema.safeParse(code);
     if (!parsed.success) { setError("Code: 3–20 letters, numbers, - or _"); return; }
     if (!Number.isInteger(amount) || amount < 1 || (kind === "percent" && amount > 100)) { setError(kind === "percent" ? "Discount: 1–100%" : "Discount: at least ₹1"); return; }
-    if (preview !== null && preview < 100) { setError(`Too large: the ticket must still cost at least ₹1`); return; }
+    if (preview !== null && preview > 0 && preview < 100) { setError("Too large: the ticket must be free or cost at least ₹1"); return; }
     const limit = maxUses.trim() ? Number(maxUses) : undefined;
     if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) { setError("Usage limit: a whole number, or empty"); return; }
     const expiresAt = expires ? indiaLocalToIso(expires) : undefined;
