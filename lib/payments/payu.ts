@@ -168,12 +168,12 @@ export async function payuTxnIdFor(mihpayid: string): Promise<string | null> {
   return payuTxnIdFromReport(mihpayid);
 }
 
-/** Our txnid for a PayU ID, from PayU's transaction report (get_Transaction_Details) over the last 7 days. */
-async function payuTxnIdFromReport(mihpayid: string): Promise<string | null> {
+/** PayU's transaction report (get_Transaction_Details) from `days` ago (IST) to tomorrow, as PayU returns it. */
+async function payuTransactionReport(days: number): Promise<unknown> {
   const { key, salt, mode } = requireConfig();
   const command = "get_Transaction_Details";
   const day = (offset: number) => new Date(Date.now() + 330 * 60_000 + offset * 86_400_000).toISOString().slice(0, 10);
-  const from = day(-6), to = day(1);
+  const from = day(-days), to = day(1);
   const response = await fetch(ENDPOINTS[mode].verify, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
@@ -183,6 +183,31 @@ async function payuTxnIdFromReport(mihpayid: string): Promise<string | null> {
   }).catch(() => null);
   const data = response?.ok ? await response.json().catch(() => null) as unknown : null;
   if (!data) throw new HttpError(503, "PAYMENT_VERIFY_FAILED", "We couldn’t reach PayU to look up this payment");
+  return data;
+}
+
+/**
+ * Our txnids PayU reports as successful over the last `days` days (newest report rows first is not promised).
+ * Only a hint for reconciliation: each is verified with verify_payment before a ticket is issued.
+ */
+export async function recentSuccessfulPayuTxnIds(days = 2): Promise<string[]> {
+  const data = await payuTransactionReport(days);
+  const found = new Set<string>();
+  const visit = (value: unknown, depth: number): void => {
+    if (depth > 6 || !value || typeof value !== "object") return;
+    const values = Object.values(value as Record<string, unknown>);
+    const txnid = values.find(item => typeof item === "string" && txnIdSchema.safeParse(item).success) as string | undefined;
+    if (txnid && values.some(item => typeof item === "string" && /^(success|captured)$/i.test(item))) found.add(txnid);
+    values.forEach(item => visit(item, depth + 1));
+  };
+  visit(data, 0);
+  if (!found.size) console.info("[PayU] transaction report listed no successful payments", { status: (data as { status?: unknown }).status, msg: (data as { msg?: unknown }).msg });
+  return [...found];
+}
+
+/** Our txnid for a PayU ID, from PayU's transaction report (get_Transaction_Details) over the last 7 days. */
+async function payuTxnIdFromReport(mihpayid: string): Promise<string | null> {
+  const data = await payuTransactionReport(6);
   // The row whose values include this PayU ID carries our txnid.
   let txnid: string | null = null;
   const visit = (value: unknown, depth: number): void => {

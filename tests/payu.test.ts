@@ -11,6 +11,7 @@ let rows = new Map<string, Record<string, unknown>>();
 let writes: { method: string; collection: string; data?: Record<string, unknown> }[] = [];
 let transactions = new Map<string, Record<string, unknown>>();
 let verifyCalls = 0;
+let reportCalls = 0;
 /** The member's Appwrite account prefs, read and written with their session. */
 const account = { prefs: {} as Record<string, unknown>, saves: 0, down: false };
 const key = "synthKey";
@@ -32,6 +33,11 @@ before(async () => {
     if (url.origin === "https://test.payu.in") {
       assert.equal(url.pathname + url.search, "/merchant/postservice.php?form=2");
       const form = new URLSearchParams(String(init?.body));
+      if (form.get("command") === "get_Transaction_Details") {
+        assert.equal(form.get("hash"), sha512(`${key}|get_Transaction_Details|${form.get("var1")}|${salt}`));
+        reportCalls += 1;
+        return Response.json({ status: 1, msg: "synthetic", Transaction_details: [...transactions.entries()].map(([txnid, detail]) => ({ id: (detail as { mihpayid?: string }).mihpayid, txnid, status: (detail as { status?: string }).status })) });
+      }
       assert.equal(form.get("command"), "verify_payment");
       assert.equal(form.get("hash"), sha512(`${key}|verify_payment|${form.get("var1")}|${salt}`), "sha512(key|command|var1|salt)");
       verifyCalls += 1;
@@ -56,7 +62,8 @@ before(async () => {
     if (method === "GET" && id) return rows.has(path) ? Response.json(rows.get(path)) : Response.json({ code: 404, type: "document_not_found", message: "absent" }, { status: 404 });
     if (method === "GET") {
       const queries = [...url.searchParams.values()].map(value => JSON.parse(value));
-      const documents = [...rows.entries()].filter(([candidate, row]) => candidate.startsWith(`${collection}/`) && queries.filter(query => query.method === "equal").every(query => query.values.includes(row[query.attribute]))).map(([, row]) => row);
+      const documents = [...rows.entries()].filter(([candidate, row]) => candidate.startsWith(`${collection}/`) && queries.filter(query => query.method === "equal").every(query => query.values.includes(row[query.attribute]))
+        && queries.filter(query => query.method === "startsWith").every(query => typeof row[query.attribute] === "string" && (row[query.attribute] as string).startsWith(query.values[0]))).map(([, row]) => row);
       return Response.json({ total: documents.length, documents });
     }
     writes.push({ method, collection, data: body.data });
@@ -73,7 +80,7 @@ before(async () => {
 after(() => { globalThis.fetch = originalFetch; });
 
 function reset(capacity = 2) {
-  rows = new Map(); writes = []; transactions = new Map(); verifyCalls = 0;
+  rows = new Map(); writes = []; transactions = new Map(); verifyCalls = 0; reportCalls = 0;
   const schedule = { status: "published", activityId: "running", capacity, startsAt: new Date(Date.now() + 10 * 60_000).toISOString(), endsAt: new Date(Date.now() + 70 * 60_000).toISOString() };
   rows.set("events/paid", { $id: "paid", slug: "alpha-doubles", title: "Alpha doubles | rotate & rally ✨", demo: false, ...schedule, payload: JSON.stringify({ price: "₹199" }) });
   rows.set("events/demo", { $id: "demo", slug: "demo-session", title: "Demo session", demo: true, ...schedule, payload: JSON.stringify({ price: "₹199" }) });
@@ -373,6 +380,25 @@ test("a 100% code books the ticket with no payment, counts against its limit, an
   await start();
   await assert.rejects(participation.confirmFreeTicket(member.id, "paid"), { code: "NOT_FREE" }, "a full-price hold isn't free");
   await assert.rejects(participation.removeFreeCodeTicket({ id: "site-admin", labels: ["admin"] }, "paid", 1), { code: "TICKET_NOT_FOUND" }, "a hold isn't a ticket");
+});
+
+test("the scheduled check issues the ticket for a payment that was still pending when the member came back", async t => {
+  t.mock.method(console, "info", () => {}); reset();
+  const { fields } = await start();
+  // The member came back while their bank was still deciding: no ticket, and no webhook followed.
+  transactions.set(fields.txnid, captured(fields, { status: "pending", unmappedstatus: "pending" }));
+  assert.equal((await payments.settlePayuTransaction(fields.txnid)).outcome, "pending");
+  assert.deepEqual(await payments.reconcilePayuPayments(), { checked: 0, settled: 0, pending: 0, refund: 0, failed: 0 }, "a pending payment isn't touched");
+  // Later the bank confirms it.
+  transactions.set(fields.txnid, captured(fields));
+  verifyCalls = 0;
+  assert.deepEqual(await payments.reconcilePayuPayments(), { checked: 1, settled: 1, pending: 0, refund: 0, failed: 0 });
+  assert.deepEqual({ status: ticketRow("paid")!.status, paymentStatus: ticketRow("paid")!.paymentStatus, paymentRef: ticketRow("paid")!.paymentRef }, { status: "confirmed", paymentStatus: "paid", paymentRef: `payu:${fields.txnid}:403993715531` });
+  assert.equal(verifyCalls, 1, "verified with PayU before the ticket is issued");
+  // Next run: it has a ticket, so PayU isn't asked again.
+  assert.deepEqual(await payments.reconcilePayuPayments(), { checked: 1, settled: 0, pending: 0, refund: 0, failed: 0 });
+  assert.equal(verifyCalls, 1);
+  assert.equal(reportCalls, 3);
 });
 
 test("applying a code to a running hold re-prices it on the same seat; a lapsed coupon hold is priced afresh", async t => {

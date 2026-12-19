@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { HttpError, jsonError, jsonOk } from "@/lib/http";
 import { sendBookingNotices } from "@/lib/services/booking-notices";
+import { reconcilePayuPayments } from "@/lib/services/ticket-payments";
 
 export const runtime = "nodejs";
 
@@ -14,13 +15,15 @@ function authorized(request: Request): boolean {
 }
 
 /**
- * Sends any booking confirmation or friends' pass links not yet sent (lib/services/booking-notices.ts). The path
+ * Issues tickets for PayU payments that never settled (reconcilePayuPayments), then sends any booking confirmation or friends' pass links not yet sent (lib/services/booking-notices.ts). The path
  * keeps its old name for the schedulers already calling it; unpaid-hold reminders are no longer sent.
  */
 export async function POST(request: Request) {
   try {
     if (!authorized(request)) throw new HttpError(401, "CRON_UNAUTHORIZED", "Not allowed");
-    return jsonOk({ notices: await sendBookingNotices() });
+    // A failed PayU lookup never stops the emails.
+    const payments = await reconcilePayuPayments().catch(error => ({ error: error instanceof HttpError ? error.code : "PAYU_UNREACHABLE" }));
+    return jsonOk({ payments, notices: await sendBookingNotices() });
   } catch (error) {
     return jsonError(error, "Booking reminders could not run");
   }
