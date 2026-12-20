@@ -26,6 +26,9 @@ export const COMMUNITY_TABLES = {
   memberPosts: "NEXT_PUBLIC_APPWRITE_MEMBER_POSTS_COLLECTION_ID",
   /** One row per booking notice sent (lib/services/booking-notices.ts), so each goes once. Not a feature of its own. */
   bookingNotices: "NEXT_PUBLIC_APPWRITE_BOOKING_NOTICES_COLLECTION_ID",
+  /** Moments: stories pinned where the member stood (lib/community/moments.ts), and who saw each. */
+  moments: "NEXT_PUBLIC_APPWRITE_MOMENTS_COLLECTION_ID",
+  momentViews: "NEXT_PUBLIC_APPWRITE_MOMENT_VIEWS_COLLECTION_ID",
 } as const;
 
 export type CommunityTable = keyof typeof COMMUNITY_TABLES;
@@ -40,6 +43,7 @@ export const FEATURES = {
   suggestions: ["settings", "follows", "blocks"],
   challenges: ["challenges"],
   memberPosts: ["settings", "follows", "blocks", "kudos", "comments", "memberPosts"],
+  moments: ["settings", "follows", "blocks", "moments", "momentViews"],
 } as const satisfies Record<string, readonly CommunityTable[]>;
 
 export type Feature = keyof typeof FEATURES | "map";

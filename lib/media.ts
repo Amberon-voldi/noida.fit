@@ -1,6 +1,8 @@
 /** Uploaded images (in S3, or Appwrite Storage before the move), served by the site at /media/<fileId>. Safe for client and server. */
 
 export const MEDIA_MAX_BYTES = 5 * 1024 * 1024;
+/** A voice note: a minute of AAC is well under this. */
+export const AUDIO_MAX_BYTES = 3 * 1024 * 1024;
 export const MEDIA_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"] as const;
 export type MediaType = (typeof MEDIA_TYPES)[number];
 /** For <input accept>. SVG is deliberately excluded: it can carry script. */
@@ -38,4 +40,12 @@ export function sniffImageType(bytes: Uint8Array): MediaType | null {
   if (ascii(0, "RIFF") && ascii(8, "WEBP")) return "image/webp";
   if (ascii(4, "ftyp") && (ascii(8, "avif") || ascii(8, "avis"))) return "image/avif";
   return null;
+}
+
+/** An MPEG-4 audio file (the m4a phones record), by its first bytes: an `ftyp` box with an audio-capable brand. */
+export function sniffAudioType(bytes: Uint8Array): "audio/mp4" | null {
+  const ascii = (offset: number, text: string) => [...text].every((char, index) => bytes[offset + index] === char.charCodeAt(0));
+  if (!ascii(4, "ftyp")) return null;
+  const brand = String.fromCharCode(...bytes.slice(8, 12));
+  return ["M4A ", "M4B ", "mp41", "mp42", "isom", "iso2", "iso5", "3gp4", "3gp5", "3gp6", "dash"].includes(brand) ? "audio/mp4" : null;
 }

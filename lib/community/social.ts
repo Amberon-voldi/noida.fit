@@ -13,6 +13,8 @@ import { appwriteCollections } from "@/lib/appwrite/config";
 import { listAppwriteDocuments } from "@/lib/appwrite/database";
 import { createRow, deleteRow, getRow, keyId, listRows, Query, updateRow } from "@/lib/community/store";
 import { notify } from "@/lib/community/notify";
+import { participantTokenFromQr } from "@/lib/check-in-qr";
+import { verifyParticipantCheckInToken } from "@/lib/services/participation";
 
 export type FollowState = "none" | "requested" | "following";
 export interface PersonCard extends PersonRef { followState: FollowState; followsYou: boolean; sharedSessions?: number }
@@ -155,7 +157,7 @@ export async function listBlocked(viewer: Viewer, cursor: string | null, limit: 
 
 // ---- Profile additions ----
 
-export async function profileSocial(viewerId: string | null, userId: string): Promise<{ followState: FollowState; followsYou: boolean; followersCount: number; followingCount: number } | null> {
+export async function profileSocial(viewerId: string | null, userId: string): Promise<{ followState: FollowState; followsYou: boolean; requestedYou: boolean; followersCount: number; followingCount: number } | null> {
   if (!isTableConfigured("follows")) return null;
   const graph = await loadGraph(viewerId);
   if (graph.blocked.has(userId)) return null;
@@ -163,7 +165,7 @@ export async function profileSocial(viewerId: string | null, userId: string): Pr
     listRows<FollowRow>("follows", [Query.equal("followeeId", userId), Query.equal("status", "following"), Query.select(["followerId"])]),
     listRows<FollowRow>("follows", [Query.equal("followerId", userId), Query.equal("status", "following"), Query.select(["followeeId"])]),
   ]);
-  return { followState: followStateOf(graph, userId), followsYou: graph.followers.has(userId), followersCount: followers.length, followingCount: following.length };
+  return { followState: followStateOf(graph, userId), followsYou: graph.followers.has(userId), requestedYou: graph.requestsIn.has(userId), followersCount: followers.length, followingCount: following.length };
 }
 
 /** Whether viewer and the profile's owner have blocked each other (profile lookups between them are NOT_FOUND). */
@@ -278,4 +280,23 @@ export async function searchPeople(viewer: Viewer, raw: string, limit = 20): Pro
   }).sort((a, b) => rank(a) - rank(b) || a.username.localeCompare(b.username))
     .slice(0, Math.max(1, Math.min(30, limit)));
   return { people: people.map(profile => cardOf(graph, profile)) };
+}
+
+/**
+ * Whose .fit card this is: the check-in QR on someone's card (NF-CHECKIN:…, short-lived and signed), scanned in
+ * person to follow them. Only the username comes back, nothing the card doesn't already show; blocks either way are
+ * NOT_FOUND. An expired code asks for a fresh one, like at the check-in desk.
+ */
+export async function personFromCode(viewer: Viewer, code: unknown): Promise<{ username: string }> {
+  requireFeature("social");
+  rateLimit("people-code", viewer.id, 30, MINUTE);
+  if (typeof code !== "string" || code.length > 4096) throw new HttpError(400, "CODE_INVALID", "That isn’t a .fit card code.");
+  let token: string;
+  try { token = participantTokenFromQr(code); } catch { throw new HttpError(400, "CODE_INVALID", "That isn’t a .fit card code."); }
+  const { fitnessId } = verifyParticipantCheckInToken(token);
+  const [row] = await listAppwriteDocuments<ProfileRow & { $id: string }>(appwriteCollections.profiles, [Query.equal("fitnessId", fitnessId), Query.limit(1)]);
+  const graph = await loadGraph(viewer.id);
+  const userId = row ? row.userId || row.$id : null;
+  if (!row || !userId || graph.blocked.has(userId)) throw notFound();
+  return { username: row.username };
 }

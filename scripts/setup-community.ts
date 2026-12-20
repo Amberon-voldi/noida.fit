@@ -136,6 +136,29 @@ const TABLES: Table[] = [
     ],
   },
   {
+    // Moments: stories pinned where the member stood (row ID from author and clientId). Followers see one for 24 h
+    // (expiresAt); its author keeps it as an archive. Photo and voice note are private S3 objects (private/moments/).
+    variable: "NEXT_PUBLIC_APPWRITE_MOMENTS_COLLECTION_ID", name: "Moments",
+    fields: [
+      id("userId"), text("clientId", 64, true), text("body", 280), flag("hasPhoto"), text("photoType", 16), flag("hasAudio"), int("audioMs", 120_000),
+      { key: "lat", type: "float", min: -90, max: 90, required: true }, { key: "lng", type: "float", min: -180, max: 180, required: true },
+      text("placeSlug", 120), text("placeName", 120), text("recordingStartedAt", 20), text("audience", 12, true),
+      time("createdAt", true), time("expiresAt", true), flag("hidden"),
+    ],
+    indexes: [
+      { key: "moments_client", attributes: ["userId", "clientId"], unique: true },
+      { key: "moments_user", attributes: ["userId"] },
+      { key: "moments_expires", attributes: ["expiresAt"] },
+      { key: "moments_where", attributes: ["lat", "lng"] },
+    ],
+  },
+  {
+    // Who saw a moment (row ID from moment and viewer), for the author's "seen by" list and viewers' seen rings.
+    variable: "NEXT_PUBLIC_APPWRITE_MOMENT_VIEWS_COLLECTION_ID", name: "Moment views",
+    fields: [id("momentId"), id("viewerId"), id("ownerId"), time("at", true)],
+    indexes: [{ key: "moment_views_moment", attributes: ["momentId"] }, { key: "moment_views_viewer", attributes: ["viewerId"] }],
+  },
+  {
     // Booking notices sent (row ID from the kind and the ticket or pass), so each confirmation and pass link goes once.
     variable: "NEXT_PUBLIC_APPWRITE_BOOKING_NOTICES_COLLECTION_ID", name: "Booking notices",
     fields: [text("kind", 12, true), text("subjectId", 64, true), id("userId"), id("eventId"), time("sentAt", true)],

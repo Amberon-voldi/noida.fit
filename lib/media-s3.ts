@@ -1,9 +1,9 @@
 import "server-only";
 
-import { GetObjectCommand, ListObjectsV2Command, NoSuchKey, PutObjectCommand, S3Client, S3ServiceException } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, NoSuchKey, PutObjectCommand, S3Client, S3ServiceException } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { HttpError } from "@/lib/http";
-import { MEDIA_MAX_BYTES, type MediaType } from "@/lib/media";
+import { AUDIO_MAX_BYTES, MEDIA_MAX_BYTES, type MediaType } from "@/lib/media";
 
 /**
  * Listing and member images in Amazon S3: a private bucket (no public access) under `media/<id>`, read and
@@ -13,7 +13,7 @@ import { MEDIA_MAX_BYTES, type MediaType } from "@/lib/media";
  * Amplify app's SSR compute role in production (no keys stored), or MEDIA_S3_ACCESS_KEY_ID /
  * MEDIA_S3_SECRET_ACCESS_KEY when a host has no role (Amplify reserves the AWS_ prefix for its own variables).
  */
-export interface S3Like { send(command: GetObjectCommand | PutObjectCommand | ListObjectsV2Command): Promise<unknown> }
+export interface S3Like { send(command: GetObjectCommand | PutObjectCommand | ListObjectsV2Command | DeleteObjectCommand): Promise<unknown> }
 
 let client: S3Client | null = null;
 let testClient: S3Like | null = null;
@@ -61,6 +61,20 @@ export async function listS3MediaIds(): Promise<Set<string>> {
   return ids;
 }
 
+// ---- Private objects ----
+// Members' moments (photos and voice notes) live under private/, never under media/: they are not /media files and
+// are only ever served through routes that check who may see them.
+
+const privateKey = (name: string) => `private/${name}`;
+
+export async function putS3Private(name: string, bytes: Uint8Array, type: string): Promise<void> {
+  await s3().send(new PutObjectCommand({ Bucket: s3Bucket()!, Key: privateKey(name), Body: bytes, ContentType: type, CacheControl: "private, max-age=86400" }));
+}
+export const getS3Private = (name: string) => getS3Object(privateKey(name));
+export async function deleteS3Private(name: string): Promise<void> {
+  await s3().send(new DeleteObjectCommand({ Bucket: s3Bucket()!, Key: privateKey(name) })).catch(() => undefined);
+}
+
 /** The image's bytes, or null if the bucket has no such image. */
 export const getS3Image = (id: string) => getS3Object(key(id));
 
@@ -88,7 +102,8 @@ const stagedKey = (ownerId: string, id: string) => `uploads/${ownerId}/${id}`;
 
 export interface StagedUpload { upload: string; url: string; fields: Record<string, string>; maxBytes: number }
 
-export async function createStagedUpload(ownerId: string): Promise<StagedUpload> {
+/** `kind` audio: a voice note (m4a), up to AUDIO_MAX_BYTES. Everything else is a photo. */
+export async function createStagedUpload(ownerId: string, kind: "image" | "audio" = "image"): Promise<StagedUpload> {
   if (!isS3Media()) throw new HttpError(503, "DIRECT_UPLOAD_OFF", "Direct uploads are not available");
   const bytes = new Uint8Array(12);
   crypto.getRandomValues(bytes);
@@ -96,9 +111,9 @@ export async function createStagedUpload(ownerId: string): Promise<StagedUpload>
   const presign = testPresign ?? createPresignedPost;
   const { url, fields } = await presign(realClientOrStub(), {
     Bucket: s3Bucket()!, Key: stagedKey(ownerId, id), Expires: 600,
-    Conditions: [["content-length-range", 1, MEDIA_MAX_BYTES], ["starts-with", "$Content-Type", "image/"]],
+    Conditions: [["content-length-range", 1, kind === "audio" ? AUDIO_MAX_BYTES : MEDIA_MAX_BYTES], ["starts-with", "$Content-Type", kind === "audio" ? "audio/" : "image/"]],
   });
-  return { upload: id, url, fields, maxBytes: MEDIA_MAX_BYTES };
+  return { upload: id, url, fields, maxBytes: kind === "audio" ? AUDIO_MAX_BYTES : MEDIA_MAX_BYTES };
 }
 // Tests stub the presigner, so they never build a real client.
 const realClientOrStub = () => (testPresign ? ({} as S3Client) : realClient());

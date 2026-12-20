@@ -67,11 +67,13 @@ export interface Graph {
   requested: Set<string>;
   /** The viewer's approved followers. */
   followers: Set<string>;
+  /** People asking to follow the viewer, not yet answered. */
+  requestsIn: Set<string>;
   /** Blocks either way. */
   blocked: Set<string>;
 }
 
-export const emptyGraph = (viewerId: string | null = null): Graph => ({ viewerId, following: new Set(), requested: new Set(), followers: new Set(), blocked: new Set() });
+export const emptyGraph = (viewerId: string | null = null): Graph => ({ viewerId, following: new Set(), requested: new Set(), followers: new Set(), requestsIn: new Set(), blocked: new Set() });
 
 /** Before the social tables exist, nobody follows or blocks anyone. */
 export async function loadGraph(viewerId: string | null): Promise<Graph> {
@@ -84,7 +86,7 @@ export async function loadGraph(viewerId: string | null): Promise<Graph> {
     isTableConfigured("blocks") ? listRows<BlockRow>("blocks", [Query.equal("blockedId", viewerId)]) : [],
   ]);
   for (const row of outgoing) (row.status === "following" ? graph.following : graph.requested).add(row.followeeId);
-  for (const row of incoming) if (row.status === "following") graph.followers.add(row.followerId);
+  for (const row of incoming) (row.status === "following" ? graph.followers : graph.requestsIn).add(row.followerId);
   for (const row of blocking) graph.blocked.add(row.blockedId);
   for (const row of blockedBy) graph.blocked.add(row.blockerId);
   return graph;

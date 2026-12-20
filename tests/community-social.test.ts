@@ -4,14 +4,12 @@ import { installAppwrite, member, resetDb, rejectsWith, rowsOf, viewer } from ".
 
 let social: typeof import("../lib/community/social");
 let activities: typeof import("../lib/community/activities");
-let settings: typeof import("../lib/community/settings");
 let restore: () => void;
 
 before(async () => {
   restore = installAppwrite();
   social = await import("../lib/community/social");
   activities = await import("../lib/community/activities");
-  settings = await import("../lib/community/settings");
 });
 after(() => restore());
 beforeEach(async () => {
@@ -37,7 +35,7 @@ test("following: every follow is a request the person accepts, public profile or
   await rejectsWith(social.follow(viewer("asha"), "asha"), "CANNOT_FOLLOW_SELF");
   await rejectsWith(social.follow(viewer("asha"), "nobody-here"), "NOT_FOUND");
   const counts = await social.profileSocial("asha", "priya");
-  assert.deepEqual(counts, { followState: "requested", followsYou: false, followersCount: 0, followingCount: 0 }, "requests aren't follows");
+  assert.deepEqual(counts, { followState: "requested", followsYou: false, requestedYou: false, followersCount: 0, followingCount: 0 }, "requests aren't follows");
   assert.deepEqual(await social.acceptFollowRequest(viewer("ravi"), "asha"), { accepted: true });
   assert.deepEqual(await social.follow(viewer("asha"), "ravi"), { followState: "following" }, "accepted");
 });
@@ -104,4 +102,17 @@ test("following more than 200 people a day is FOLLOW_LIMIT", async () => {
   for (let i = 0; i < 201; i++) member(`runner-${String(i).padStart(3, "0")}`);
   for (let i = 0; i < 200; i++) await social.follow(viewer("asha"), `runner-${String(i).padStart(3, "0")}`);
   await rejectsWith(social.follow(viewer("asha"), "runner-200"), "FOLLOW_LIMIT");
+});
+
+test("scanning someone's .fit card QR finds their profile; blocks and junk don't", async () => {
+  const participation = await import("../lib/services/participation");
+  const { seed } = await import("./community-harness");
+  // The harness gives asha and ravi the same made-up .fit ID; ravi gets his own.
+  member("ravi", { fitnessId: "NF-0123456789ABCDEF" });
+  seed("fitness_ids", { $id: "ravi", userId: "ravi", status: "active", publicId: "NF-0123456789ABCDEF" });
+  const { token } = await participation.createParticipantCheckInToken("ravi");
+  assert.deepEqual(await social.personFromCode(viewer("asha"), `NF-CHECKIN:${token}`), { username: "ravi" });
+  await rejectsWith(social.personFromCode(viewer("asha"), "https://example.com"), "CODE_INVALID");
+  await social.block(viewer("ravi"), "asha");
+  await rejectsWith(social.personFromCode(viewer("asha"), `NF-CHECKIN:${token}`), "NOT_FOUND");
 });
