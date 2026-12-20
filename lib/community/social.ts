@@ -2,13 +2,15 @@ import "server-only";
 
 import { z } from "zod";
 import { HttpError } from "@/lib/http";
-import { DAY, paginate, parseInput, rateLimit, sortBy, type Page, type Viewer } from "@/lib/community/api";
+import { DAY, MINUTE, paginate, parseInput, rateLimit, sortBy, type Page, type Viewer } from "@/lib/community/api";
 import { isTableConfigured, requireFeature } from "@/lib/community/config";
 import {
   canSeeActivity, loadGraph, personRef, profileById, profileByUsername, profilesByIds,
   type BlockRow, type FollowRow, type Graph, type PersonRef, type ProfileRow,
 } from "@/lib/community/people";
-import { isMinor, readSettings } from "@/lib/community/settings";
+import { isMinor, readSettings, readSettingsMany, resolveSettings } from "@/lib/community/settings";
+import { appwriteCollections } from "@/lib/appwrite/config";
+import { listAppwriteDocuments } from "@/lib/appwrite/database";
 import { createRow, deleteRow, getRow, keyId, listRows, Query, updateRow } from "@/lib/community/store";
 import { notify } from "@/lib/community/notify";
 
@@ -237,3 +239,49 @@ export async function reportCount(subjectType: string, subjectId: string): Promi
   return new Set(rows.map(row => row.reporterId)).size;
 }
 
+
+// ---- Finding people ----
+
+/**
+ * People by username, name or Fitness ID. An exact username or Fitness ID always finds the person (it could be typed as
+ * a profile link anyway); partial matches leave out people who turned off `discoverable`, and never pair a minor with
+ * an adult. Blocks either way and the viewer are left out.
+ */
+export async function searchPeople(viewer: Viewer, raw: string, limit = 20): Promise<{ people: PersonCard[] }> {
+  requireFeature("social");
+  rateLimit("people-search", viewer.id, 60, MINUTE);
+  const q = raw.trim().replace(/^@/, "").slice(0, 40);
+  if (q.length < 2) return { people: [] };
+  const lower = q.toLowerCase();
+  const title = q.replace(/\b\p{L}/gu, letter => letter.toUpperCase());
+  const safe = async (queries: string[]) => {
+    try { return await listAppwriteDocuments<ProfileRow & { $id: string }>(appwriteCollections.profiles, [...queries, Query.limit(25)]); } catch { return []; }
+  };
+  const [byUsername, byFitnessId, byName, byNameTitle, byNameText] = await Promise.all([
+    safe([Query.startsWith("username", lower)]),
+    safe([Query.equal("fitnessId", q.toUpperCase())]),
+    safe([Query.startsWith("displayName", q)]),
+    title !== q ? safe([Query.startsWith("displayName", title)]) : Promise.resolve([]),
+    // Needs the profiles_name_search full-text index (npm run appwrite:setup); without it this adds nothing.
+    safe([Query.search("displayName", q)]),
+  ]);
+  const rows = new Map<string, ProfileRow & { $id: string }>();
+  for (const row of [...byUsername, ...byFitnessId, ...byName, ...byNameTitle, ...byNameText]) rows.set(row.$id, row);
+  rows.delete(viewer.id);
+  if (!rows.size) return { people: [] };
+  const ids = [...rows.keys()];
+  const [graph, me, profiles, settings] = await Promise.all([loadGraph(viewer.id), readSettings(viewer.id), profilesByIds(ids), readSettingsMany(ids)]);
+  const iAmMinor = isMinor(me);
+  const exact = (profile: ProfileRow) => profile.username.toLowerCase() === lower || profile.fitnessId.toUpperCase() === q.toUpperCase();
+  const rank = (profile: ProfileRow) => exact(profile) ? 0 : graph.following.has(profile.userId) || graph.followers.has(profile.userId) ? 1 : profile.username.startsWith(lower) ? 2 : 3;
+  const people = ids.flatMap(userId => {
+    const profile = profiles.get(userId);
+    if (!profile || profile.userId === viewer.id || graph.blocked.has(userId)) return [];
+    const stored = settings.get(userId) ?? {};
+    if (isMinor(stored) !== iAmMinor) return [];
+    if (!exact(profile) && !resolveSettings(stored, profile.visibility).discoverable) return [];
+    return [profile];
+  }).sort((a, b) => rank(a) - rank(b) || a.username.localeCompare(b.username))
+    .slice(0, Math.max(1, Math.min(30, limit)));
+  return { people: people.map(profile => cardOf(graph, profile)) };
+}

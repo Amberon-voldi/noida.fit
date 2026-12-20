@@ -64,7 +64,7 @@ function getCollectionSpecs(): CollectionSpec[] {
       string("fitnessId", 32), datetime("memberSince"), string("visibility", 16, false, "private"),
       boolean("showActivity", false, false), boolean("showCommunities", false, false), boolean("notifications", false, false),
     ],
-    indexes: [uniqueIndex("profiles_user", ["userId"]), uniqueIndex("profiles_username", ["username"]), uniqueIndex("profiles_fitness", ["fitnessId"])],
+    indexes: [uniqueIndex("profiles_user", ["userId"]), uniqueIndex("profiles_username", ["username"]), uniqueIndex("profiles_fitness", ["fitnessId"]), { key: "profiles_name_search", type: "fulltext", attributes: ["displayName"] }],
   },
   {
     key: "fitnessIds",
