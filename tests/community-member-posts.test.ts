@@ -28,6 +28,9 @@ const write = (who: string, body = `${who} says hi`, extra: Record<string, unkno
   posts.createMemberPost(viewer(who), { clientId: `c-${who}-${body.length}`, body, ...extra });
 const feedPosts = async (who: string) => (await feed.getFeed(viewer(who), null, 50)).items.filter(item => item.kind === "post");
 
+/** Follow and have the request accepted: every follow is a request now. */
+const befriend = async (follower: string, followee: string) => { await social.follow(viewer(follower), followee); await social.acceptFollowRequest(viewer(followee), follower); };
+
 test("a post is idempotent on clientId and needs text or a photo", async () => {
   const first = await write("asha");
   assert.equal(first.created, true);
@@ -52,7 +55,7 @@ test("followers and clubmates see a public member's post; strangers don't; it sh
   await write("asha");
   assert.equal((await feedPosts("asha")).length, 1, "the author sees their own");
   assert.equal((await feedPosts("stranger")).length, 0);
-  await social.follow(viewer("ravi"), "asha");
+  await befriend("ravi", "asha");
   const ravi = await feedPosts("ravi");
   assert.equal(ravi.length, 1);
   assert.equal(ravi[0]!.reason, "following");
@@ -71,7 +74,7 @@ test("a private member's post reaches approved followers only, and blocking hide
   seed("memberships", { $id: "m2", userId: "mia", communityId: "club-dawn", status: "active", createdAt: new Date().toISOString() });
   assert.equal((await feedPosts("mia")).length, 0, "clubmates don't see a private profile's posts");
   const { post } = await write("asha");
-  await social.follow(viewer("ravi"), "asha");
+  await befriend("ravi", "asha");
   await social.block(viewer("asha"), "ravi");
   assert.equal((await feedPosts("ravi")).length, 0);
   await rejectsWith(posts.getMemberPost(viewer("ravi"), post.id), "NOT_FOUND");

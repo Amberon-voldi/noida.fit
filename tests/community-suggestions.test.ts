@@ -34,6 +34,9 @@ beforeEach(async () => {
   member("priya", { visibility: "private" });
 });
 
+/** Follow and have the request accepted: every follow is a request now. */
+const befriend = async (follower: string, followee: string) => { await social.follow(viewer(follower), followee); await social.acceptFollowRequest(viewer(followee), follower); };
+
 test("2+ shared check-ins in 180 days, most shared first", async () => {
   await trainTogether("a", ["asha", "ravi", "dev"], 2);
   await trainTogether("b", ["asha", "ravi", "neel"], 1);
@@ -44,7 +47,7 @@ test("2+ shared check-ins in 180 days, most shared first", async () => {
 test("leaves out followed, requested, blocked, undiscoverable, dismissed people and minor–adult pairs", async () => {
   await trainTogether("a", ["asha", "ravi", "dev", "neel", "priya", "kid"], 2);
   assert.deepEqual((await names("asha")).sort(), ["dev:2", "kid:2", "neel:2", "ravi:2"], "private profiles aren't discoverable by default");
-  await social.follow(viewer("asha"), "ravi");
+  await befriend("asha", "ravi");
   await social.block(viewer("dev"), "asha");
   await settings.updateSettings("neel", { discoverable: false });
   await settings.writeSettings("kid", current => ({ ...current, minor: true }));

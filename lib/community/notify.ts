@@ -81,7 +81,8 @@ export async function notify(userId: string, kind: NotificationKind, actorId: st
       ({ row } = await createRow<NotificationRow>("notifications", randomId("nt_"), {
         userId, kind, groupKey: options.groupKey ?? null, actorIds: JSON.stringify(actorId ? [actorId] : []), actorsCount: actorId ? 1 : 0,
         subject: subject ? JSON.stringify(subject) : null, commentPreview: options.commentPreview?.slice(0, 80) ?? null,
-        path: pathOf(subject, actor?.username), read: false, at,
+        // A request opens the list to accept or ignore it, not the requester's profile.
+        path: kind === "follow_request" ? "/follow-requests" : pathOf(subject, actor?.username), read: false, at,
       }));
     }
     await push(userId, kind, row, now);

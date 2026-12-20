@@ -45,6 +45,9 @@ const link = (who: string, distance = 1000) => activities.uploadActivity(viewer(
   startedAt: new Date(START).toISOString(), endedAt: new Date(END).toISOString(), movingMs: 1_800_000, distanceM: distance, elevationGainM: 0, route: null,
 });
 
+/** Follow and have the request accepted: every follow is a request now. */
+const befriend = async (follower: string, followee: string) => { await social.follow(viewer(follower), followee); await social.acceptFollowRequest(viewer(followee), follower); };
+
 test("a post is built once check-in has closed and someone checked in, and tells the people checked in", async () => {
   seedEvent("future", Date.now() - 30 * 60_000, Date.now() + 30 * 60_000);
   const future = (await (await import("../lib/data")).getEventAnyStatus("future"))!;
@@ -125,7 +128,7 @@ test("comments: idempotent per clientId, owner's commentsFrom, moderation, delet
   assert.deepEqual(await engagement.deleteComment(viewer("asha"), posted.comment.id), { deleted: true, commentsCount: 1 });
   await settings.updateSettings("ravi", { commentsFrom: "followers" });
   await rejectsWith(engagement.postComment(viewer("asha"), "activity", activity.id, { body: "Hi", clientId: "tap-0006" }), "COMMENTS_CLOSED");
-  await social.follow(viewer("asha"), "ravi");
+  await befriend("asha", "ravi");
   await engagement.postComment(viewer("asha"), "activity", activity.id, { body: "Hi", clientId: "tap-0006" });
   for (let i = 0; i < 7; i++) await engagement.postComment(viewer("asha"), "activity", activity.id, { body: `again ${i}`, clientId: `burst-${i}000` });
   await rejectsWith(engagement.postComment(viewer("asha"), "activity", activity.id, { body: "one more", clientId: "burst-9999" }), "RATE_LIMITED");

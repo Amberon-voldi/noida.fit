@@ -33,12 +33,15 @@ const upload = (who: string, visibility = "everyone", startedAt = START) => acti
 });
 const kinds = async (who: string) => (await feed.getFeed(viewer(who), null, 50)).items.map(item => `${item.kind}:${item.reason}:${item.kind === "activity" ? item.activity.owner?.username ?? item.activity.title : ""}`);
 
+/** Follow and have the request accepted: every follow is a request now. */
+const befriend = async (follower: string, followee: string) => { await social.follow(viewer(follower), followee); await social.acceptFollowRequest(viewer(followee), follower); };
+
 test("activities: mine, followed (everyone/followers), trained-with (everyone only), never only_me", async () => {
   await upload("mia");
   await upload("friend", "followers");
   await upload("friend", "only_me");
   await upload("stranger");
-  await social.follow(viewer("mia"), "friend");
+  await befriend("mia", "friend");
   const items = (await feed.getFeed(viewer("mia"), null, 50)).items.filter(item => item.kind === "activity");
   assert.deepEqual(items.map(item => item.reason).sort(), ["following", "you"]);
   // Training together makes public activities show up.
@@ -55,7 +58,8 @@ test("privacy: blocks, private profiles, showActivity off; routes trimmed", asyn
   await upload("friend");
   await upload("secret");
   await upload("quiet");
-  for (const who of ["friend", "secret", "quiet"]) await social.follow(viewer("mia"), who);
+  for (const who of ["friend", "quiet"]) await befriend("mia", who);
+  await social.follow(viewer("mia"), "secret");
   assert.equal((await feed.getFeed(viewer("mia"), null, 50)).items.filter(item => item.kind === "activity").length, 1, "secret hasn't approved me; quiet hides activity");
   await social.acceptFollowRequest(viewer("secret"), "mia");
   assert.equal((await feed.getFeed(viewer("mia"), null, 50)).items.filter(item => item.kind === "activity").length, 2);
@@ -70,7 +74,7 @@ test("one item per subject with the strongest reason; newest first; paging and 9
   await upload("friend", "everyone", Date.now() - 7_200_000);
   const old = new Date(Date.now() - 100 * 86_400_000).toISOString();
   seed("member_activities", { $id: "act_old", userId: "friend", clientId: "old", sport: "run", title: "old", visibility: "everyone", startedAt: old, endedAt: old, movingMs: 1, distanceM: 1, elevationGainM: 0, route: "", meta: "{}", createdAt: old, updatedAt: old });
-  await social.follow(viewer("mia"), "friend");
+  await befriend("mia", "friend");
   const first = await feed.getFeed(viewer("mia"), null, 1);
   assert.equal(first.items.length, 1);
   assert.ok(first.nextCursor);
@@ -90,7 +94,7 @@ test("club sessions: members see announcements, at most 3 per club per day", asy
 test("member_joined_club: only for followers, and only when showCommunities is on", async () => {
   seed("memberships", { $id: "m2", userId: "friend", communityId: "club-dawn", status: "active", createdAt: new Date().toISOString() });
   assert.equal((await kinds("mia")).filter(kind => kind.startsWith("member_joined_club")).length, 0);
-  await social.follow(viewer("mia"), "friend");
+  await befriend("mia", "friend");
   assert.equal((await kinds("mia")).filter(kind => kind.startsWith("member_joined_club:following")).length, 1);
   member("friend", { showCommunities: false });
   assert.equal((await kinds("mia")).filter(kind => kind.startsWith("member_joined_club")).length, 0);
@@ -99,7 +103,7 @@ test("member_joined_club: only for followers, and only when showCommunities is o
 test("feed/seen clears the unseen badge up to an item; my own items never count", async () => {
   await upload("mia");
   await upload("friend", "everyone", Date.now() - 3_600_000);
-  await social.follow(viewer("mia"), "friend");
+  await befriend("mia", "friend");
   assert.deepEqual(await feed.feedBadge(viewer("mia")), { unseen: 1 });
   const top = (await feed.getFeed(viewer("mia"), null, 50)).items[0];
   assert.deepEqual(await feed.markFeedSeen(viewer("mia"), { upTo: top.id }), { ok: true });

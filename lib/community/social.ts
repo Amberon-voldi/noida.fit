@@ -8,7 +8,7 @@ import {
   canSeeActivity, loadGraph, personRef, profileById, profileByUsername, profilesByIds,
   type BlockRow, type FollowRow, type Graph, type PersonRef, type ProfileRow,
 } from "@/lib/community/people";
-import { isMinor, readSettings, readSettingsMany, resolveSettings } from "@/lib/community/settings";
+import { isMinor, readSettings, readSettingsMany } from "@/lib/community/settings";
 import { appwriteCollections } from "@/lib/appwrite/config";
 import { listAppwriteDocuments } from "@/lib/appwrite/database";
 import { createRow, deleteRow, getRow, keyId, listRows, Query, updateRow } from "@/lib/community/store";
@@ -39,11 +39,6 @@ export function cardOf(graph: Graph, profile: ProfileRow, extra: Partial<PersonC
 
 // ---- Following ----
 
-/** Private profiles and minors always approve followers first. */
-async function needsApproval(person: ProfileRow): Promise<boolean> {
-  return person.visibility !== "public" || isMinor(await readSettings(person.userId));
-}
-
 export async function follow(viewer: Viewer, username: string): Promise<{ followState: "following" | "requested" }> {
   requireFeature("social");
   const { person, graph } = await target(viewer, username);
@@ -56,7 +51,8 @@ export async function follow(viewer: Viewer, username: string): Promise<{ follow
     if (error instanceof HttpError) throw new HttpError(429, "FOLLOW_LIMIT", "You’ve followed a lot of people today. Try again tomorrow.", error.retryAfter, error.details);
     throw error;
   }
-  const status = await needsApproval(person) ? "requested" : "following";
+  // Every follow is a request the person accepts or ignores (declining isn't told), public profile or not.
+  const status = "requested" as const;
   const { row, created } = await createRow<FollowRow>("follows", followId(viewer.id, person.userId), { followerId: viewer.id, followeeId: person.userId, status, createdAt: new Date().toISOString() });
   if (created) await notify(person.userId, status === "requested" ? "follow_request" : "follow", viewer.id, { subject: { type: "person", id: viewer.id } });
   return { followState: row.status };
@@ -243,9 +239,8 @@ export async function reportCount(subjectType: string, subjectId: string): Promi
 // ---- Finding people ----
 
 /**
- * People by username, name or Fitness ID. An exact username or Fitness ID always finds the person (it could be typed as
- * a profile link anyway); partial matches leave out people who turned off `discoverable`, and never pair a minor with
- * an adult. Blocks either way and the viewer are left out.
+ * People by username, name or Fitness ID: every account, private ones too (following is always a request they
+ * answer). Never pairs a minor with an adult; blocks either way and the viewer are left out.
  */
 export async function searchPeople(viewer: Viewer, raw: string, limit = 20): Promise<{ people: PersonCard[] }> {
   requireFeature("social");
@@ -279,7 +274,6 @@ export async function searchPeople(viewer: Viewer, raw: string, limit = 20): Pro
     if (!profile || profile.userId === viewer.id || graph.blocked.has(userId)) return [];
     const stored = settings.get(userId) ?? {};
     if (isMinor(stored) !== iAmMinor) return [];
-    if (!exact(profile) && !resolveSettings(stored, profile.visibility).discoverable) return [];
     return [profile];
   }).sort((a, b) => rank(a) - rank(b) || a.username.localeCompare(b.username))
     .slice(0, Math.max(1, Math.min(30, limit)));

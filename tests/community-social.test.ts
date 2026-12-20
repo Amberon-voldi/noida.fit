@@ -27,17 +27,19 @@ const upload = (who: string, visibility: string, clientId = "client-0001") => ac
   movingMs: 500_000, distanceM: 1500, elevationGainM: 0, route: null,
 });
 
-test("following: public profiles follow at once, private ones (and minors) need approval", async () => {
-  assert.deepEqual(await social.follow(viewer("asha"), "ravi"), { followState: "following" });
-  assert.deepEqual(await social.follow(viewer("asha"), "ravi"), { followState: "following" }, "idempotent");
+/** Follow and have the request accepted: every follow is a request now. */
+const befriend = async (follower: string, followee: string) => { await social.follow(viewer(follower), followee); await social.acceptFollowRequest(viewer(followee), follower); };
+
+test("following: every follow is a request the person accepts, public profile or private", async () => {
+  assert.deepEqual(await social.follow(viewer("asha"), "ravi"), { followState: "requested" });
+  assert.deepEqual(await social.follow(viewer("asha"), "ravi"), { followState: "requested" }, "idempotent");
   assert.deepEqual(await social.follow(viewer("asha"), "priya"), { followState: "requested" });
   await rejectsWith(social.follow(viewer("asha"), "asha"), "CANNOT_FOLLOW_SELF");
   await rejectsWith(social.follow(viewer("asha"), "nobody-here"), "NOT_FOUND");
-  await settings.writeSettings("ravi", current => ({ ...current, minor: true }));
-  await social.unfollow(viewer("asha"), "ravi");
-  assert.deepEqual(await social.follow(viewer("asha"), "ravi"), { followState: "requested" }, "a minor approves every follower");
-  const counts = await social.profileSocial("priya", "asha");
-  assert.deepEqual(counts, { followState: "none", followsYou: false, followersCount: 0, followingCount: 0 }, "requests aren't follows");
+  const counts = await social.profileSocial("asha", "priya");
+  assert.deepEqual(counts, { followState: "requested", followsYou: false, followersCount: 0, followingCount: 0 }, "requests aren't follows");
+  assert.deepEqual(await social.acceptFollowRequest(viewer("ravi"), "asha"), { accepted: true });
+  assert.deepEqual(await social.follow(viewer("asha"), "ravi"), { followState: "following" }, "accepted");
 });
 
 test("an approved follower sees a private profile's follower-only activities; requests can be declined or followers removed", async () => {
@@ -60,8 +62,8 @@ test("an approved follower sees a private profile's follower-only activities; re
 });
 
 test("followers lists carry the viewer's follow state", async () => {
-  await social.follow(viewer("asha"), "ravi");
-  await social.follow(viewer("ravi"), "asha");
+  await befriend("asha", "ravi");
+  await befriend("ravi", "asha");
   const list = await social.listFollows(null, "ravi", "followers", null, 20);
   assert.deepEqual(list.items.map(card => card.username), ["asha"]);
   const mine = await social.listFollows(viewer("ravi"), "ravi", "followers", null, 20);
@@ -69,8 +71,8 @@ test("followers lists carry the viewer's follow state", async () => {
 });
 
 test("blocking removes follows both ways, hides each from the other and isn't undone by a follow", async () => {
-  await social.follow(viewer("asha"), "ravi");
-  await social.follow(viewer("ravi"), "asha");
+  await befriend("asha", "ravi");
+  await befriend("ravi", "asha");
   const { activity } = await upload("ravi", "everyone");
   await rejectsWith(social.block(viewer("asha"), "asha"), "CANNOT_BLOCK_SELF");
   assert.deepEqual(await social.block(viewer("asha"), "ravi"), { blocked: true });
