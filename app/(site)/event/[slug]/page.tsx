@@ -12,7 +12,7 @@ import { DoomAtmosphere, DoomVersus } from "@/components/discovery/Doomverse";
 import { DoomIntro } from "@/components/discovery/DoomIntro";
 import { DoomsdayClock } from "@/components/discovery/DoomsdayClock";
 import "./event-page.css";
-import { Suspense } from "react";
+import { Suspense, type CSSProperties } from "react";
 import { RecapSection } from "@/components/social/GoingSection";
 import { Countdown } from "@/components/social/Countdown";
 import { PageBeacon } from "@/components/analytics/PageBeacon";
@@ -27,6 +27,7 @@ import { eventBookingClosesAt } from "@/lib/booking-window";
 import { eventIsUpcoming, eventTimestamp } from "@/components/discovery/filter";
 import { listingMetadata } from "@/components/discovery/metadata";
 import { getActivities, getEventBySlug } from "@/lib/data";
+import { heroAspectRatio } from "@/lib/hero-ratio";
 import { CATEGORY_LABELS, formatDate, SITE_CONFIG } from "@/lib/config";
 import { formatInr, PAID_TICKET_BOOKING, parseEventPrice } from "@/lib/pricing";
 import { tierPriceLabel } from "@/lib/ticket-tiers";
@@ -48,12 +49,13 @@ export default async function EventPage({ params, searchParams }: Props) {
   const event = await getEventBySlug((await params).slug);
   const { payment, booked } = await searchParams;
   if (!event) notFound();
-  const activities = await getActivities();
+  const pageTheme = pageThemeFor(event);
+  const doom = pageTheme === "doom";
+  // The banner is shown whole at its own shape (a poster stays a poster); Doomverse keeps its themed crop.
+  const [activities, heroRatio] = await Promise.all([getActivities(), doom ? null : heroAspectRatio(event.coverImageUrl ?? event.imageUrl)]);
   const activity = activities.find((item) => item.id === event.activityId || item.slug === event.activityId) ?? activities.find((item) => item.slug === event.category);
   const upcoming = eventIsUpcoming(event);
   const theme = burstThemeFor(event);
-  const pageTheme = pageThemeFor(event);
-  const doom = pageTheme === "doom";
   // Section names: the Doomverse page speaks in missions.
   const label = doom
     ? { about: "Mission briefing", route: "Battle route", bring: "Your loadout", next: "Choose your side", meeting: "Rendezvous point", host: "Commanded by" }
@@ -102,13 +104,13 @@ export default async function EventPage({ params, searchParams }: Props) {
   };
 
   return (
-    <div className={`event-page ${upcoming ? "pb-28 lg:pb-16" : "pb-16"}`} data-event-theme={pageTheme ?? undefined}>
+    <div className={`event-page ${upcoming ? "pb-28 lg:pb-16" : "pb-16"}${heroRatio ? " hero-fit" : ""}`} data-event-theme={pageTheme ?? undefined} style={heroRatio ? { "--hero-ratio": heroRatio } as CSSProperties : undefined}>
       {doom && <DoomAtmosphere />}
       {!event.demo && <StructuredData data={jsonLd} />}
       {upcoming && theme && <LaserBurst theme={theme} />}
       {!event.demo && <PageBeacon kind="event" target={event.id} />}
-      {doom ? <DoomIntro id={event.slug} date={formatDate(event.date)} venue={event.venueName} /> : <BioIntro kind="event" id={event.slug} title={event.title} date={formatDate(event.date)} time={event.startTime} host={`Hosted by ${event.communityName}`} image={event.coverImageUrl ?? event.imageUrl} category={event.category} />}
-      <DetailHero image={event.coverImageUrl ?? event.imageUrl} category={event.category} title={event.title} logo={event.communityCrestUrl} logoAlt={`${event.communityName} logo`}>
+      {doom ? <DoomIntro id={event.slug} date={formatDate(event.date)} venue={event.venueName} /> : <BioIntro kind="event" id={event.slug} title={event.title} date={formatDate(event.date)} time={event.startTime} host={`Hosted by ${event.communityName}`} image={event.coverImageUrl ?? event.imageUrl} category={event.category} fit={Boolean(heroRatio)} />}
+      <DetailHero fit={Boolean(heroRatio)} image={event.coverImageUrl ?? event.imageUrl} category={event.category} title={event.title} logo={event.communityCrestUrl} logoAlt={`${event.communityName} logo`}>
         <div className="event-meta">
           <span className="event-meta-item event-meta-activity">{activity?.name ?? CATEGORY_LABELS[event.category]}</span>
           <span className="event-meta-item"><MapPin aria-hidden="true" />{event.sector}</span>

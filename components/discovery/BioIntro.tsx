@@ -6,7 +6,7 @@ import "./bio-intro.css";
 
 type BioIntroProps =
   | { kind: "club"; id: string; name: string; initials: string; crest?: string; subtitle: string }
-  | { kind: "event"; id: string; title: string; date: string; time: string; host: string; image?: string; category?: string };
+  | { kind: "event"; id: string; title: string; date: string; time: string; host: string; image?: string; category?: string; fit?: boolean };
 
 /** Width of the pass's tear-off stub; matches .bio-pass-stub in bio-intro.css. */
 const PASS_STUB = 64;
@@ -142,7 +142,7 @@ export function BioIntro(props: BioIntroProps) {
         <p className="bio-medal-name">{[...props.name].map((char, i) => <span key={i} style={{ "--i": i } as CSSProperties}>{char === " " ? " " : char}</span>)}</p>
         <p className="bio-medal-sub">{props.subtitle}</p>
       </> : <>
-        <div className="bio-slab"><div className="bio-slab-frame"><HeroBanner image={props.image} category={props.category} alt="" /></div></div>
+        <div className="bio-slab"><div className="bio-slab-frame"><HeroBanner image={props.image} category={props.category} alt="" fit={props.fit} /></div></div>
         <div className="bio-intro-piece"><div className="bio-intro-flight">
           <div className="bio-pass">
             <div className="bio-pass-main"><small>NOIDA.FIT · EVENT PASS</small><b>{props.title}</b><span className="bio-pass-row"><span>{props.date}</span><span>{props.time}</span></span><small className="bio-pass-host">{props.host}</small></div>

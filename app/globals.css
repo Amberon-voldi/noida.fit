@@ -231,6 +231,16 @@ html:has([data-cookie-notice]) { scroll-padding-bottom: calc(var(--dock-clearanc
 .detail-hero-shade { position: absolute; inset-inline: 0; bottom: var(--hero-strip); height: var(--hero-banner-h); pointer-events: none; background:
   linear-gradient(to bottom, rgb(0 0 0 / .62), rgb(0 0 0 / .28) var(--topbar-h), transparent calc(var(--topbar-h) + 64px)), var(--hero-fade); }
 /* Over a banner the navbar's text and icons carry a soft shadow, so they read on light posters too. */
+/* An event banner shown whole at its own shape (HeroBanner fit; the page sets --hero-ratio). The box below the
+ * navbar takes the image's ratio, capped so a tall poster never fills the screen; a blurred copy of the image
+ * fills the rest, and the title sits on a strip beneath it instead of over the picture. */
+.hero-fit { --hero-fit-h: min(calc(100vw / var(--hero-ratio)), 72vh, 680px); --hero-banner-h: calc(var(--topbar-h) + var(--hero-fit-h)); --hero-strip: 64px; }
+.detail-hero[data-fit] .detail-hero-media { height: var(--hero-fit-h); }
+.detail-hero[data-fit] .detail-hero-media img { object-fit: contain; }
+.detail-hero-backdrop { position: absolute; inset: -48px; width: calc(100% + 96px); height: calc(100% + 96px); max-width: none; object-fit: cover; filter: blur(40px) saturate(1.2); opacity: .5; }
+.detail-hero[data-fit] .detail-hero-shade { bottom: 0; height: 100%; background:
+  linear-gradient(to bottom, rgb(0 0 0 / .62), rgb(0 0 0 / .2) var(--topbar-h), transparent calc(var(--topbar-h) + 12px)),
+  linear-gradient(to top, var(--background), transparent calc(var(--hero-strip) + 8px)); }
 .app-topbar:has(+ #main-content .detail-hero) nav { text-shadow: 0 1px 6px rgb(0 0 0 / .75); }
 .app-topbar:has(+ #main-content .detail-hero) nav :is(svg, .app-logo) { filter: drop-shadow(0 1px 4px rgb(0 0 0 / .6)); }
 /* Without scroll-driven animations the bar can't turn solid again, so it stays tinted to keep its links readable. */
@@ -258,6 +268,8 @@ html:has([data-cookie-notice]) { scroll-padding-bottom: calc(var(--dock-clearanc
 @media (max-width: 767px) {
   .app-topbar > nav { height: 56px; }
   :root { --topbar-h: 57px; --hero-banner-h: 56.25vw; --hero-strip: 44px; --hero-straddle: 44px; --hero-fade: linear-gradient(to top, var(--background), transparent 48px); }
+  /* A phone shows the banner full width at its shape; only past 4:5 is it fitted into a 4:5 box. */
+  .hero-fit { --hero-fit-h: min(calc(100vw / var(--hero-ratio)), 125vw); --hero-strip: 44px; }
   .detail-hero-identity { gap: 12px; }
   .detail-hero-logo { width: 88px; height: 88px; border-radius: 20px; }
   .detail-hero-title { font-size: 28px; line-height: 1.12; }
