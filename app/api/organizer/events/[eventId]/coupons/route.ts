@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { jsonError, jsonOk, readJson, requireVerifiedMutationUser } from "@/lib/http";
 import { createEventCoupon } from "@/lib/services/event-coupons";
 

@@ -5,7 +5,7 @@ import { LoaderCircle, Plus, X } from "lucide-react";
 import { normalizeIndianMobile } from "@/lib/phone";
 import { formatInr, parseEventPrice } from "@/lib/pricing";
 import type { AppliedCoupon, CouponResult, FriendInput, TicketContact } from "./useEventBooking";
-import { teamGrid, type TicketTier } from "@/lib/ticket-tiers";
+import { teamGrid, type TicketTier } from "@/lib/ticket-tier-labels";
 
 interface Props {
   open: boolean;

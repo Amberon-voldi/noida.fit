@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { jsonOk } from "@/lib/http";
 import { handle, readInput, requireMember, requireMemberMutation } from "@/lib/community/api";
 import { createMoment, momentsFeed } from "@/lib/community/moments";

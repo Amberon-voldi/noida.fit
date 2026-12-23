@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ZodError } from "zod";
+import { ZodError } from "@/lib/zod";
 import { accountExists } from "@/lib/appwrite/auth";
 import { reportAppwriteFailure } from "@/lib/appwrite/errors";
 import { guardMutation } from "@/app/api/auth/_security";

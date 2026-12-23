@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { setPaymentPhone } from "@/lib/appwrite/auth";
 import { getSessionSecret } from "@/lib/appwrite/server";
 import { HttpError, jsonError, jsonOk, readJson, requireMutationUser } from "@/lib/http";

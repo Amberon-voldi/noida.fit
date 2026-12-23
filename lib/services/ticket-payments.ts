@@ -1,6 +1,6 @@
 import "server-only";
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import type { AuthUser } from "@/lib/auth";
 import { HttpError } from "@/lib/http";
 import { normalizeIndianMobile } from "@/lib/phone";

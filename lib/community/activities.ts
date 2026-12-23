@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomInt } from "node:crypto";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { appwriteCollections } from "@/lib/appwrite/config";
 import { getAppwriteDocument } from "@/lib/appwrite/database";
 import { getEventAnyStatus, getPlaces } from "@/lib/data";

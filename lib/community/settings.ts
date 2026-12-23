@@ -1,6 +1,6 @@
 import "server-only";
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { randomBytes } from "node:crypto";
 import { isTableConfigured } from "@/lib/community/config";
 import { getRow, listRowsIn, parseJson, putRow } from "@/lib/community/store";

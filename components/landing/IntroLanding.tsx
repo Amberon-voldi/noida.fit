@@ -21,7 +21,7 @@ export function IntroLanding() {
     <section className="kinetic-hero" aria-labelledby="intro-heading" data-depth-scene>
       <HeroBackdrop />
       <div className="kinetic-wrap kinetic-hero-brand">
-        <Link href="/home" aria-label="NOIDA.FIT home"><Image src="/images/logo.png" alt="NOIDA.FIT" width={178} height={63} /></Link>
+        <Link href="/home" aria-label="NOIDA.FIT home"><Image src="/images/logo.png" alt="NOIDA.FIT" width={178} height={59} /></Link>
         <Link href="/fitness-id" className="kinetic-hero-id-link"><span className="kinetic-hero-id-extra">Get your</span><b>.fit ID</b><ArrowUpRight size={16} aria-hidden="true" /></Link>
       </div>
       <div className="kinetic-wrap kinetic-hero-body">

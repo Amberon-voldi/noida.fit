@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomBytes } from "node:crypto";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { createAppwriteDocument, deleteAppwriteDocument, getAppwriteDocument, listAppwriteDocuments, Query, type AppwriteDocument } from "@/lib/appwrite/database";
 import { HttpError } from "@/lib/http";
 import { normalizeIndianMobile } from "@/lib/phone";

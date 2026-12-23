@@ -1,5 +1,26 @@
 import type { NextConfig } from "next";
 
+/**
+ * Report-only for now: the browser logs anything the policy would block, and nothing is blocked. Inline
+ * scripts stay allowed because Next.js inlines its page data. Once a few weeks pass without reports in
+ * the console, rename the header to Content-Security-Policy to enforce it.
+ */
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://images.unsplash.com",
+  "font-src 'self' data:",
+  "connect-src 'self' https://cloudflareinsights.com",
+  "media-src 'self'",
+  "frame-src 'none'",
+  "frame-ancestors 'none'",
+  // The PayU checkout is a form posted to PayU.
+  "form-action 'self' https://secure.payu.in https://test.payu.in",
+  "base-uri 'self'",
+  "object-src 'none'",
+].join("; ");
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Self-contained server for the AWS container image (Dockerfile). OpenNext (Cloudflare) also builds from it.
@@ -31,7 +52,10 @@ const nextConfig: NextConfig = {
       { key: "X-Frame-Options", value: "DENY" },
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
       { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
-      ...(process.env.NODE_ENV === "production" ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }] : []),
+      ...(process.env.NODE_ENV === "production" ? [
+        { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+        { key: "Content-Security-Policy-Report-Only", value: CONTENT_SECURITY_POLICY },
+      ] : []),
     ] }];
   },
 };

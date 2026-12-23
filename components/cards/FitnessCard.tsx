@@ -40,7 +40,7 @@ export function FitnessCardFront({ user, hidden }: { user: FitnessProfile; hidde
     <span aria-hidden={hidden} className="fitness-card-face fitness-card-front">
       <span className="fitness-card-grid" aria-hidden="true" />
       <span className="fitness-card-heading">
-        <Image src="/images/logo.png" alt="NOIDA.FIT" width={112} height={38} className="fitness-card-logo" />
+        <Image src="/images/logo.png" alt="NOIDA.FIT" width={112} height={37} className="fitness-card-logo" />
         <span className="fitness-card-type">.fit ID</span>
       </span>
       <span className="fitness-card-identity">

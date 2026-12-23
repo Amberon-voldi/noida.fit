@@ -10,8 +10,8 @@
 
 /* Key facts: one strip, two by two on a phone, one row from 640px. */
 .event-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; overflow: hidden; border: 1px solid var(--border-subtle); border-radius: 14px; background: var(--border-subtle); }
-.event-fact { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px 12px; background: var(--surface); }
-.event-fact-icon { width: 17px; height: 17px; flex-shrink: 0; color: var(--accent-velocity); }
+.event-fact { position: relative; min-width: 0; padding: 9px 12px 9px 39px; background: var(--surface); align-content: center; display: grid; }
+.event-fact-icon { position: absolute; top: 50%; left: 12px; width: 17px; height: 17px; translate: 0 -50%; color: var(--accent-velocity); }
 .event-fact dt { color: var(--text-secondary); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 10px; letter-spacing: .12em; line-height: 1.3; text-transform: uppercase; }
 .event-fact dd { margin-top: 1px; font-size: 13.5px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
 @media (min-width: 640px) { .event-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

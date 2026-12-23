@@ -40,8 +40,9 @@ export function refreshParticipation(): Promise<void> {
       if (current !== generation) return;
       if (response.status === 401) { emit({ ...empty, loaded: true, observedAt: Date.now() }); return; }
       if (!response.ok) throw new Error("Your saved items couldn't be loaded. Try again.");
-      const data = await response.json() as Pick<ParticipationSnapshot, "rsvps" | "savedItems" | "memberships">;
+      const data = await response.json() as Pick<ParticipationSnapshot, "rsvps" | "savedItems" | "memberships"> & { signedIn?: boolean };
       if (current !== generation) return;
+      if (data.signedIn === false) { emit({ ...empty, loaded: true, observedAt: Date.now() }); return; }
       emit({ rsvps: data.rsvps, savedItems: data.savedItems, memberships: data.memberships, authenticated: true, loaded: true, observedAt: Date.now(), error: null });
     })
     .catch(() => { if (current === generation) emit({ ...empty, loaded: true, observedAt: Date.now(), error: "Account status is temporarily unavailable. Try again." }); })

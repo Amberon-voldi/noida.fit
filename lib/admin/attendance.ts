@@ -1,6 +1,6 @@
 import "server-only";
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { appwriteCollections as collections } from "@/lib/appwrite/config";
 import { getAppwriteDocument, listAppwriteDocuments, Query } from "@/lib/appwrite/database";
 import { documentIdSchema, isGuestHolder, repairRecordedCheckIn } from "@/lib/services/participation";

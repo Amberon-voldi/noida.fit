@@ -1,6 +1,6 @@
 import "server-only";
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { HttpError } from "@/lib/http";
 import { DAY, MINUTE, paginate, parseInput, rateLimit, sortBy, type Page, type Viewer } from "@/lib/community/api";
 import { isTableConfigured, requireFeature } from "@/lib/community/config";

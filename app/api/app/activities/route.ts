@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { jsonOk } from "@/lib/http";
 import { handle, pageParams, readInput, requireMember, requireMemberMutation } from "@/lib/community/api";
 import { listMyActivities, MAX_UPLOAD_BYTES, uploadActivity } from "@/lib/community/activities";

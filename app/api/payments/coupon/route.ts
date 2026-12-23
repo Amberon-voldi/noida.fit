@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { HttpError, jsonError, jsonOk, readJson, requireMutationUser } from "@/lib/http";
 import { formatInr } from "@/lib/pricing";
 import { documentIdSchema, getTicketEvent, quoteTicketCoupon } from "@/lib/services/participation";

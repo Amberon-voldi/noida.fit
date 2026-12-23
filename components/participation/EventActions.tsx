@@ -1,13 +1,13 @@
 "use client";
 
-import type { TicketTier } from "@/lib/ticket-tiers";
+import type { TicketTier } from "@/lib/ticket-tier-labels";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CalendarPlus, Check, LoaderCircle, Share2 } from "lucide-react";
 import { createIcs, googleCalendarUrl } from "@/lib/calendar";
 import { formatInr } from "@/lib/pricing";
 import { SaveButton } from "@/components/participation/SaveButton";
-import { TicketCheckout } from "./TicketCheckout";
+import { LazyTicketCheckout } from "./LazyTicketCheckout";
 import { QuickDetails } from "./QuickDetails";
 import { FriendsPanel } from "./FriendsPanel";
 import { useEventBooking } from "./useEventBooking";
@@ -130,7 +130,7 @@ export function EventActions(props: EventActionsProps) {
       {booking && !props.compact && <FriendsPanel eventId={props.eventId} title={props.title} free={pricing.kind !== "paid"} refreshKey={`${booking.seatNumber}:${booking.paymentStatus}`} />}
       {rsvped && !props.compact && <p className="text-xs text-text-secondary">Check in with your <Link href="/account" className="font-semibold text-velocity underline-offset-2 hover:underline">.fit ID</Link></p>}
       {feedback && <p className="text-[11px] text-velocity" role="status" aria-live="polite">{feedback}</p>}
-      <TicketCheckout open={checkout.open} title={props.title} when={props.when} venueName={props.venueName} priceLabel={checkout.priceLabel} amount={checkout.amount} friends={checkout.friends} mode={checkout.mode} savedPhone={checkout.contact?.phone ?? props.savedPhone} savedName={props.savedName ?? checkout.contact?.name} accountEmail={props.accountEmail} pending={pending} error={checkout.error} fullPriceLabel={checkout.fullPriceLabel} coupons={checkout.coupons} tiers={checkout.tiers} onConfirm={checkout.confirm} onClose={checkout.close} />
+      <LazyTicketCheckout open={checkout.open} title={props.title} when={props.when} venueName={props.venueName} priceLabel={checkout.priceLabel} amount={checkout.amount} friends={checkout.friends} mode={checkout.mode} savedPhone={checkout.contact?.phone ?? props.savedPhone} savedName={props.savedName ?? checkout.contact?.name} accountEmail={props.accountEmail} pending={pending} error={checkout.error} fullPriceLabel={checkout.fullPriceLabel} coupons={checkout.coupons} tiers={checkout.tiers} onConfirm={checkout.confirm} onClose={checkout.close} />
       <QuickDetails open={details.open} paid={pricing.kind === "paid"} title={props.title} when={props.when} venueName={props.venueName} pending={pending} error={details.error} onSubmit={details.submit} onClose={details.close} />
     </div>
   );

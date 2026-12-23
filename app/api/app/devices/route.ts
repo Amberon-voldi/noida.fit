@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { jsonOk } from "@/lib/http";
 import { handle, readInput, requireMemberMutation } from "@/lib/community/api";
 import { registerDevice, removeDevice } from "@/lib/community/notify";

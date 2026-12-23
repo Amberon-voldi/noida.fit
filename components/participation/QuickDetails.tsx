@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ExternalLink, LoaderCircle, X } from "lucide-react";
-import { emailLookupSchema } from "@/components/auth/validation";
 import { openOutsideHint } from "@/lib/in-app-browser";
 import { normalizeIndianMobile } from "@/lib/phone";
 import { openOutside, useInAppBrowser } from "@/components/ui/useInAppBrowser";
@@ -41,6 +40,9 @@ const inputClass = "mt-1.5 min-h-11 w-full rounded-xl border border-border-subtl
  * which make a .fit ID on the spot (no password). Either way, the button sits under "By continuing, you agree
  * to the Terms and the Privacy Policy", which is the agreement, as on the Google sign-in.
  */
+/** A quick check before sending; the server validates the email properly. Kept free of zod so event pages stay light. */
+const looksLikeEmail = (value: string) => value.trim().length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+
 export function QuickDetails({ open, paid, title, when, venueName, pending, error, onSubmit, onClose }: Props) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -77,7 +79,7 @@ export function QuickDetails({ open, paid, title, when, venueName, pending, erro
     if (pending) return;
     const next = {
       name: name.trim().length < 2 ? "Enter your name" : undefined,
-      email: emailLookupSchema.safeParse({ email }).success ? undefined : "Enter a valid email address",
+      email: looksLikeEmail(email) ? undefined : "Enter a valid email address",
       phone: normalizeIndianMobile(phone) ? undefined : "Enter a 10-digit Indian mobile number",
     };
     setProblems(next);
@@ -86,7 +88,7 @@ export function QuickDetails({ open, paid, title, when, venueName, pending, erro
   }
 
   function signIn(withEmail?: string): void {
-    router.push(loginUrl({ book: true, email: withEmail || (emailLookupSchema.safeParse({ email }).success ? email.trim() : undefined) }));
+    router.push(loginUrl({ book: true, email: withEmail || (looksLikeEmail(email) ? email.trim() : undefined) }));
   }
 
   function google(): void {

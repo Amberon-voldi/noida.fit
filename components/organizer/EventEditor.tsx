@@ -7,7 +7,7 @@ import { ArrowLeft, ImagePlus, LoaderCircle, Plus, Trash2 } from "lucide-react";
 import { isMediaPath, MEDIA_ACCEPT, MEDIA_MAX_BYTES } from "@/lib/media";
 import { indiaLocalToIso, isoToIndiaLocal } from "@/lib/booking-window";
 import { MAX_TICKET_RUPEES, paidPrice, parseEventPrice } from "@/lib/pricing";
-import { MAX_TICKET_TIERS, type TicketTier } from "@/lib/ticket-tiers";
+import { MAX_TICKET_TIERS, type TicketTier } from "@/lib/ticket-tier-labels";
 
 export interface EditorOption { slug: string; name: string; detail?: string; /** A club still in review: its sessions stay drafts until the team approves it. */ inReview?: boolean; }
 export interface EditorValues {

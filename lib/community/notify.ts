@@ -2,7 +2,7 @@ import "server-only";
 
 import { after } from "next/server";
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { HttpError } from "@/lib/http";
 import { paginate, parseInput, sortBy, type Page, type Viewer } from "@/lib/community/api";
 import { isTableConfigured, requireFeature } from "@/lib/community/config";

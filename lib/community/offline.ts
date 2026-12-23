@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createHash, createPrivateKey, createPublicKey, randomBytes, sign as signBytes, verify as verifyBytes, type KeyObject } from "node:crypto";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { appwriteCollections } from "@/lib/appwrite/config";
 import { getAppwriteDocument, listAppwriteDocuments, Query as AppwriteQuery } from "@/lib/appwrite/database";
 import { getAdminServices } from "@/lib/appwrite/server";

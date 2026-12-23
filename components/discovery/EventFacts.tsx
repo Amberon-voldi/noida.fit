@@ -11,12 +11,10 @@ export function EventFacts({ date, time, cost, level }: { date: string; time: st
   return (
     <dl className="event-facts">
       {facts.map(({ label, value, Icon }) => (
+        // A dl's div may only hold dt/dd, so the icon sits inside the dt and spans both rows of the grid.
         <div key={label} className="event-fact">
-          <Icon className="event-fact-icon" aria-hidden="true" />
-          <div className="min-w-0">
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
+          <dt><Icon className="event-fact-icon" aria-hidden="true" />{label}</dt>
+          <dd>{value}</dd>
         </div>
       ))}
     </dl>

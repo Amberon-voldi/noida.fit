@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { indiaDateTime } from "./calendar";
 import { isMediaPath } from "./media";
 import { MAX_COUPONS_PER_EVENT, storedCouponSchema } from "./coupon-schema";

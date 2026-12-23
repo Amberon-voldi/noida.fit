@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomBytes } from "node:crypto";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { ID } from "node-appwrite";
 import { communitySlugTaken, createScopedCommunity } from "@/lib/admin/content";
 import { getActivities, getClubsInReview } from "@/lib/data";

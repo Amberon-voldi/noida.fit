@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { HttpError, jsonError, jsonOk, readJson } from "@/lib/http";
 import { requireAdminMutationUser, requireAdminUser } from "@/lib/admin/auth";
 import { contentKinds } from "@/lib/content-schema";

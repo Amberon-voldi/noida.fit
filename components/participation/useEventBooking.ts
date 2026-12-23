@@ -7,7 +7,7 @@ import { bookingReturnPath, loginUrl, refreshParticipation, useParticipation } f
 import type { QuickDetailsInput } from "./QuickDetails";
 import { indiaDateTime } from "@/lib/calendar";
 import { formatInr, parseEventPrice, ticketHoldEndsAt } from "@/lib/pricing";
-import type { TicketTier } from "@/lib/ticket-tiers";
+import type { TicketTier } from "@/lib/ticket-tier-labels";
 import { CHECKOUT_OPEN_EVENT } from "./LaserBurst";
 import { trackMetric } from "@/components/analytics/PageBeacon";
 

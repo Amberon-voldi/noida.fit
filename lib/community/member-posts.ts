@@ -1,6 +1,6 @@
 import "server-only";
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { uploadListingImage } from "@/lib/admin/media";
 import { appwriteCollections } from "@/lib/appwrite/config";
 import { listAppwriteDocuments, Query as AppwriteQuery } from "@/lib/appwrite/database";

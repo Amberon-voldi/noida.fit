@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 export const USERNAME_PATTERN = "[a-z0-9][a-z0-9._\\-]{1,38}[a-z0-9]";
 export const usernameSchema = z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{1,38}[a-z0-9]$/);

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { jsonError, jsonOk, readJson, requireVerifiedMutationUser } from "@/lib/http";
 import { setRecapPhotos } from "@/lib/services/organizer-events";
 

@@ -1,6 +1,6 @@
 import { createGiftLink } from "@/lib/services/gifts";
 import { jsonError, jsonOk, readJson, requireVerifiedMutationUser } from "@/lib/http";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 export const runtime = "nodejs";
 

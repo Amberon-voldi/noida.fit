@@ -8,8 +8,8 @@ interface LogoProps {
 }
 
 // Natural dimensions of the logo image (used for aspect ratio calculation only)
-const LOGO_NATURAL_WIDTH = 800;
-const LOGO_NATURAL_HEIGHT = 285;
+const LOGO_NATURAL_WIDTH = 2172;
+const LOGO_NATURAL_HEIGHT = 724;
 
 const RENDERED_WIDTHS = { sm: 96, md: 120, lg: 160 };
 

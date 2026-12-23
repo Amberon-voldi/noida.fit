@@ -9,11 +9,16 @@ function previewImage(image: string, alt: string) {
   return isMediaPath(image) ? { url: `${image}/share`, width: 1200, height: 630, type: "image/jpeg", alt } : { url: image, alt };
 }
 
+/** Matches the title template in app/layout.tsx. */
+const TITLE_SUFFIX = " | NOIDA.FIT";
+
 export function listingMetadata({ title, description, path, image, demo = false }: { title: string; description: string; path: string; image?: string; demo?: boolean }): Metadata {
   const summary = `${demo ? "Demo listing — not a confirmed gathering or partnership. " : ""}${description}`.slice(0, 160);
   const images = image ? [previewImage(image, demo ? "Illustrative listing image" : title)] : undefined;
+  const shown = demo ? `${title} (Demo)` : title;
   return {
-    title: demo ? `${title} (Demo)` : title,
+    // Google cuts titles near 65 characters: a long one drops the " | NOIDA.FIT" suffix rather than its own words.
+    title: shown.length + TITLE_SUFFIX.length > 65 ? { absolute: shown } : shown,
     description: summary,
     alternates: { canonical: path },
     ...(demo ? { robots: { index: false, follow: true } } : {}),

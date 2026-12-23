@@ -1,5 +1,5 @@
 import { revokeAllPassesQuietly } from "@/lib/community/offline";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { getSessionSecret, getSessionServices } from "@/lib/appwrite/server";
 import { forgetSession } from "@/lib/appwrite/session-cache";
 import { isInvalidCredentials, reportAppwriteFailure } from "@/lib/appwrite/errors";

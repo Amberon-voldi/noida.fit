@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { reportAppwriteFailure } from "@/lib/appwrite/errors";
 import { completeGoogle } from "@/lib/appwrite/oauth";
 import { assertRateLimit, HttpError, jsonError, jsonOk, readJson } from "@/lib/http";

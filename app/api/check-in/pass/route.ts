@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { createParticipantCheckInToken } from "@/lib/participation";
 import { jsonError, jsonOk, readJson, requireMutationUser } from "@/lib/http";
 

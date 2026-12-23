@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { TicketTier } from "@/lib/ticket-tiers";
+import type { TicketTier } from "@/lib/ticket-tier-labels";
 import { formatInr } from "@/lib/pricing";
 import { PRIVACY_CONTACT } from "@/lib/privacy";
 

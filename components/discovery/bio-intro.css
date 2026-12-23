@@ -123,9 +123,8 @@ body:has(.bio-intro[data-kind="club"][data-play]:not([data-skip])) .detail-hero-
 @keyframes bio-slab { 0%, 63.9% { visibility: hidden; } 64%, 92% { visibility: visible; } 92.1%, 100% { visibility: hidden; } }
 .bio-slab-frame { position: absolute; top: 0; left: 0; width: var(--hero-w); height: var(--hero-h); transform-origin: 0 0; will-change: transform; }
 .bio-slab-frame > .detail-hero { height: 100%; margin: 0 !important; }
-/* The real banner stays hidden until the copy lands on it, so the two never show at once. */
-body:has(.bio-intro[data-kind="event"][data-play]:not([data-skip])) .detail-hero-header .detail-hero { animation: bio-banner-land 1ms 1656ms both; }
-@keyframes bio-banner-land { from { visibility: hidden; } to { visibility: visible; } }
+/* The real banner paints at once under the opaque backdrop (so it is the page's first large paint), and
+   the copy flies onto it while the backdrop fades. Hiding it until the copy lands cost ~1.4 s of LCP. */
 
 /* ---------- Hand-off: title and details rise in on both pages ---------- */
 body:has(.bio-intro[data-kind="club"]) { --bio-start: 1550ms; }

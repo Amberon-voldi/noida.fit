@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { jsonError, jsonOk, readJson, requireVerifiedMutationUser } from "@/lib/http";
 import { removeFreeCodeTicket, setTicketGift, setTicketPaid } from "@/lib/participation";
 

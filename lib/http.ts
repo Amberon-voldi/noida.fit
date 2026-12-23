@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { auth } from "@/lib/auth";
 import { isAppRequest } from "@/lib/app-session";
 

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { appwriteCollections } from "@/lib/appwrite/config";
 import { listAppwriteDocuments, Query as AppwriteQuery } from "@/lib/appwrite/database";
 import { getCommunities, getCommunityBySlug, getEvents } from "@/lib/data";

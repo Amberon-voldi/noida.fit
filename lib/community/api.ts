@@ -1,6 +1,6 @@
 import "server-only";
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { auth, type AuthUser } from "@/lib/auth";
 import { assertSameOrigin, HttpError, jsonError, readJson } from "@/lib/http";
 

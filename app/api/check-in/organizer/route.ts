@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { checkInParticipant, checkInInputSchema } from "@/lib/participation";
 import { checkInGuest, guestCheckInInputSchema } from "@/lib/services/gifts";
 import { checkInWithPass, passCheckInSchema } from "@/lib/community/offline";

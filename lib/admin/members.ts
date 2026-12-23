@@ -1,6 +1,6 @@
 import "server-only";
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { getAdminServices } from "@/lib/appwrite/server";
 import { forgetUser } from "@/lib/appwrite/session-cache";
 import { Query, getAppwriteDocument, updateAppwriteDocument } from "@/lib/appwrite/database";

@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { appwriteCollections as collections } from "@/lib/appwrite/config";
 import {
   createAppwriteDocument, deleteAppwriteDocument, getAppwriteDocument, updateAppwriteDocument,

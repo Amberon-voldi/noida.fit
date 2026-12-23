@@ -1,6 +1,6 @@
 import "server-only";
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { computeBadges, earnedBadges, type EarnedBadge } from "@/lib/achievements";
 import { appwriteCollections } from "@/lib/appwrite/config";
 import { listAppwriteDocuments, Query as AppwriteQuery } from "@/lib/appwrite/database";

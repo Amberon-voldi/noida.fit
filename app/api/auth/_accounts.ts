@@ -1,7 +1,7 @@
 import "server-only";
 
 import { after } from "next/server";
-import { ZodError } from "zod";
+import { ZodError } from "@/lib/zod";
 import { randomBytes } from "node:crypto";
 import { accountExists, createAccountSession, createEmailSession, rememberPaymentPhone, SignupRecoveryError, sendEmailVerification } from "@/lib/appwrite/auth";
 import { isInvalidCredentials, reportAppwriteFailure } from "@/lib/appwrite/errors";

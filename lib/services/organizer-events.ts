@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomBytes } from "node:crypto";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { ID } from "node-appwrite";
 import { eventSlugTaken, getEventRecord, saveScopedEvent } from "@/lib/admin/content";
 import { uploadListingImage } from "@/lib/admin/media";

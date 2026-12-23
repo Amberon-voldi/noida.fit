@@ -1,5 +1,8 @@
-import { z } from "zod";
-import { formatInr, MAX_TICKET_RUPEES } from "./pricing";
+import { z } from "@/lib/zod";
+import { MAX_TICKET_RUPEES } from "./pricing";
+import type { TicketTier } from "./ticket-tier-labels";
+export { MAX_TICKET_TIERS, teamGrid, tierPriceLabel, type TeamGrid } from "./ticket-tier-labels";
+import { MAX_TICKET_TIERS } from "./ticket-tier-labels";
 
 /**
  * Ticket types for a paid event (General, Full experience...). Each has its own whole-rupee price; the
@@ -8,7 +11,6 @@ import { formatInr, MAX_TICKET_RUPEES } from "./pricing";
  * paymentRef (with a coupon's `;c=<id>` after it), since the RSVP table has no column for it.
  */
 
-export const MAX_TICKET_TIERS = 10;
 const tierIdSchema = z.string().regex(/^[a-z0-9]{6}$/);
 
 export const ticketTierSchema = z.object({
@@ -18,7 +20,10 @@ export const ticketTierSchema = z.object({
   price: z.number().int().min(1).max(MAX_TICKET_RUPEES),
   description: z.string().trim().max(200).optional(),
 }).strict();
-export type TicketTier = z.infer<typeof ticketTierSchema>;
+export type { TicketTier } from "./ticket-tier-labels";
+// The schema and the plain interface the browser uses must agree.
+const _sameShape: z.infer<typeof ticketTierSchema> extends TicketTier ? (TicketTier extends z.infer<typeof ticketTierSchema> ? true : never) : never = true;
+void _sameShape;
 
 /** As the organizer edits them: a new type has no id yet. */
 export const ticketTierInputSchema = ticketTierSchema.extend({ id: tierIdSchema.optional() });
@@ -46,14 +51,6 @@ export function assignTierIds(inputs: TicketTierInput[], random: () => string): 
   });
 }
 
-/** "₹249", or "From ₹249" when types differ in price. */
-export function tierPriceLabel(tiers: TicketTier[], fallback: string): string {
-  if (!tiers.length) return fallback;
-  const prices = tiers.map(tier => tier.price);
-  const min = Math.min(...prices);
-  return `${Math.max(...prices) > min ? "From " : ""}${formatInr(min * 100)}`;
-}
-
 /** The tags a ticket's paymentRef carries (";t=...;c=..."), from a hold, a PayU payment or a ticket a code made free only. */
 export function ticketRefTags(paymentRef: string | undefined): string {
   if (!paymentRef || !(paymentRef.startsWith(";") || paymentRef.startsWith("payu:") || paymentRef.startsWith(`${FREE_COUPON_REF};`))) return "";
@@ -64,20 +61,4 @@ export const tierTag = (id: string) => `;t=${id}`;
 export const FREE_COUPON_REF = "coupon";
 export function tierIdOf(paymentRef: string | undefined): string | undefined {
   return /;t=([a-z0-9]{6})(?=;|$)/.exec(ticketRefTags(paymentRef))?.[1];
-}
-
-/**
- * Ticket types named "Team <side> · <pass>" (e.g. "Team Doom · Premium") that cover every side for every pass,
- * so checkout can ask two short questions, side then pass, instead of listing every combination.
- */
-export interface TeamGrid { sides: string[]; passes: string[]; find: (side: string, pass: string) => TicketTier | undefined; sideOf: (id?: string) => string | undefined; passOf: (id?: string) => string | undefined }
-export function teamGrid(tiers: TicketTier[]): TeamGrid | null {
-  const parsed = tiers.map(tier => ({ tier, match: /^Team\s+(.+?)\s*[·|–-]\s*(.+)$/i.exec(tier.name.trim()) }));
-  if (parsed.length < 2 || parsed.some(item => !item.match)) return null;
-  const rows = parsed.map(({ tier, match }) => ({ tier, side: match![1].trim(), pass: match![2].trim() }));
-  const sides = [...new Set(rows.map(row => row.side))], passes = [...new Set(rows.map(row => row.pass))];
-  if (sides.length < 2 || rows.length !== sides.length * passes.length) return null;
-  const find = (side: string, pass: string) => rows.find(row => row.side === side && row.pass === pass)?.tier;
-  if (sides.some(side => passes.some(pass => !find(side, pass)))) return null;
-  return { sides, passes, find, sideOf: id => rows.find(row => row.tier.id === id)?.side, passOf: id => rows.find(row => row.tier.id === id)?.pass };
 }

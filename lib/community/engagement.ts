@@ -1,6 +1,6 @@
 import "server-only";
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { getEventAnyStatus } from "@/lib/data";
 import { HttpError } from "@/lib/http";
 import { clubOrganizerIds, organizerIdsOf } from "@/lib/services/organizers";

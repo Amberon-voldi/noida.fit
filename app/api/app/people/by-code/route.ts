@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { jsonOk } from "@/lib/http";
 import { handle, readInput, requireMemberMutation } from "@/lib/community/api";
 import { personFromCode } from "@/lib/community/social";

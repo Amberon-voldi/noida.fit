@@ -1,6 +1,6 @@
 import { registerClub } from "@/lib/services/organizer-clubs";
 import { jsonError, jsonOk, readJson, requireVerifiedMutationUser } from "@/lib/http";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 export const runtime = "nodejs";
 

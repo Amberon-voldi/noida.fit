@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { HttpError, jsonError, jsonOk } from "@/lib/http";
 import { requireAdminMutationUser } from "@/lib/admin/auth";
 import { uploadAdminMedia } from "@/lib/admin/media";

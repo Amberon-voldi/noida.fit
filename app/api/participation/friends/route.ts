@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { HttpError, jsonError, jsonOk, readJson, requireAuthUser, requireMutationUser, siteOrigin } from "@/lib/http";
 import { addFreeFriend, addFriendSchema, listFriends, MAX_FRIENDS, removeFriend, removeFriendSchema } from "@/lib/services/friends";
 import { documentIdSchema } from "@/lib/services/participation";

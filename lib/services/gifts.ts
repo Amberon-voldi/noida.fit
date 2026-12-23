@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { appwriteCollections as collections, configuredId } from "@/lib/appwrite/config";
 import { createAppwriteDocument, deleteAppwriteDocument, getAppwriteDocument, listAppwriteDocuments, updateAppwriteDocument, Query, type AppwriteDocument } from "@/lib/appwrite/database";
 import { getEventAnyStatus } from "@/lib/data";

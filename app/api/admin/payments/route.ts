@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { Query } from "node-appwrite";
 import { HttpError, jsonError, jsonOk, readJson } from "@/lib/http";
 import { requireAdminMutationUser } from "@/lib/admin/auth";

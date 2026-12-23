@@ -1,6 +1,6 @@
 import "server-only";
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { jsonOk } from "@/lib/http";
 import { handle, optionalViewer, pageParams, readInput, requireMemberMutation } from "@/lib/community/api";
 import { giveKudos, listComments, listKudos, postComment, removeKudos, subjectTypeOf } from "@/lib/community/engagement";

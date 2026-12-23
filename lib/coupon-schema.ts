@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 /** Discount code schemas, shared by the server (lib/coupons.ts), event records (lib/content-schema.ts) and the organizer form. */
 

@@ -7,7 +7,7 @@ export function SampleFitnessId() {
     <div className="sample-id-spin">
       <div className="sample-id-face sample-id-front">
         <div className="sample-id-grid" />
-        <div className="sample-id-header"><Image src="/images/logo.png" alt="" width={144} height={51} className="sample-id-logo" /><span>.fit ID</span></div>
+        <div className="sample-id-header"><Image src="/images/logo.png" alt="" width={144} height={48} className="sample-id-logo" /><span>.fit ID</span></div>
         <div className="sample-id-name"><p>Your place in the movement</p><strong>YOU.<br />IN GOOD<br />COMPANY.</strong></div>
         <div className="sample-id-footer"><span>Your fitness card</span><ArrowUpRight size={26} /></div>
         <div className="sample-id-preview">Design preview · not a member record</div>

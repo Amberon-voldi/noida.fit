@@ -5,6 +5,8 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // lib/zod.ts turns off zod's eval probe (it trips the Content-Security-Policy); import zod from there.
+  { files: ["app/**", "components/**", "lib/**", "types/**"], ignores: ["lib/zod.ts"], rules: { "no-restricted-imports": ["error", { paths: [{ name: "zod", message: "Import { z } from \"@/lib/zod\" instead." }] }] } },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

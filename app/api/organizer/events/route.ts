@@ -1,6 +1,6 @@
 import { createOrganizerEvent } from "@/lib/services/organizer-events";
 import { jsonError, jsonOk, readJson, requireVerifiedMutationUser } from "@/lib/http";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 export const runtime = "nodejs";
 

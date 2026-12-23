@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { assertRateLimit, assertSameOrigin } from "@/lib/http";
 import { METRIC_KINDS, METRIC_NAMES, metricsMissing, recordMetric } from "@/lib/metrics";
 

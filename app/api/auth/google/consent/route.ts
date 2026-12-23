@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { guardMutation, safeCallbackUrl } from "@/app/api/auth/_security";
 import { bearerSessionSecret } from "@/lib/app-session";
 import { APPWRITE_SESSION_COOKIE, clearSessionCookieOptions, sessionCookieOptions } from "@/lib/appwrite/auth";

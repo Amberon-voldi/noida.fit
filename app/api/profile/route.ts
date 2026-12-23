@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
-import { ZodError } from "zod";
-import { z } from "zod";
+import { ZodError } from "@/lib/zod";
+import { z } from "@/lib/zod";
 import { getCurrentAppwriteUser, getSessionSecret } from "@/lib/appwrite/server";
 import { publicDisplayPrefs, setPublicDisplayPrefs } from "@/lib/appwrite/auth";
 import { forgetLeaderboardMember } from "@/lib/leaderboard";

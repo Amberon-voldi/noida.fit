@@ -1,10 +1,10 @@
 "use client";
 
-import { tierPriceLabel, type TicketTier } from "@/lib/ticket-tiers";
+import { tierPriceLabel, type TicketTier } from "@/lib/ticket-tier-labels";
 import Link from "next/link";
 import { Check, LoaderCircle } from "lucide-react";
 import { formatInr } from "@/lib/pricing";
-import { TicketCheckout } from "./TicketCheckout";
+import { LazyTicketCheckout } from "./LazyTicketCheckout";
 import { QuickDetails } from "./QuickDetails";
 import { useEventBooking } from "./useEventBooking";
 
@@ -66,7 +66,7 @@ export function EventBookingBar(props: EventBookingBarProps) {
               </button>}
         </div>
       </aside>
-      <TicketCheckout open={checkout.open} title={props.title} when={props.when} venueName={props.venueName} priceLabel={checkout.priceLabel} amount={checkout.amount} friends={checkout.friends} mode={checkout.mode} savedPhone={checkout.contact?.phone ?? props.savedPhone} savedName={props.savedName ?? checkout.contact?.name} accountEmail={props.accountEmail} pending={pending} error={checkout.error} fullPriceLabel={checkout.fullPriceLabel} coupons={checkout.coupons} tiers={checkout.tiers} onConfirm={checkout.confirm} onClose={checkout.close} />
+      <LazyTicketCheckout open={checkout.open} title={props.title} when={props.when} venueName={props.venueName} priceLabel={checkout.priceLabel} amount={checkout.amount} friends={checkout.friends} mode={checkout.mode} savedPhone={checkout.contact?.phone ?? props.savedPhone} savedName={props.savedName ?? checkout.contact?.name} accountEmail={props.accountEmail} pending={pending} error={checkout.error} fullPriceLabel={checkout.fullPriceLabel} coupons={checkout.coupons} tiers={checkout.tiers} onConfirm={checkout.confirm} onClose={checkout.close} />
       <QuickDetails open={details.open} paid={pricing.kind === "paid"} title={props.title} when={props.when} venueName={props.venueName} pending={pending} error={details.error} onSubmit={details.submit} onClose={details.close} />
     </>
   );

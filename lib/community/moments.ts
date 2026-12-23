@@ -1,6 +1,6 @@
 import "server-only";
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { getPlaces } from "@/lib/data";
 import { HttpError } from "@/lib/http";
 import { AUDIO_MAX_BYTES, MEDIA_MAX_BYTES, sniffAudioType, sniffImageType } from "@/lib/media";
