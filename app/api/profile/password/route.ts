@@ -1,6 +1,7 @@
 import { revokeAllPassesQuietly } from "@/lib/community/offline";
 import { z } from "zod";
 import { getSessionSecret, getSessionServices } from "@/lib/appwrite/server";
+import { forgetSession } from "@/lib/appwrite/session-cache";
 import { isInvalidCredentials, reportAppwriteFailure } from "@/lib/appwrite/errors";
 import { HttpError, jsonError, jsonOk, readJson, requireMutationUser } from "@/lib/http";
 
@@ -26,6 +27,7 @@ export async function POST(request: Request) {
     if (!secret) throw new HttpError(401, "AUTH_REQUIRED", "Sign in to continue");
     try {
       await getSessionServices(secret).account.updatePassword({ password: input.password, ...(input.currentPassword ? { oldPassword: input.currentPassword } : {}) });
+      forgetSession(secret);
     } catch (error) {
       if (isInvalidCredentials(error)) throw new HttpError(400, "WRONG_PASSWORD", input.currentPassword ? "Your current password isn’t right." : "Enter your current password to change it.");
       reportAppwriteFailure("auth.password.update", error);

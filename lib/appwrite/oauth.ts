@@ -2,6 +2,7 @@ import "server-only";
 
 import { OAuthProvider } from "node-appwrite";
 import { getAdminServices, getGuestServices, getSessionServices } from "@/lib/appwrite/server";
+import { forgetUser } from "@/lib/appwrite/session-cache";
 import { ensureProfileForUser, getProfileDocumentByUserId } from "@/lib/appwrite/profiles";
 
 /**
@@ -41,6 +42,7 @@ export async function acceptGoogleConsent(sessionSecret: string): Promise<void> 
   if (!hasConsent(user.prefs)) {
     const acceptedAt = new Date().toISOString();
     await getAdminServices().users.updatePrefs({ userId: user.$id, prefs: { ...(user.prefs ?? {}), termsAcceptedAt: acceptedAt, privacyAcceptedAt: acceptedAt } });
+    forgetUser(user.$id);
   }
   await ensureProfileForUser(user, { displayName: user.name, email: user.email, fresh: true });
 }

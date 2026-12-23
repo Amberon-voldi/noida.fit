@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
 import {
-  createAppwriteDocument, deleteAppwriteDocument, getAppwriteDocument, listAppwriteDocuments, updateAppwriteDocument, Query,
+  countAppwriteDocuments, createAppwriteDocument, deleteAppwriteDocument, getAppwriteDocument, listAppwriteDocuments, updateAppwriteDocument, Query,
   type AppwriteDocument,
 } from "@/lib/appwrite/database";
 import { withTable, type CommunityTable } from "@/lib/community/config";
@@ -25,6 +25,11 @@ const isCode = (error: unknown, code: number) => typeof error === "object" && er
 
 export function listRows<T extends object>(table: CommunityTable, queries: string[] = []): Promise<Doc<T>[]> {
   return withTable(table, id => listAppwriteDocuments<T>(id, queries));
+}
+
+/** How many rows match, without reading them. */
+export function countRows(table: CommunityTable, queries: string[] = []): Promise<number> {
+  return withTable(table, id => countAppwriteDocuments(id, queries));
 }
 
 /** Rows whose `field` is any of `values`, in batches of Appwrite's 100-value `equal` limit. */

@@ -5,22 +5,21 @@ import { HttpError } from "@/lib/http";
 import { DAY, MINUTE, paginate, parseInput, rateLimit, sortBy, type Page, type Viewer } from "@/lib/community/api";
 import { isTableConfigured, requireFeature } from "@/lib/community/config";
 import {
-  canSeeActivity, loadGraph, personRef, profileById, profileByUsername, profilesByIds,
+  blockId, canSeeActivity, followId, loadGraph, loadPair, personRef, profileById, profileByUsername, profilesByIds,
   type BlockRow, type FollowRow, type Graph, type PersonRef, type ProfileRow,
 } from "@/lib/community/people";
 import { isMinor, readSettings, readSettingsMany } from "@/lib/community/settings";
 import { appwriteCollections } from "@/lib/appwrite/config";
 import { listAppwriteDocuments } from "@/lib/appwrite/database";
-import { createRow, deleteRow, getRow, keyId, listRows, Query, updateRow } from "@/lib/community/store";
-import { notify } from "@/lib/community/notify";
+import { countRows, createRow, deleteRow, getRow, keyId, listRows, Query, updateRow } from "@/lib/community/store";
+import { notify, notifyAfterResponse } from "@/lib/community/notify";
 import { participantTokenFromQr } from "@/lib/check-in-qr";
 import { verifyParticipantCheckInToken } from "@/lib/services/participation";
 
 export type FollowState = "none" | "requested" | "following";
 export interface PersonCard extends PersonRef { followState: FollowState; followsYou: boolean; sharedSessions?: number }
 
-export const followId = (followerId: string, followeeId: string) => keyId("fl_", followerId, followeeId);
-export const blockId = (blockerId: string, blockedId: string) => keyId("bl_", blockerId, blockedId);
+export { followId, blockId };
 
 const notFound = (what = "That profile isn’t available.") => new HttpError(404, "NOT_FOUND", what);
 
@@ -43,8 +42,10 @@ export function cardOf(graph: Graph, profile: ProfileRow, extra: Partial<PersonC
 
 export async function follow(viewer: Viewer, username: string): Promise<{ followState: "following" | "requested" }> {
   requireFeature("social");
-  const { person, graph } = await target(viewer, username);
-  if (person.userId === viewer.id) throw new HttpError(400, "CANNOT_FOLLOW_SELF", "You can’t follow yourself.");
+  const person = await profileByUsername(username);
+  if (person?.userId === viewer.id) throw new HttpError(400, "CANNOT_FOLLOW_SELF", "You can’t follow yourself.");
+  const graph = person ? await loadPair(viewer.id, person.userId) : null;
+  if (!person || !graph || graph.blocked.has(person.userId)) throw notFound();
   const current = followStateOf(graph, person.userId);
   if (current !== "none") return { followState: current };
   try {
@@ -56,7 +57,7 @@ export async function follow(viewer: Viewer, username: string): Promise<{ follow
   // Every follow is a request the person accepts or ignores (declining isn't told), public profile or not.
   const status = "requested" as const;
   const { row, created } = await createRow<FollowRow>("follows", followId(viewer.id, person.userId), { followerId: viewer.id, followeeId: person.userId, status, createdAt: new Date().toISOString() });
-  if (created) await notify(person.userId, status === "requested" ? "follow_request" : "follow", viewer.id, { subject: { type: "person", id: viewer.id } });
+  if (created) await notifyAfterResponse(() => notify(person.userId, status === "requested" ? "follow_request" : "follow", viewer.id, { subject: { type: "person", id: viewer.id } }));
   return { followState: row.status };
 }
 
@@ -101,7 +102,7 @@ export async function acceptFollowRequest(viewer: Viewer, username: string): Pro
   const { person, row } = await requestFrom(viewer, username);
   if (!person || !row || row.status !== "requested") throw notFound("That request isn’t there any more.");
   await updateRow<FollowRow>("follows", row.$id, { status: "following" });
-  await notify(person.userId, "follow_accepted", viewer.id, { subject: { type: "person", id: viewer.id } });
+  await notifyAfterResponse(() => notify(person.userId, "follow_accepted", viewer.id, { subject: { type: "person", id: viewer.id } }));
   return { accepted: true };
 }
 
@@ -159,19 +160,20 @@ export async function listBlocked(viewer: Viewer, cursor: string | null, limit: 
 
 export async function profileSocial(viewerId: string | null, userId: string): Promise<{ followState: FollowState; followsYou: boolean; requestedYou: boolean; followersCount: number; followingCount: number } | null> {
   if (!isTableConfigured("follows")) return null;
-  const graph = await loadGraph(viewerId);
-  if (graph.blocked.has(userId)) return null;
-  const [followers, following] = await Promise.all([
-    listRows<FollowRow>("follows", [Query.equal("followeeId", userId), Query.equal("status", "following"), Query.select(["followerId"])]),
-    listRows<FollowRow>("follows", [Query.equal("followerId", userId), Query.equal("status", "following"), Query.select(["followeeId"])]),
+  // Only this pair's rows and two counts: not every row of the viewer's graph, nor every follower of the profile.
+  const [graph, followersCount, followingCount] = await Promise.all([
+    loadPair(viewerId, userId),
+    countRows("follows", [Query.equal("followeeId", userId), Query.equal("status", "following")]),
+    countRows("follows", [Query.equal("followerId", userId), Query.equal("status", "following")]),
   ]);
-  return { followState: followStateOf(graph, userId), followsYou: graph.followers.has(userId), requestedYou: graph.requestsIn.has(userId), followersCount: followers.length, followingCount: following.length };
+  if (graph.blocked.has(userId)) return null;
+  return { followState: followStateOf(graph, userId), followsYou: graph.followers.has(userId), requestedYou: graph.requestsIn.has(userId), followersCount, followingCount };
 }
 
 /** Whether viewer and the profile's owner have blocked each other (profile lookups between them are NOT_FOUND). */
 export async function isBlockedBetween(viewerId: string | null, userId: string): Promise<boolean> {
   if (!viewerId || !isTableConfigured("blocks")) return false;
-  return (await loadGraph(viewerId)).blocked.has(userId);
+  return (await loadPair(viewerId, userId)).blocked.has(userId);
 }
 
 // ---- Reports ----

@@ -61,6 +61,16 @@ export async function listAppwriteDocuments<T extends object = AppwriteData>(
   return traceAppwriteOperation("database.list", () => listDocuments<T>(collectionId, queries), { collection });
 }
 
+/** How many documents match, without fetching them (Appwrite's `total`, one request). */
+export async function countAppwriteDocuments(collectionId: string, queries: string[] = []): Promise<number> {
+  const collection = logCollectionRead(collectionId);
+  return traceAppwriteOperation("database.count", async () => {
+    const { databases } = getAdminServices();
+    const { databaseId } = getAppwriteDatabaseConfig();
+    return (await databases.listDocuments({ databaseId, collectionId, queries: [...queries, Query.select(["$id"]), Query.limit(1)] })).total;
+  }, { collection });
+}
+
 async function listDocuments<T extends object>(collectionId: string, queries: string[]): Promise<AppwriteDocument<T>[]> {
   const { databases } = getAdminServices();
   const { databaseId } = getAppwriteDatabaseConfig();

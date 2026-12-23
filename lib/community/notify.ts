@@ -1,10 +1,12 @@
 import "server-only";
 
+import { after } from "next/server";
+
 import { z } from "zod";
 import { HttpError } from "@/lib/http";
 import { paginate, parseInput, sortBy, type Page, type Viewer } from "@/lib/community/api";
 import { isTableConfigured, requireFeature } from "@/lib/community/config";
-import { loadGraph, personRef, profileById, profilesByIds, type PersonRef } from "@/lib/community/people";
+import { loadGraph, loadPair, personRef, profileById, profilesByIds, type PersonRef } from "@/lib/community/people";
 import { readSettings, resolveSettings, type NotifySettings } from "@/lib/community/settings";
 import { createRow, deleteRow, getRow, keyId, listRows, parseJson, putRow, Query, randomId, updateRow, type Doc } from "@/lib/community/store";
 
@@ -52,6 +54,15 @@ export function inQuietHours(now = Date.now()): boolean {
 }
 
 /**
+ * Runs notification work after the response has gone, so the member who tapped isn't kept waiting on the
+ * recipient's block check, the notification row and the push. Outside a request (tests, cron) it runs now and is
+ * awaited as before. notify() never throws, so nothing is lost by not awaiting it in a request.
+ */
+export function notifyAfterResponse(task: () => Promise<unknown>): Promise<void> {
+  try { after(task); return Promise.resolve(); } catch { return task().then(() => undefined); }
+}
+
+/**
  * Records a notification for `userId` and pushes it where set up. Never to oneself or across a block. With a
  * `groupKey` (kudos on one subject) it joins the unread notification with that key, updated in place. A no-op until
  * the notifications table exists; never fails the action that caused it.
@@ -59,7 +70,7 @@ export function inQuietHours(now = Date.now()): boolean {
 export async function notify(userId: string, kind: NotificationKind, actorId: string | null, options: NotifyOptions = {}, now = Date.now()): Promise<void> {
   if (!isTableConfigured("notifications") || userId === actorId) return;
   try {
-    if (actorId && (await loadGraph(userId)).blocked.has(actorId)) return;
+    if (actorId && (await loadPair(userId, actorId)).blocked.has(actorId)) return;
     const at = new Date(now).toISOString();
     let row: Doc<NotificationRow> | null = null;
     if (options.groupKey) {

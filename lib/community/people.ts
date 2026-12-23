@@ -4,7 +4,7 @@ import { appwriteCollections } from "@/lib/appwrite/config";
 import { listAppwriteDocuments, Query } from "@/lib/appwrite/database";
 import { usernameSchema } from "@/components/auth/validation";
 import { isTableConfigured } from "@/lib/community/config";
-import { listRows } from "@/lib/community/store";
+import { getRow, keyId, listRows } from "@/lib/community/store";
 import type { Visibility } from "@/lib/community/settings";
 
 export interface PersonRef { username: string; displayName: string; avatarUrl?: string; fitnessId: string }
@@ -73,6 +73,10 @@ export interface Graph {
   blocked: Set<string>;
 }
 
+/** Follow and block rows are stored under IDs made from the two people, so one pair can be read directly. */
+export const followId = (followerId: string, followeeId: string) => keyId("fl_", followerId, followeeId);
+export const blockId = (blockerId: string, blockedId: string) => keyId("bl_", blockerId, blockedId);
+
 export const emptyGraph = (viewerId: string | null = null): Graph => ({ viewerId, following: new Set(), requested: new Set(), followers: new Set(), requestsIn: new Set(), blocked: new Set() });
 
 /** Before the social tables exist, nobody follows or blocks anyone. */
@@ -113,4 +117,26 @@ export function canSeeActivity(graph: Graph, activity: { userId: string; visibil
   if (visibility === "everyone") return true;
   if (visibility === "followers") return graph.following.has(activity.userId);
   return false;
+}
+
+/**
+ * The viewer's graph as far as one other person goes: whether they follow, have asked, or are blocked, either way.
+ * Four direct reads by ID, in parallel, instead of every follow and block row the viewer has. Use it where only
+ * `otherId` is looked up in the result; anyone else reads as a stranger.
+ */
+export async function loadPair(viewerId: string | null, otherId: string): Promise<Graph> {
+  const graph = emptyGraph(viewerId);
+  if (!viewerId || viewerId === otherId) return graph;
+  const follows = isTableConfigured("follows");
+  const blocks = isTableConfigured("blocks");
+  const [outgoing, incoming, blocking, blockedBy] = await Promise.all([
+    follows ? getRow<FollowRow>("follows", followId(viewerId, otherId)) : null,
+    follows ? getRow<FollowRow>("follows", followId(otherId, viewerId)) : null,
+    blocks ? getRow<BlockRow>("blocks", blockId(viewerId, otherId)) : null,
+    blocks ? getRow<BlockRow>("blocks", blockId(otherId, viewerId)) : null,
+  ]);
+  if (outgoing) (outgoing.status === "following" ? graph.following : graph.requested).add(otherId);
+  if (incoming) (incoming.status === "following" ? graph.followers : graph.requestsIn).add(otherId);
+  if (blocking || blockedBy) graph.blocked.add(otherId);
+  return graph;
 }

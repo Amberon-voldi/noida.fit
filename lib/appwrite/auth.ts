@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { traceAppwriteOperation } from "@/lib/appwrite/errors";
 import { APPWRITE_SESSION_COOKIE } from "@/lib/appwrite/config";
 import { getAdminServices, getGuestServices, getSessionServices } from "@/lib/appwrite/server";
+import { forgetSession, forgetUser } from "@/lib/appwrite/session-cache";
 import { assertUsernameAvailable, ensureProfileForUser } from "@/lib/appwrite/profiles";
 import { normalizeIndianMobile } from "@/lib/phone";
 import type { PublicDisplayPrefs } from "@/types/user";
@@ -86,6 +87,7 @@ export async function createAccountSession(name: string, email: string, password
 }
 
 export async function deleteCurrentSession(secret: string): Promise<void> {
+  forgetSession(secret);
   try {
     await getSessionServices(secret).account.deleteSession({ sessionId: "current" });
   } catch (error) {
@@ -109,6 +111,7 @@ export async function requestPasswordRecovery(email: string, resetUrl: string): 
 
 export async function completePasswordRecovery(userId: string, secret: string, password: string): Promise<void> {
   await traceAppwriteOperation("auth.recovery.update", () => getAdminServices().account.updateRecovery({ userId, secret, password }), { traceId: randomUUID() });
+  forgetUser(userId);
 }
 
 /** Emails the session owner an Appwrite verification link that returns to `verifyUrl`. */
@@ -119,6 +122,7 @@ export async function sendEmailVerification(sessionSecret: string, verifyUrl: st
 /** Appwrite refuses this for API keys (missing scope); the emailed secret is the credential. */
 export async function completeEmailVerification(userId: string, secret: string): Promise<void> {
   await traceAppwriteOperation("auth.verification.update", () => getGuestServices().account.updateVerification({ userId, secret }), { traceId: randomUUID() });
+  forgetUser(userId);
 }
 
 /** Account prefs key for the mobile number a member last paid with. Prefs are private to the account. */
@@ -142,6 +146,7 @@ export async function setPaymentPhone(sessionSecret: string, phone: string | nul
   if (phone) next[PAYMENT_PHONE_PREF] = phone;
   else delete next[PAYMENT_PHONE_PREF];
   await account.updatePrefs({ prefs: next });
+  forgetSession(sessionSecret);
 }
 
 /** Account prefs keys for the optional public displays. Other features read `prefs.showGoing` directly. */
@@ -166,7 +171,7 @@ export async function setPublicDisplayPrefs(sessionSecret: string, updates: Part
   if (updates.showLeaderboard !== undefined) next[SHOW_LEADERBOARD_PREF] = updates.showLeaderboard;
   const saved = publicDisplayPrefs(next);
   const current = publicDisplayPrefs(prefs);
-  if (saved.showGoing !== current.showGoing || saved.showLeaderboard !== current.showLeaderboard) await account.updatePrefs({ prefs: next });
+  if (saved.showGoing !== current.showGoing || saved.showLeaderboard !== current.showLeaderboard) { await account.updatePrefs({ prefs: next }); forgetSession(sessionSecret); }
   return saved;
 }
 

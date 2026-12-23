@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 import { getAdminServices } from "@/lib/appwrite/server";
+import { forgetUser } from "@/lib/appwrite/session-cache";
 import { Query, getAppwriteDocument, updateAppwriteDocument } from "@/lib/appwrite/database";
 import { appwriteCollections } from "@/lib/appwrite/config";
 import { documentIdSchema } from "@/lib/services/participation";
@@ -83,6 +84,8 @@ export async function manageAdminMember(actor: AdminActor, input: z.infer<typeof
         break;
       }
     }
+    // Suspended, signed out or given/removed admin: this server stops trusting its remembered copy at once.
+    forgetUser(parsed.userId);
     return { changed: true, action: parsed.action };
   });
 }

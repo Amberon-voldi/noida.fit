@@ -9,7 +9,7 @@ import { DAY, HOUR, isAdmin, MINUTE, paginate, parseInput, rateLimit, sortBy, ty
 import { getActivityRow, viewContext, visibleTo } from "@/lib/community/activities";
 import { requireFeature } from "@/lib/community/config";
 import { engagementFor, REACTIONS, reactionOf, type CommentRow, type KudosRow, type KudosState, type SubjectType } from "@/lib/community/hooks";
-import { notify } from "@/lib/community/notify";
+import { notify, notifyAfterResponse } from "@/lib/community/notify";
 import { loadGraph, personRef, profileById, profilesByIds, type Graph, type PersonRef } from "@/lib/community/people";
 import { getMemberPostRow, memberPostSubject } from "@/lib/community/member-posts";
 import { getSessionPostRow } from "@/lib/community/session-posts";
@@ -73,7 +73,7 @@ export async function giveKudos(viewer: Viewer, type: SubjectType, id: string, v
     rateLimit("kudos", viewer.id, 300, HOUR);
     // Fire is the default: rows only name another reaction, so they read the same before and after reactions.
     const { created } = await createRow<KudosRow>("kudos", rowId, { subjectType: type, subjectId: subject.id, userId: viewer.id, ownerId: subject.ownerId ?? "", createdAt: new Date().toISOString(), ...(reaction !== "fire" ? { reaction } : {}) });
-    if (created && subject.ownerId) await notify(subject.ownerId, "kudos", viewer.id, { subject: { type, id: subject.id, title: subject.title }, groupKey: `kudos:${type}:${subject.id}` });
+    if (created && subject.ownerId) { const ownerId = subject.ownerId; await notifyAfterResponse(() => notify(ownerId, "kudos", viewer.id, { subject: { type, id: subject.id, title: subject.title }, groupKey: `kudos:${type}:${subject.id}` })); }
   }
   return { kudos: await kudosState(type, subject.id, graph) };
 }
@@ -168,10 +168,15 @@ export async function postComment(viewer: Viewer, type: SubjectType, id: string,
     const { row, created } = await createRow<CommentRow>("comments", rowId, { subjectType: type, subjectId: subject.id, authorId: viewer.id, body: input.body, clientId: input.clientId, createdAt: new Date().toISOString(), hidden: false });
     if (created) {
       const subjectRef = { type, id: subject.id, title: subject.title };
-      if (subject.ownerId) await notify(subject.ownerId, "comment", viewer.id, { subject: subjectRef, commentPreview: input.body });
-      const earlier = await listRows<CommentRow>("comments", [Query.equal("subjectType", type), Query.equal("subjectId", subject.id)]);
-      const others = [...new Set(earlier.map(item => item.authorId))].filter(author => author !== viewer.id && author !== subject.ownerId).slice(0, 20);
-      for (const author of others) await notify(author, "comment_reply", viewer.id, { subject: subjectRef, commentPreview: input.body });
+      const ownerId = subject.ownerId;
+      // The owner and earlier commenters hear about it after the reply has gone: up to 21 notifications, each with
+      // its own lookups and push, would otherwise hold the comment for seconds.
+      await notifyAfterResponse(async () => {
+        if (ownerId) await notify(ownerId, "comment", viewer.id, { subject: subjectRef, commentPreview: input.body });
+        const earlier = await listRows<CommentRow>("comments", [Query.equal("subjectType", type), Query.equal("subjectId", subject.id)]).catch(() => []);
+        const others = [...new Set(earlier.map(item => item.authorId))].filter(author => author !== viewer.id && author !== ownerId).slice(0, 20);
+        await Promise.all(others.map(author => notify(author, "comment_reply", viewer.id, { subject: subjectRef, commentPreview: input.body })));
+      });
     }
     return shapeOne(viewer, subject, row, graph);
   }
