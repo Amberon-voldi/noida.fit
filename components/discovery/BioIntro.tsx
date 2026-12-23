@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
-import Image from "next/image";
-import { isMediaPath } from "@/lib/media";
+import { SiteImage } from "@/components/ui/SiteImage";
+import { optimizedMediaUrl } from "@/lib/media";
 import { HeroBanner } from "@/components/discovery/DetailHero";
 import "./bio-intro.css";
 
@@ -134,10 +134,10 @@ export function BioIntro(props: BioIntroProps) {
             <span className="bio-medal-face bio-medal-back">{props.initials}</span>
             {/* Plain img: the hero already requests this crest, and this copy is decorative. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <span className="bio-medal-face bio-medal-front">{props.crest ? <img src={props.crest} alt="" /> : props.initials}</span>
+            <span className="bio-medal-face bio-medal-front">{props.crest ? <img src={optimizedMediaUrl(props.crest, 256)} alt="" /> : props.initials}</span>
           </div>
           {/* Flat, outside the 3D medal, with the hero crest's next/image settings: identical file, no perspective. */}
-          {props.crest && <Image className="bio-medal-crest" src={props.crest} alt="" width={112} height={112} unoptimized={isMediaPath(props.crest)} />}
+          {props.crest && <SiteImage className="bio-medal-crest" src={props.crest} alt="" width={112} height={112} />}
         </div></div>
         <p className="bio-medal-name">{[...props.name].map((char, i) => <span key={i} style={{ "--i": i } as CSSProperties}>{char === " " ? " " : char}</span>)}</p>
         <p className="bio-medal-sub">{props.subtitle}</p>

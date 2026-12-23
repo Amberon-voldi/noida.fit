@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { SiteImage } from "@/components/ui/SiteImage";
 import { isMediaPath } from "@/lib/media";
 import { CATEGORY_EMOJIS, CATEGORY_LABELS } from "@/lib/config";
 import type { ActivityCategory } from "@/types/community";
@@ -28,8 +28,7 @@ interface CardMediaProps {
 
 export function CardMedia({ src, category = "outdoor", label, alt, sizes, variant = "cover" }: CardMediaProps) {
   const photo = listingPhoto(src);
-  // Uploaded images are served as stored from /media/; the optimizer only handles bundled /images/.
-  if (photo) return <Image src={photo} alt={alt} fill sizes={sizes} className="object-cover" unoptimized={isMediaPath(photo)} />;
+  if (photo) return <SiteImage src={photo} alt={alt} fill sizes={sizes} className="object-cover" />;
   const key = categoryKey(category);
   return (
     <span className="card-glyph" data-variant={variant} data-category={key}>

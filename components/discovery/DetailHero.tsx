@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
-import Image from "next/image";
+import { SiteImage } from "@/components/ui/SiteImage";
 import { BadgeCheck } from "lucide-react";
 import { ListingImage } from "@/components/discovery/ListingImage";
 import { listingPhoto } from "@/components/cards/CardMedia";
-import { isMediaPath } from "@/lib/media";
 
 interface DetailHeroProps {
   /** Banner image; without one an illustrative photo for the category is shown. */
@@ -39,7 +38,7 @@ export function DetailHero({ image, category, title, logo, logoAlt, verified = f
     <HeroBanner image={image} category={category} alt={title} />
     <div className="detail-hero-body mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
       <div className="detail-hero-identity">
-        {crest && <Image src={crest} alt={logoAlt ?? `${title} logo`} width={112} height={112} unoptimized={isMediaPath(crest)} className="detail-hero-logo" />}
+        {crest && <SiteImage src={crest} alt={logoAlt ?? `${title} logo`} width={112} height={112} className="detail-hero-logo" />}
         <h1 className="detail-hero-title">{title}{verified && <>{"\u00a0"}<span role="img" aria-label={verifiedLabel} title={verifiedLabel} className="detail-hero-verified"><BadgeCheck aria-hidden="true" /></span></>}</h1>
       </div>
       {children && <div className="detail-hero-details">{children}</div>}

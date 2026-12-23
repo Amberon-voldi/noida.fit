@@ -84,15 +84,24 @@ async function listDocuments<T extends object>(collectionId: string, queries: st
 }
 
 /**
- * Public directory reads change rarely, so their results are shared across requests for a short
- * window instead of re-reading whole collections on every page view. Only settled results are
- * stored: an in-flight read belongs to its own request (Workers cancel I/O when a request ends).
- * Any write through these helpers drops that collection; other instances converge within the TTL.
+ * Public directory reads change rarely, so their results are shared across requests instead of re-reading whole
+ * collections on every page view. A result is fresh for SHARED_READ_TTL_MS; after that it is still served
+ * (stale-while-revalidate) for up to SHARED_READ_STALE_MS while one background read replaces it, so a visitor
+ * never waits on Appwrite for a listing that was loaded recently. Older than that, or never loaded, the read
+ * blocks as before. Any write through these helpers drops that collection on this instance (its next read
+ * blocks); other instances converge with their next read after the TTL.
  */
 const SHARED_READ_TTL_MS = 30_000;
+const SHARED_READ_STALE_MS = 10 * 60_000;
+/** A background refresh that hasn't settled by then (e.g. its instance was frozen mid-read) is started again. */
+const SHARED_REFRESH_TIMEOUT_MS = 20_000;
 const sharedReads = new Map<string, { expires: number; documents: AppwriteDocument<AppwriteData>[] }>();
+const sharedRefreshes = new Map<string, number>();
+/** Bumped by every write to a collection: a read that started before the write never stores its older result. */
+const sharedGenerations = new Map<string, number>();
 
 export function invalidateSharedReads(collectionId: string): void {
+  sharedGenerations.set(collectionId, (sharedGenerations.get(collectionId) ?? 0) + 1);
   for (const key of sharedReads.keys()) if (key.startsWith(`${collectionId}\n`)) sharedReads.delete(key);
 }
 
@@ -101,11 +110,27 @@ export async function listSharedAppwriteDocuments<T extends object = AppwriteDat
   queries: string[] = [],
 ): Promise<AppwriteDocument<T>[]> {
   const key = `${collectionId}\n${queries.join("\n")}`;
+  const now = Date.now();
   const hit = sharedReads.get(key);
-  if (hit && hit.expires > Date.now()) return hit.documents as AppwriteDocument<T>[];
-  const documents = await listAppwriteDocuments<T>(collectionId, queries);
-  sharedReads.set(key, { expires: Date.now() + SHARED_READ_TTL_MS, documents: documents as AppwriteDocument<AppwriteData>[] });
-  return documents;
+  if (hit && hit.expires > now) return hit.documents as AppwriteDocument<T>[];
+  const read = async () => {
+    const generation = sharedGenerations.get(collectionId) ?? 0;
+    const documents = await listAppwriteDocuments<T>(collectionId, queries);
+    if ((sharedGenerations.get(collectionId) ?? 0) === generation) {
+      sharedReads.set(key, { expires: Date.now() + SHARED_READ_TTL_MS, documents: documents as AppwriteDocument<AppwriteData>[] });
+    }
+    return documents;
+  };
+  if (hit && now - hit.expires < SHARED_READ_STALE_MS) {
+    const started = sharedRefreshes.get(key);
+    if (!started || now - started > SHARED_REFRESH_TIMEOUT_MS) {
+      sharedRefreshes.set(key, now);
+      void read().catch(error => console.warn("[appwrite] Background refresh failed; serving the last copy", { collectionId, error: error instanceof Error ? error.name : "unknown" }))
+        .finally(() => { if (sharedRefreshes.get(key) === now) sharedRefreshes.delete(key); });
+    }
+    return hit.documents as AppwriteDocument<T>[];
+  }
+  return read();
 }
 
 export async function getAppwriteDocument<T extends object = AppwriteData>(

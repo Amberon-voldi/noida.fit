@@ -1,5 +1,6 @@
 import { PartyPopper } from "lucide-react";
 import { YouWereThere } from "./YouWereThere";
+import { optimizedMediaUrl } from "@/lib/media";
 
 /** After the event: how many came, the organizer's photos, and a nod to everyone who was there. */
 export function EventRecap({ eventId, title, checkedIn, going, photos }: { eventId: string; title: string; checkedIn: number; going: number; photos: string[] }) {
@@ -14,8 +15,8 @@ export function EventRecap({ eventId, title, checkedIn, going, photos }: { event
     {photos.length > 0 && <ul className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label="Photos from the event">
       {photos.map((photo, index) => <li key={photo} className={index === 0 ? "col-span-2 row-span-2 sm:col-span-2" : ""}>
         <a href={photo} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-xl">
-          {/* eslint-disable-next-line @next/next/no-img-element -- organizer uploads, served by /media */}
-          <img src={`${photo}/share`} alt={`Photo ${index + 1} from ${title}`} loading="lazy" className="aspect-square h-full w-full object-cover transition-transform duration-300 hover:scale-105" />
+          {/* eslint-disable-next-line @next/next/no-img-element -- organizer uploads, resized by the image optimizer */}
+          <img src={optimizedMediaUrl(photo, index === 0 ? 828 : 384)} alt={`Photo ${index + 1} from ${title}`} loading="lazy" className="aspect-square h-full w-full object-cover transition-transform duration-300 hover:scale-105" />
         </a>
       </li>)}
     </ul>}
