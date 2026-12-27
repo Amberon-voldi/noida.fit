@@ -10,6 +10,8 @@ import { HttpError } from "@/lib/http";
 import { parseEventPrice } from "@/lib/pricing";
 import { getManagedEventRecord } from "@/lib/services/organizer-events";
 import { liveTicket } from "@/lib/services/participation";
+import { registrationCodeUses } from "@/lib/tournament/service";
+import { TOURNAMENT_ID } from "@/lib/tournament/winter-rally";
 import type { AuthUser } from "@/lib/auth";
 
 /**
@@ -21,6 +23,8 @@ import type { AuthUser } from "@/lib/auth";
 type Actor = Pick<AuthUser, "id" | "labels">;
 
 async function ticketRows(eventId: string) {
+  // A tournament code is used once per registration, whatever number of players it seats.
+  if (eventId === TOURNAMENT_ID) return registrationCodeUses();
   return listAppwriteDocuments<{ status: string; paymentRef?: string; createdAt?: string }>(appwriteCollections.rsvps, [Query.equal("eventId", eventId), Query.select(["status", "paymentRef", "createdAt"])]);
 }
 

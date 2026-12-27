@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowUpRight, Check, Copy, CopyPlus, Download, Gift, LayoutD
 import type { GiftLink, OrganizerAttendee, OrganizerEventSummary } from "@/types/organizer";
 import { OrganizerCheckInForm } from "@/components/participation/OrganizerCheckInForm";
 import { formatDate, SITE_CONFIG } from "@/lib/config";
-import { guestListCsv, guestTicketLabel } from "@/lib/guest-csv";
+import { entryLabel, guestListCsv, guestTicketLabel } from "@/lib/guest-csv";
 import { formatIndianMobile } from "@/lib/phone";
 import { formatInr, parseEventPrice, TICKET_HOLD_MINUTES } from "@/lib/pricing";
 import { checkInLabel, type DashboardTab } from "./labels";
@@ -45,6 +45,7 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
   const [tab, setTab] = useState(initialTab);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [category, setCategory] = useState("");
   const [copied, setCopied] = useState(false);
   const [checking, setChecking] = useState<string | null>(null);
   const [checkError, setCheckError] = useState<{ pass: string; message: string } | null>(null);
@@ -52,6 +53,8 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
   const [payError, setPayError] = useState<{ seat: number; message: string } | null>(null);
   const pricing = parseEventPrice(event.price);
   const published = event.status === "published";
+  /** The day it ends in India: later than its date only for an event over several days. */
+  const lastDay = event.endsAt ? new Date(Date.parse(event.endsAt) + 330 * 60_000).toISOString().slice(0, 10) : undefined;
   const publicUrl = `${SITE_CONFIG.url}/event/${event.slug}`;
   const waiting = summary.confirmedRsvps - summary.checkedIn;
   const capacity = summary.capacityRemaining === null ? null : summary.confirmedRsvps + summary.capacityRemaining;
@@ -61,14 +64,16 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
   const freeCodeCount = attendees.filter(attendee => attendee.code?.free).length;
   const codeNames = useMemo(() => new Map(coupons.map(coupon => [coupon.id, coupon.code])), [coupons]);
   const activeGiftLinks = giftLinks?.filter(link => link.status === "active").length ?? 0;
+  const categories = useMemo(() => [...new Set(attendees.flatMap(attendee => attendee.registration?.entries.map(entry => entry.category) ?? []))].sort(), [attendees]);
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const digits = needle.replace(/\D/g, "");
     return attendees.filter(attendee => {
       const match = filter === "all" ? true : filter === "in" ? attendee.checkInStatus === "checked_in" : filter === "waiting" ? attendee.checkInStatus !== "checked_in" : filter === "paid" ? attendee.ticket?.paid === true : filter === "due" ? attendee.ticket?.paid === false : filter === "code" ? Boolean(attendee.code?.free) : Boolean(attendee.gift);
-      return match && (!needle || attendee.displayName.toLowerCase().includes(needle) || attendee.gift?.label?.toLowerCase().includes(needle) || (digits.length >= 3 && Boolean(attendee.guest?.phone.includes(digits) || attendee.whatsapp?.includes(digits))));
+      return match && (!needle || attendee.displayName.toLowerCase().includes(needle) || attendee.gift?.label?.toLowerCase().includes(needle) || (digits.length >= 3 && Boolean(attendee.guest?.phone.includes(digits) || attendee.whatsapp?.includes(digits) || attendee.registration?.phone.includes(digits))))
+        && (!category || Boolean(attendee.registration?.entries.some(entry => entry.category === category)));
     });
-  }, [attendees, filter, query]);
+  }, [attendees, filter, query, category]);
 
   /** A WhatsApp chat with a member who booked to pay later, opened with a message to paste their payment link into. */
   function whatsappChat(attendee: OrganizerAttendee & { whatsapp: string }): string {
@@ -200,7 +205,7 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
       <div className="min-w-0">
         <p className={`font-mono text-xs uppercase tracking-widest ${summary.checkInWindow === "open" ? "text-velocity" : "text-text-secondary"}`}>{event.status === "draft" ? "Draft" : checkInLabel(summary.checkInWindow)}</p>
         <h1 className="mt-2 break-words text-3xl font-extrabold tracking-tight text-white sm:text-4xl">{event.title}</h1>
-        <p className="mt-2 text-sm text-text-secondary">{formatDate(event.date)} · {event.startTime}–{event.endTime} · {event.venueName}, {event.sector} · {pricing.label}</p>
+        <p className="mt-2 text-sm text-text-secondary">{formatDate(event.date)}{lastDay && lastDay > event.date ? ` to ${formatDate(lastDay)}` : ""} · {event.startTime}–{event.endTime} · {event.venueName}, {event.sector} · {pricing.label}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <Link href={`/organizer/events/${encodeURIComponent(event.id)}/edit`} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border-strong px-4 text-sm font-semibold text-white hover:bg-surface-hover"><Pencil size={14} aria-hidden="true" />Edit</Link>
@@ -299,6 +304,9 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
       <div className="mt-2 flex flex-wrap gap-1 rounded-lg" role="group" aria-label="Filter guests">
         {filters.map(([value, label]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} className={`min-h-9 rounded-md border px-3 text-xs font-semibold ${filter === value ? "border-velocity bg-velocity text-slate-950" : "border-border-strong text-text-secondary hover:text-white"}`}>{label}</button>)}
       </div>
+      {categories.length > 0 && <label className="mt-3 block text-sm font-semibold text-white">Category
+        <select value={category} onChange={change => setCategory(change.target.value)} className="mt-1 block min-h-11 w-full rounded-lg border border-border-strong bg-surface-elevated px-3 text-base text-white sm:w-80"><option value="">All categories</option>{categories.map(item => <option key={item}>{item}</option>)}</select>
+      </label>}
       {visible.length ? <ul className="mt-3 divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface">
         {visible.map((attendee, index) => <li key={attendee.guest?.pass ?? `${attendee.displayName}-${attendee.seatNumber ?? index}`} className="px-4 py-2 text-sm">
           <div className="flex min-h-10 items-center justify-between gap-3">
@@ -312,6 +320,10 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
                 {attendee.guest && <> · <a href={`tel:+91${attendee.guest.phone}`} className="inline-flex items-center gap-1 font-medium text-velocity hover:text-velocity-glow"><Phone size={11} aria-hidden="true" />{attendee.guest.phone.replace(/^(\d{5})(\d{5})$/, "$1 $2")}</a></>}
                 {attendee.whatsapp && <> · <a href={whatsappChat({ ...attendee, whatsapp: attendee.whatsapp })} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${attendee.displayName} at ${formatIndianMobile(attendee.whatsapp)}`} className="inline-flex items-center gap-1 font-medium text-velocity hover:text-velocity-glow"><MessageCircle size={11} aria-hidden="true" />{formatIndianMobile(attendee.whatsapp)}</a></>}
               </span>
+              {attendee.registration && <span className="mt-1 block text-xs text-text-secondary">
+                {attendee.registration.entries.map((entry, item) => <span key={item} className="block text-white">{entryLabel(entry)}{entry.bbqVeg || entry.bbqNonVeg ? ` · BBQ ${[entry.bbqVeg && `${entry.bbqVeg} veg`, entry.bbqNonVeg && `${entry.bbqNonVeg} non-veg`].filter(Boolean).join(", ")}` : ""}</span>)}
+                <span className="block">DUPR {attendee.registration.dupr ?? "none"}{attendee.registration.checkRating && <strong className="text-amber-300"> · Check rating before play</strong>}{!attendee.guest && <> · <a href={`tel:+91${attendee.registration.phone}`} className="font-medium text-velocity">{formatIndianMobile(attendee.registration.phone)}</a></>}</span>
+              </span>}
             </span>
             <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">
               {attendee.gift && <Gift size={15} className="text-velocity" aria-label="Gifted spot" />}
@@ -355,7 +367,7 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
         </li>)}
       </ul> : <p className="mt-3 rounded-xl border border-dashed border-border-strong p-5 text-sm text-text-secondary">{summary.confirmedRsvps ? "No guests match." : "No one is going yet. Share the session, or invite people with a gift link."}</p>}
       {attendees.some(attendee => attendee.ticket && !attendee.ticket.online) && <p className="mt-3 text-xs text-text-secondary">Tap <strong className="text-white">Mark paid</strong> once a guest has paid, e.g. through the WhatsApp link: revenue counts it and the check-in desk lets them in. Until then, check-in tells the desk they haven’t paid. Tap <strong className="text-white">Paid</strong> to set it back to due.</p>}
-      <p className="mt-3 text-xs text-text-secondary">Members’ contact details and account IDs stay private. Guests who claimed a gift without an account gave you their mobile number, and members who booked to pay later gave you their WhatsApp number for the payment link: tap it to message them. Neither is in the CSV export.</p>
+      <p className="mt-3 text-xs text-text-secondary">{categories.length > 0 ? "Players agreed to share these details so you can check eligibility and run the tournament. The CSV includes their mobile numbers, so share it only with people running the event. Ratings are the players’ own: check them in DUPR." : <>Members’ contact details and account IDs stay private. Guests who claimed a gift without an account gave you their mobile number, and members who booked to pay later gave you their WhatsApp number for the payment link: tap it to message them. Neither is in the CSV export.</>}</p>
     </section>}
 
     {tab === "checkin" && <section id="panel-checkin" role="tabpanel" aria-labelledby="tab-checkin" className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">

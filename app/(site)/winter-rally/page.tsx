@@ -6,8 +6,10 @@ import { RallyCourt } from "@/components/tournament/RallyCourt";
 import { RegistrationForm } from "@/components/tournament/RegistrationForm";
 import { ResumePayment } from "@/components/tournament/ResumePayment";
 import { formatInr } from "@/lib/pricing";
-import { isRegistrationReady, myRegistrations } from "@/lib/tournament/service";
-import { BBQ_PRICE, CATEGORIES, ENTRY_FEES, registrationState, TOURNAMENT, TOURNAMENT_PATH } from "@/lib/tournament/winter-rally";
+import { SITE_CONFIG } from "@/lib/config";
+import { getTournamentSetup, type TournamentSetup } from "@/lib/tournament/event";
+import { isRegistrationReady, myPasses, myRegistrations } from "@/lib/tournament/service";
+import { BBQ_PRICE, CATEGORIES, ENTRY_FEES, TOURNAMENT, TOURNAMENT_PATH } from "@/lib/tournament/winter-rally";
 import "./winter-rally.css";
 
 const description = "Pickleball at Rally & Roast, Sector 141, Noida, on 9–10 January 2027: age divisions, open and DUPR doubles, and a new junior pair category.";
@@ -17,18 +19,23 @@ export const metadata: Metadata = {
 };
 
 const NOTICES: Record<string, string> = {
+  registered: "You’re registered, with nothing to pay. A confirmation email is on its way.",
   paid: "Payment received. You’re registered, and a confirmation email is on its way.",
   failed: "The payment didn’t go through. Your details are saved, so you can try again below.",
   pending: "Your bank is still confirming this payment. Check back here before paying again.",
   refund: "We received a payment we couldn’t match to your registration. Please contact us and we’ll sort it out.",
 };
+/** The database can't be reached: the page still opens, with registration shown as not open. */
+const CLOSED: TournamentSetup = { hasEvent: false, fees: ENTRY_FEES, state: "soon", coupons: [] };
 const days = [{ day: 1, date: "Saturday 9 January", title: "Age divisions" }, { day: 2, date: "Sunday 10 January", title: "Open + DUPR" }] as const;
 
 export default async function WinterRallyPage({ searchParams }: { searchParams: Promise<{ payment?: string | string[] }> }) {
-  const [{ payment }, session, ready] = await Promise.all([searchParams, auth(), isRegistrationReady()]);
-  const mine = session ? await myRegistrations(session.user.id) : [];
+  const [{ payment }, session, setup] = await Promise.all([searchParams, auth(), getTournamentSetup().catch(() => CLOSED)]);
+  const [ready, mine] = await Promise.all([isRegistrationReady(setup), session ? myRegistrations(session.user.id) : []]);
+  const seated = setup.hasEvent && mine.some(item => item.status === "paid");
+  const passes = session && seated ? await myPasses(session.user.id, SITE_CONFIG.url) : [];
   const notice = typeof payment === "string" && Object.hasOwn(NOTICES, payment) ? NOTICES[payment] : null;
-  const closed = registrationState() === "closed";
+  const closed = setup.state === "closed";
   return <div className="wr">
     {/* Not on the way back from paying, or for someone checking their registration. */}
     {!notice && !mine.length && <BallIntro />}
@@ -48,8 +55,12 @@ export default async function WinterRallyPage({ searchParams }: { searchParams: 
       {mine.length > 0 && <section aria-labelledby="mine"><h2 id="mine">Your registrations</h2>
         <ul className="wr-mine">{mine.map(item => <li key={item.id}>
           <div><strong>{item.name}</strong><p>{item.categories.join(", ")}</p></div>
-          {item.status === "paid" ? <p className="wr-paid">Paid {formatInr(item.amount)}</p> : ready ? <ResumePayment id={item.id} label={`Pay ${formatInr(item.amount)}`} /> : <p>Not paid</p>}
-        </li>)}</ul></section>}
+          {item.status === "paid" ? <p className="wr-paid">{item.amount ? `Paid ${formatInr(item.amount)}` : "Registered"}</p> : ready ? <ResumePayment id={item.id} label={`Pay ${formatInr(item.amount)}`} /> : <p>Not paid</p>}
+        </li>)}</ul>
+        {seated && <div className="wr-panel wr-passes"><h3>Check-in passes</h3>
+          <p>Check in at the desk with the QR on <Link href="/fitness-id">your .fit ID</Link>.{passes.length > 0 && " Send the other players their own pass:"}</p>
+          {passes.length > 0 && <ul>{passes.map(pass => <li key={pass.id}><strong>{pass.name}</strong><span><a href={`https://wa.me/?text=${encodeURIComponent(`${pass.name}, here’s your check-in pass for ${TOURNAMENT.name}: ${pass.url}`)}`} target="_blank" rel="noopener noreferrer">Send on WhatsApp</a><a href={pass.url}>Open pass</a></span></li>)}</ul>}
+        </div>}</section>}
 
       <section aria-labelledby="categories"><h2 id="categories">Categories</h2>
         <div className="wr-days">{days.map(({ day, date, title }) => {
@@ -79,7 +90,7 @@ export default async function WinterRallyPage({ searchParams }: { searchParams: 
           <p className="wr-phones">{TOURNAMENT.phones.map(phone => <a key={phone} href={`tel:+91${phone}`}>{phone.replace(/^(\d{5})/, "$1 ")}</a>)}</p></div>
           : !session ? <div className="wr-panel"><p>Sign in first, so your registration and payment stay on your account.</p>
             <p className="wr-actions"><Link className="wr-button" href={`/login?callbackUrl=${TOURNAMENT_PATH}`}>Sign in</Link><Link className="wr-link" href={`/signup?callbackUrl=${TOURNAMENT_PATH}`}>Create an account</Link></p></div>
-          : <RegistrationForm name={session.user.name} fees={ENTRY_FEES} />}
+          : <RegistrationForm name={session.user.name} fees={setup.fees} codes={setup.hasEvent} />}
       </section>
     </div>
   </div>;

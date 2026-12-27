@@ -14,6 +14,8 @@ import { giftGuests, giftLinkLabels } from "@/lib/services/gifts";
 import { presenceHints } from "@/lib/community/presence-hints";
 import { allClubOrganizers, organizerIdsOf, runsEvent } from "@/lib/services/organizers";
 import { DESK_GIFT, eventWindow, isAdminUser, isFreeWithCode, isGuestHolder, isPaidOnline, whatsappContactOf } from "@/lib/services/participation";
+import { registrationsByHolder } from "@/lib/tournament/service";
+import { TOURNAMENT_ID } from "@/lib/tournament/winter-rally";
 import type { AuthUser } from "@/lib/auth";
 import type { Event } from "@/types/event";
 import type { OrganizerAttendee, OrganizerEventSummary, CheckInWindowState } from "@/types/organizer";
@@ -91,13 +93,15 @@ export async function getOrganizerEventSummaries(
   }
   if (!events.length) return [];
   const eventIds = events.map(event => event.id);
-  const [rsvps, checkins, giftLabels, guests, presence] = await Promise.all([
+  const [rsvps, checkins, giftLabels, guests, presence, registrations] = await Promise.all([
     // No select: Appwrite rejects a select naming the ticket attributes before `appwrite:setup` has added them.
     listForIds<RsvpRow>(collections.rsvps, "eventId", eventIds),
     listForIds<CheckInRow>(collections.checkins, "eventId", eventIds, ["eventId", "userId", "timestamp"]),
     giftLinkLabels(eventIds),
     giftGuests(eventIds),
     presenceHints(eventIds),
+    // The list still opens if the details can't be read.
+    eventIds.includes(TOURNAMENT_ID) ? registrationsByHolder().catch(() => null) : null,
   ]);
   const now = Date.now();
   const confirmed = rsvps.filter(rsvp => rsvp.status === "confirmed");
@@ -114,10 +118,11 @@ export async function getOrganizerEventSummaries(
       const giftLabel = giftLinkId === DESK_GIFT ? "at the desk" : giftLinkId ? giftLabels.get(giftLinkId) : undefined;
       const guest = isGuestHolder(rsvp.userId) ? guests.get(rsvp.userId) : undefined;
       const whatsapp = rsvp.amount ? whatsappContactOf(rsvp.paymentRef) : undefined;
+      const registration = event.id === TOURNAMENT_ID ? registrations?.get(rsvp.userId) : undefined;
       const couponId = couponIdOf(rsvp.paymentRef);
       const freeWithCode = isFreeWithCode(rsvp);
       return {
-        displayName: guest ? safeDisplayName(guest.name) : isGuestHolder(rsvp.userId) ? "Guest" : safeDisplayName(whatsapp?.name ?? names.get(rsvp.userId)),
+        displayName: registration ? safeDisplayName(registration.name) : guest ? safeDisplayName(guest.name) : isGuestHolder(rsvp.userId) ? "Guest" : safeDisplayName(whatsapp?.name ?? names.get(rsvp.userId)),
         rsvpStatus: "confirmed",
         ...(Number.isSafeInteger(rsvp.seatNumber) ? { seatNumber: rsvp.seatNumber } : {}),
         ...(rsvp.amount ? { ticket: { amount: rsvp.amount, paid: rsvp.paymentStatus === "paid", ...(isPaidOnline(rsvp.paymentRef) ? { online: true } : {}), ...(tierNames.get(tierIdOf(rsvp.paymentRef) ?? "") ? { tier: tierNames.get(tierIdOf(rsvp.paymentRef) ?? "") } : {}) } } : {}),
@@ -125,6 +130,7 @@ export async function getOrganizerEventSummaries(
         ...(giftLinkId ? { gift: { linkId: giftLinkId, ...(giftLabel ? { label: giftLabel } : {}) } } : {}),
         ...(guest ? { guest: { pass: guest.pass, phone: guest.phone } } : {}),
         ...(whatsapp ? { whatsapp: whatsapp.phone } : {}),
+        ...(registration ? { registration } : {}),
         checkInStatus: checkin ? "checked_in" : "not_checked_in",
         ...(checkin ? { checkedInAt: checkin.timestamp } : {}),
         ...(!checkin && presence.has(`${event.id}:${rsvp.userId}`) ? { presence: "supported" as const } : {}),

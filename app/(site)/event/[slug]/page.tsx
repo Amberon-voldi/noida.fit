@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { TOURNAMENT_ID, TOURNAMENT_PATH } from "@/lib/tournament/winter-rally";
 import { EventActions } from "@/components/participation/EventActions";
 import { EventBookingBar } from "@/components/participation/EventBookingBar";
 import { EventBookingInfo } from "@/components/participation/EventBookingInfo";
@@ -49,6 +50,8 @@ export default async function EventPage({ params, searchParams }: Props) {
   const event = await getEventBySlug((await params).slug);
   const { payment, booked } = await searchParams;
   if (!event) notFound();
+  // The tournament has its own page, where categories are chosen.
+  if (event.id === TOURNAMENT_ID) redirect(TOURNAMENT_PATH);
   const pageTheme = pageThemeFor(event);
   const doom = pageTheme === "doom";
   // The banner is shown whole at its own shape (a poster stays a poster); Doomverse keeps its themed crop.

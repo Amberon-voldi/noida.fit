@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Check, X } from "lucide-react";
 import { formatInr } from "@/lib/pricing";
-import { BBQ_PRICE, CATEGORIES, categoryById, entryProblem, leadProblem, leadSoFar, MAX_BBQ_PER_ENTRY, needsGuardian, playerSchema, quote, TOURNAMENT, type Category, type EntryFees, type Gender, type Player, type RegistrationEntry, type RegistrationInput } from "@/lib/tournament/winter-rally";
+import { BBQ_PRICE, CATEGORIES, categoryById, entryProblem, leadProblem, leadSoFar, MAX_BBQ_PER_ENTRY, needsGuardian, playerSchema, quote, TOURNAMENT, TOURNAMENT_PATH, type Category, type CodeTerms, type EntryFees, type Gender, type Player, type RegistrationEntry, type RegistrationInput } from "@/lib/tournament/winter-rally";
 import { openGateway, send } from "./gateway";
 
 interface PlayerDraft { name: string; phone: string; dob: string; gender: Gender | ""; rating: string }
@@ -84,7 +85,12 @@ function CategoryPicker({ lead, chosen, fees, onToggle }: { lead: PlayerDraft; c
   </fieldset>;
 }
 
-export function RegistrationForm({ name, fees }: { name: string; fees: EntryFees }) {
+export function RegistrationForm({ name, fees, codes }: { name: string; fees: EntryFees; /** The event takes discount codes. */ codes: boolean }) {
+  const router = useRouter();
+  const [code, setCode] = useState("");
+  const [coupon, setCoupon] = useState<(CodeTerms & { code: string; label: string }) | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [codeError, setCodeError] = useState<string | null>(null);
   const [lead, setLead] = useState(() => blank(name));
   const [entries, setEntries] = useState<Record<string, EntryDraft>>({});
   const [guardian, setGuardian] = useState({ name: "", phone: "" });
@@ -100,7 +106,7 @@ export function RegistrationForm({ name, fees }: { name: string; fees: EntryFees
     const partner = category.format === "doubles" ? toPlayer(draft) : null;
     return { category: category.id, bbqVeg, bbqNonVeg, ...(partner ? { partner } : {}) };
   });
-  const price = quote(built, fees);
+  const price = quote(built, fees, coupon);
   const guarded = leadPlayer ? needsGuardian(leadPlayer, built) : false;
   /** Only shown once both players are filled in, so nobody is told off mid-typing. */
   const problemOf = (entry: RegistrationEntry) => {
@@ -114,6 +120,14 @@ export function RegistrationForm({ name, fees }: { name: string; fees: EntryFees
       if (on) next[id] = { partner: blank(), bbqVeg: 0, bbqNonVeg: 0 }; else delete next[id];
       return next;
     });
+  }
+
+  async function applyCode() {
+    if (!code.trim() || checking) return;
+    setChecking(true); setCodeError(null);
+    try { setCoupon(await send("/api/tournament/coupon", { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) }) as CodeTerms & { code: string; label: string }); }
+    catch (problem) { setCodeError((problem as Error).message); }
+    setChecking(false);
   }
 
   async function submit(event: React.FormEvent) {
@@ -130,10 +144,12 @@ export function RegistrationForm({ name, fees }: { name: string; fees: EntryFees
     setPending(true);
     try {
       const body = new FormData();
-      const data: RegistrationInput = { lead: leadPlayer, entries: built, ...(guarded ? { guardian } : {}), amount: price.total, consent: true };
+      const data: RegistrationInput = { lead: leadPlayer, entries: built, ...(guarded ? { guardian } : {}), ...(coupon ? { coupon: coupon.code } : {}), amount: price.total, consent: true };
       body.set("data", JSON.stringify(data));
       body.set("id", await shrink(photo), "id.jpg");
-      openGateway(await send("/api/tournament/register", { body }));
+      const result = await send("/api/tournament/register", { body });
+      if ((result as { free?: boolean } | null)?.free) { router.push(`${TOURNAMENT_PATH}?payment=registered`); router.refresh(); window.scrollTo({ top: 0 }); return; }
+      openGateway(result);
     } catch (failure) { setError((failure as Error).message); setPending(false); }
   }
 
@@ -173,9 +189,16 @@ export function RegistrationForm({ name, fees }: { name: string; fees: EntryFees
       <p className="wr-hint">Any photo ID showing name and date of birth; a school ID is fine for juniors. If you use Aadhaar, cover the first 8 digits. Only tournament admins can open it, and we delete it after 17 January 2027. Partners show their ID at the venue.</p>
     </fieldset>
 
+    {codes && built.length > 0 && <div>
+      {coupon ? <p className="wr-actions"><strong>{coupon.code}: {coupon.label} entry fees</strong><button type="button" className="wr-link" onClick={() => { setCoupon(null); setCode(""); }}>Remove code</button></p>
+        : <div className="wr-code"><label className="wr-field">Discount code (optional)<input value={code} maxLength={40} autoCapitalize="characters" autoComplete="off" onChange={event => setCode(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void applyCode(); } }} /></label><button type="button" disabled={checking} onClick={applyCode}>{checking ? "Checking…" : "Apply"}</button></div>}
+      {codeError && <p className="wr-problem" role="alert">{codeError}</p>}
+    </div>}
+
     {price && built.length > 0 && <div className="wr-total" aria-live="polite">
       <div><span>Entry fees</span><span>{formatInr(price.entryFees)}</span></div>
       {price.discount > 0 && <div><span>{price.discountPercent}% off entry fees</span><span>−{formatInr(price.discount)}</span></div>}
+      {coupon && price.codeDiscount > 0 && <div><span>Code {coupon.code}</span><span>−{formatInr(price.codeDiscount)}</span></div>}
       {price.bbqPlates > 0 && <div><span>BBQ × {price.bbqPlates}</span><span>{formatInr(price.bbq)}</span></div>}
       <div className="wr-sum"><span>Total</span><span>{formatInr(price.total)}</span></div>
     </div>}
@@ -183,7 +206,7 @@ export function RegistrationForm({ name, fees }: { name: string; fees: EntryFees
     <div>
       <label className="wr-check"><input type="checkbox" required checked={consent} onChange={event => setConsent(event.target.checked)} /><span>I agree to {TOURNAMENT.venue} and noida.fit using these details and this ID to check eligibility and run the tournament. My partners agreed to me sharing their details{guarded ? ", and I am, or have permission from, the parent or guardian named above" : ""}.<span>See our <a href="/privacy" target="_blank" className="underline">Privacy Policy</a> and <a href="/refund-policy" target="_blank" className="underline">refund policy</a>.</span></span></label>
       {error && <p className="wr-problem" role="alert">{error}</p>}
-      <button className="wr-button" disabled={pending}>{pending ? "Saving your registration…" : price && built.length ? `Pay ${formatInr(price.total)}` : "Continue to payment"}</button>
+      <button className="wr-button" disabled={pending}>{pending ? "Saving your registration…" : price && built.length ? price.total === 0 ? "Complete registration" : `Pay ${formatInr(price.total)}` : "Continue to payment"}</button>
     </div>
   </form>;
 }

@@ -90,8 +90,10 @@ export const registrationSchema = z.object({
   lead: playerSchema,
   entries: z.array(z.object({ category: z.string().max(20), partner: playerSchema.optional(), bbqVeg: plates, bbqNonVeg: plates }).strict()).min(1).max(CATEGORIES.length),
   guardian: z.object({ name: personName, phone }).strict().optional(),
-  /** The total the page showed, in paise: a different server total is refused, never silently charged. */
-  amount: z.number().int().positive(),
+  /** A discount code the member applied. */
+  coupon: z.string().trim().max(40).optional(),
+  /** The total the page showed, in paise: a different server total is refused, never silently charged. 0 only when a code covers it all. */
+  amount: z.number().int().nonnegative(),
   consent: z.literal(true),
 }).strict();
 export type RegistrationInput = z.infer<typeof registrationSchema>;
@@ -160,10 +162,13 @@ export function needsGuardian(lead: Player, entries: RegistrationEntry[]): boole
   return [lead, ...entries.map(entry => entry.partner)].some(player => player && ageOn(player.dob, TOURNAMENT.days[1]) < 18);
 }
 
-export interface Quote { entryFees: number; discountPercent: 0 | 10 | 20; discount: number; bbqPlates: number; bbq: number; total: number }
+export interface Quote { entryFees: number; discountPercent: 0 | 10 | 20; discount: number; codeDiscount: number; bbqPlates: number; bbq: number; total: number }
 
-/** 10% off entry fees for two categories, 20% for three or more. BBQ is always full price. Null until fees are set. */
-export function quote(entries: Pick<RegistrationEntry, "category" | "bbqVeg" | "bbqNonVeg">[], fees: EntryFees = ENTRY_FEES): Quote | null {
+/** A discount code's terms: percent off, or whole rupees off. */
+export interface CodeTerms { kind: "percent" | "flat"; value: number }
+
+/** A code comes off the entry fees left after the category discount, never off BBQ. 10% off entry fees for two categories, 20% for three or more. BBQ is always full price. Null until fees are set. */
+export function quote(entries: Pick<RegistrationEntry, "category" | "bbqVeg" | "bbqNonVeg">[], fees: EntryFees = ENTRY_FEES, code?: CodeTerms | null): Quote | null {
   if (!fees.singles || !fees.doubles) return null;
   let entryFees = 0;
   for (const entry of entries) {
@@ -173,14 +178,17 @@ export function quote(entries: Pick<RegistrationEntry, "category" | "bbqVeg" | "
   }
   const discountPercent = entries.length > 2 ? 20 : entries.length > 1 ? 10 : 0;
   const discount = Math.round(entryFees * discountPercent / 100);
+  const net = entryFees - discount;
+  // Rounded as event tickets are (discountedPrice in lib/coupons.ts).
+  const codeDiscount = !code ? 0 : Math.min(net, code.kind === "percent" ? Math.round(net * code.value / 10000) * 100 : code.value * 100);
   const bbqPlates = entries.reduce((sum, entry) => sum + entry.bbqVeg + entry.bbqNonVeg, 0);
   const bbq = bbqPlates * BBQ_PRICE;
-  return { entryFees, discountPercent, discount, bbqPlates, bbq, total: entryFees - discount + bbq };
+  return { entryFees, discountPercent, discount, codeDiscount, bbqPlates, bbq, total: net - codeDiscount + bbq };
 }
 
 export type RegistrationState = "soon" | "open" | "closed";
-export function registrationState(now = Date.now(), fees: EntryFees = ENTRY_FEES): RegistrationState {
-  if (now >= Date.parse(TOURNAMENT.closesAt)) return "closed";
+export function registrationState(now = Date.now(), fees: EntryFees = ENTRY_FEES, closesAt: string = TOURNAMENT.closesAt): RegistrationState {
+  if (now >= Date.parse(closesAt)) return "closed";
   return fees.singles && fees.doubles ? "open" : "soon";
 }
 

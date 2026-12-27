@@ -81,9 +81,9 @@ export async function organizerVenues(): Promise<Place[]> {
   return (await getPlaces()).filter(published).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function schedule({ date, startTime, endTime, bookingClosesAt }: Pick<OrganizerEventInput, "date" | "startTime" | "endTime" | "bookingClosesAt">) {
+function schedule({ date, startTime, endTime, bookingClosesAt }: Pick<OrganizerEventInput, "date" | "startTime" | "endTime" | "bookingClosesAt">, extraDays = 0) {
   let start: Date, end: Date;
-  try { start = indiaDateTime(date, startTime); end = indiaDateTime(date, endTime); } catch { throw new HttpError(400, "INVALID_EVENT", "Pick a valid date and times"); }
+  try { start = indiaDateTime(date, startTime); end = new Date(indiaDateTime(date, endTime).getTime() + extraDays * 86_400_000); } catch { throw new HttpError(400, "INVALID_EVENT", "Pick a valid date and times"); }
   if (end <= start) throw new HttpError(400, "INVALID_EVENT", "The end time must be after the start time");
   if (bookingClosesAt && Date.parse(bookingClosesAt) >= end.getTime()) throw new HttpError(400, "INVALID_EVENT", "Close sign-ups before the session ends");
   return { startsAt: start.toISOString(), endsAt: end.toISOString() };
@@ -191,8 +191,11 @@ async function update(user: Actor, eventId: string, value: unknown, expectedUpda
   const place = input.venueSlug === stored.record.venueSlug
     ? { slug: String(stored.record.venueSlug), name: String(stored.record.venueName), sector: String(stored.record.sector) }
     : await venue(input.venueSlug);
+  // An event over several days (a tournament) keeps its length: the form edits its first day, start and finish times.
+  const lastDay = new Date(Date.parse(String(stored.record.endsAt)) + 330 * 60_000).toISOString().slice(0, 10);
+  const extraDays = Math.max(0, Math.round((Date.parse(lastDay) - Date.parse(String(stored.record.date))) / 86_400_000)) || 0;
   // Start from the stored record so team-owned fields (slug, club, images, featured) survive untouched.
-  const next: Record<string, unknown> = { ...stored.record, ...clean(input), venueSlug: place.slug, venueName: place.name, sector: place.sector, ...schedule(input) };
+  const next: Record<string, unknown> = { ...stored.record, ...clean(input), venueSlug: place.slug, venueName: place.name, sector: place.sector, ...schedule(input, extraDays) };
   // Discount codes are managed on the dashboard (lib/services/event-coupons.ts); an edit keeps them as they are.
   for (const key of ["level", "distance", "pace", "routeOverview", "whatToBring", "lateSignup", "bookingClosesAt", "tiers", "openEnded"]) if (next[key] === undefined) delete next[key];
   // A banner the team set stays unless the organizer changed it.

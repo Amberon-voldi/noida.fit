@@ -14,6 +14,7 @@ import { bookingCloseTime } from "@/lib/booking-window";
 import { couponIdOf, couponTag, couponUses, discountedPrice, quoteCoupon, storedCouponsOf, type CouponQuote } from "@/lib/coupons";
 import { FREE_COUPON_REF, ticketRefTags, tierIdOf, tiersOf, tierTag } from "@/lib/ticket-tiers";
 import type { AuthUser } from "@/lib/auth";
+import { TOURNAMENT, TOURNAMENT_ID, TOURNAMENT_PATH } from "@/lib/tournament/winter-rally";
 import { getAdminServices } from "@/lib/appwrite/server";
 import { clubOrganizerIds, organizerIdsOf } from "@/lib/services/organizers";
 import type { RSVP, SavedItem, Membership, Participation, CheckIn } from "@/types/platform";
@@ -129,7 +130,12 @@ function eventPayload(event: EventRecord): { price?: unknown; demo?: unknown; la
 const eventPricing = (event: EventRecord) => parseEventPrice(eventPayload(event).price);
 
 /** The organizer lets people sign up after the start, and register walk-ins at the check-in desk. */
-const allowsLateSignup = (event: EventRecord) => eventPayload(event).lateSignup === true;
+const allowsLateSignup = (event: EventRecord & { $id?: string }) => event.$id !== TOURNAMENT_ID && eventPayload(event).lateSignup === true;
+
+/** The tournament is entered by category on its own page: a plain ticket would take money for no category. */
+function assertPlainTickets(eventId: string): void {
+  if (eventId === TOURNAMENT_ID) throw new HttpError(409, "REGISTER_ON_PAGE", `Choose your categories and register for ${TOURNAMENT.name} at noida.fit${TOURNAMENT_PATH}`);
+}
 
 /** When sign-ups and gift claims close: the organizer's closing time, else the start (the end with late sign-ups). */
 function signupClosesAt(event: EventRecord): number {
@@ -248,6 +254,7 @@ export async function getUserRsvp(eventId: string, userId: string): Promise<RSVP
 /** A free event's RSVP, confirmed at once. A paid event's ticket is never confirmed here: it starts
  * as a hold (holdTicket) and only a confirmed payment (confirmTicketPayment) confirms it. */
 export async function createRsvp(userId: string, eventId: string): Promise<RSVP> {
+  assertPlainTickets(eventId);
   documentIdSchema.parse(userId);
   const event = await getEvent(eventId);
   const closes = signupClosesAt(event);
@@ -312,6 +319,7 @@ async function couponPrice(event: EventRecord, eventId: string, userId: string, 
 
 /** What a discount code makes a ticket cost, before the member pays. Changes nothing. */
 export async function quoteTicketCoupon(userId: string, eventId: string, code: string, tierId?: string): Promise<CouponQuote> {
+  assertPlainTickets(eventId);
   documentIdSchema.parse(userId);
   const event = await getEvent(eventId);
   if (Date.now() >= signupClosesAt(event)) throw new HttpError(409, "EVENT_STARTED", "Ticket sales have closed for this event");
@@ -327,6 +335,7 @@ export async function quoteTicketCoupon(userId: string, eventId: string, code: s
  * and coupon's ids are tagged onto the hold's paymentRef (";t=<id>;c=<id>").
  */
 export async function holdTicket(userId: string, eventId: string, expectedAmount: number, couponCode?: string, tierId?: string): Promise<HeldTicket> {
+  assertPlainTickets(eventId);
   documentIdSchema.parse(userId);
   const event = await getEvent(eventId);
   const closes = signupClosesAt(event);
@@ -406,6 +415,7 @@ export async function confirmFreeTicket(userId: string, eventId: string): Promis
  * from an earlier checkout becomes the reserved spot, at the price it was held at.
  */
 export async function reserveTicket(userId: string, eventId: string, expectedAmount: number, contact: { name: string; phone: string }): Promise<RSVP> {
+  assertPlainTickets(eventId);
   documentIdSchema.parse(userId);
   const event = await getEvent(eventId);
   const closes = signupClosesAt(event);
@@ -674,6 +684,7 @@ export const friendRef = (buyerId: string) => `buddy:${buyerId}`;
  * with the member's friendRef. Returns the existing seat when the friend already has one.
  */
 export async function claimFriendSeat(holderId: string, eventId: string, buyerId: string): Promise<{ rsvp: RSVP; fresh: boolean }> {
+  assertPlainTickets(eventId);
   documentIdSchema.parse(holderId);
   const event = await getEvent(eventId);
   const closes = signupClosesAt(event);
@@ -695,6 +706,7 @@ export async function friendTicketPrice(eventId: string, tierId?: string): Promi
  * A friend who already has a confirmed seat can't be bought another (FRIEND_ALREADY_GOING).
  */
 export async function holdFriendSeat(holderId: string, eventId: string, buyerId: string, txnid: string, tierId?: string): Promise<RSVP> {
+  assertPlainTickets(eventId);
   documentIdSchema.parse(holderId);
   const event = await getEvent(eventId);
   const closes = signupClosesAt(event);
@@ -758,6 +770,23 @@ export async function confirmFriendSeats(eventId: string, buyerId: string, txnid
   return confirmed;
 }
 
+/** A tournament player's confirmed seat, for a registration already paid (lib/tournament/event.ts). Replaces a gift or an older amount. */
+export async function putTournamentSeat(holderId: string, fields: { amount?: number; paymentStatus?: "paid"; paymentRef: string }): Promise<void> {
+  const event = await getEvent(TOURNAMENT_ID);
+  const id = rsvpDocumentId(TOURNAMENT_ID, documentIdSchema.parse(holderId));
+  if (!await getAppwriteDocument<TicketRow>(collections.rsvps, id)) {
+    await allocateSeat(event, TOURNAMENT_ID, holderId, { status: "confirmed", ...fields });
+    return;
+  }
+  await updateAppwriteDocument(collections.rsvps, id, { status: "confirmed", amount: fields.amount ?? null, paymentStatus: fields.paymentStatus ?? null, paymentRef: fields.paymentRef });
+}
+
+/** Takes back a tournament seat whose registration was removed, unless its player has checked in. */
+export async function releaseTournamentSeat(holderId: string): Promise<void> {
+  if (await getAppwriteDocument(collections.checkins, checkInDocumentId(TOURNAMENT_ID, holderId))) return;
+  await deleteIfPresent(collections.rsvps, rsvpDocumentId(TOURNAMENT_ID, holderId));
+}
+
 /** Gives back the unpaid holds a member took for friends on an earlier checkout that are not in this one. */
 export async function releaseFriendHolds(eventId: string, buyerId: string, keepHolderIds: string[]): Promise<void> {
   const prefix = `${friendRef(buyerId)}:`;
@@ -775,6 +804,9 @@ export async function cancelRsvp(userId: string, eventId: string): Promise<void>
   // Deleting a paid ticket would erase the payment record; refunds go through the organizer.
   // A ticket a discount code made free took no money, so it can be given back (and the code's use with it).
   const row = await getAppwriteDocument<TicketRow>(collections.rsvps, rsvpDocumentId(eventId, userId));
+  if (eventId === TOURNAMENT_ID && row?.status === "confirmed" && row.paymentStatus !== "gift") {
+    throw new HttpError(409, "TICKET_PAID", "Contact the organizer to change or cancel a tournament registration.");
+  }
   if (row?.paymentStatus === "paid" && !isFreeWithCode(row)) {
     throw new HttpError(409, "TICKET_PAID", "This ticket is paid for. Contact the organizer about a refund.");
   }

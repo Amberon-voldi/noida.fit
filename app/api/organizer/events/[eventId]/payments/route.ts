@@ -1,5 +1,7 @@
 import { z } from "@/lib/zod";
 import { jsonError, jsonOk, readJson, requireVerifiedMutationUser } from "@/lib/http";
+import { removeFreeRegistration } from "@/lib/tournament/service";
+import { TOURNAMENT_ID } from "@/lib/tournament/winter-rally";
 import { removeFreeCodeTicket, setTicketGift, setTicketPaid } from "@/lib/participation";
 
 export const runtime = "nodejs";
@@ -17,7 +19,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ eve
     const user = await requireVerifiedMutationUser(request, "organizer-ticket-payment", 120);
     const { eventId } = await params;
     const input = await readJson(request, paymentInputSchema);
-    if ("remove" in input) return jsonOk(await removeFreeCodeTicket(user, eventId, input.seatNumber));
+    if ("remove" in input) return jsonOk(await (eventId === TOURNAMENT_ID ? removeFreeRegistration(user, input.seatNumber) : removeFreeCodeTicket(user, eventId, input.seatNumber)));
     return jsonOk("gift" in input ? await setTicketGift(user, eventId, input.seatNumber) : await setTicketPaid(user, eventId, input.seatNumber, input.paid));
   } catch (error) {
     return jsonError(error, "The ticket could not be updated");

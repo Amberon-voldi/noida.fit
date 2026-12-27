@@ -3,6 +3,17 @@ import type { Event } from "./event";
 
 export type CheckInWindowState = "not-open" | "open" | "closed" | "cancelled" | "unavailable" | "invalid";
 
+/** A tournament player's entries, shown on the guest list. */
+export interface OrganizerRegistration {
+  name: string;
+  phone: string;
+  /** Self-declared DUPR doubles rating; null when they have none. */
+  dupr: number | null;
+  /** Entered a rated category without a rating: the venue decides before play. */
+  checkRating: boolean;
+  entries: { category: string; partner?: string; bbqVeg?: number; bbqNonVeg?: number }[];
+}
+
 export interface OrganizerAttendee {
   displayName: string;
   rsvpStatus: "confirmed";
@@ -17,6 +28,8 @@ export interface OrganizerAttendee {
   guest?: { pass: string; phone: string };
   /** Booked to pay later: the WhatsApp number the member gave for their payment link. */
   whatsapp?: string;
+  /** Tournament players only. */
+  registration?: OrganizerRegistration;
   checkInStatus: "not_checked_in" | "checked_in";
   checkedInAt?: string;
   /** Not checked in, but an activity they recorded and linked was at the session: a hint to check them in by hand. Never attendance. */
