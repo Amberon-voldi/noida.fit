@@ -37,11 +37,15 @@ const TABLES: Table[] = [{
     { key: "paymentRef", type: "string", size: 200, required: false },
     // The ID photo's name in private storage; empty once deleted.
     { key: "idFile", type: "string", size: 120, required: false },
-    // Players, categories, partners, BBQ and guardian, as JSON.
-    { key: "payload", type: "string", size: 16_000, required: true },
+    // Players, categories, partners, BBQ and guardian, as JSON. Over 16,383 characters it is stored outside the row:
+    // any smaller and the columns together pass MariaDB's 65,535-byte row limit.
+    { key: "payload", type: "string", size: 65_535, required: true },
     { key: "createdAt", type: "datetime" },
   ],
 }];
+
+/** What was being set up, for the error message. */
+let step = "connecting";
 
 async function waitFor(read: () => Promise<{ status: string }>, what: string): Promise<void> {
   for (let attempt = 0; attempt < 60; attempt++) {
@@ -57,6 +61,7 @@ async function ensureTable(databaseId: string, { variable, name, fields, indexes
   const id = process.env[variable];
   if (!id || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/.test(id)) throw new Error(`Set ${variable} (e.g. tournament_entries) first`);
   const db = getScriptDatabases();
+  step = `table ${id}`;
   let collection;
   try { collection = await db.getCollection({ databaseId, collectionId: id }); }
   catch (error) {
@@ -68,6 +73,7 @@ async function ensureTable(databaseId: string, { variable, name, fields, indexes
   // Players' details are private: never readable from a browser.
   if (!collection.documentSecurity || collection.$permissions.length) throw new Error(`${name} collection must be private with document security; refusing to change existing ACLs`);
   for (const field of fields) {
+    step = `column ${field.key}`;
     const attributes = await db.listAttributes({ databaseId, collectionId: id });
     const existing = attributes.attributes.find(attribute => attribute.key === field.key) as { type: string; required: boolean; size?: number } | undefined;
     if (existing) {
@@ -82,6 +88,7 @@ async function ensureTable(databaseId: string, { variable, name, fields, indexes
   }
   const { indexes } = await db.listIndexes({ databaseId, collectionId: id });
   for (const [key, attribute] of wanted) {
+    step = `index ${key}`;
     const index = indexes.find(item => item.key === key);
     if (index && (index.type !== "key" || JSON.stringify(index.attributes) !== JSON.stringify([attribute]))) throw new Error(`${name} index mismatch: ${key}`);
     if (!index) await db.createIndex({ databaseId, collectionId: id, key, type: IndexType.Key, attributes: [attribute] });
@@ -97,6 +104,7 @@ async function main() {
   console.log("PASS private tournament schema ready. Existing platform collections, rows and ACLs were not changed.");
 }
 main().catch(error => {
-  console.error(error instanceof Error && !(error instanceof AppwriteException) ? error.message : "Tournament setup failed. Check configuration and schema-management key scopes; no credentials printed.");
+  // Appwrite's error type and status only: its messages can carry configuration.
+  console.error(error instanceof AppwriteException ? `Tournament setup failed at ${step}: ${error.type || "unknown"} (${error.code}). Safe to run again.` : `Tournament setup failed at ${step}: ${error instanceof Error ? error.message : "unknown"}`);
   process.exitCode = 1;
 });
