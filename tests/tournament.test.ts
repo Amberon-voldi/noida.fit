@@ -77,6 +77,14 @@ test("discounts come off entry fees only; BBQ is full price per person per event
   assert.equal(quote([entry("50-ms")], { singles: null, doubles: null }), null);
 });
 
+test("the shipped fees: 800 a singles player, 1,500 a doubles team", () => {
+  const entry = (category: string, bbqVeg = 0) => ({ category, bbqVeg, bbqNonVeg: 0 });
+  assert.equal(quote([entry("50-ms")])!.total, 800_00);
+  assert.equal(quote([entry("50-md", 2)])!.total, 1_500_00 + 2_400_00);
+  assert.equal(quote([entry("50-ms"), entry("50-md", 1)])!.total, 2_070_00 + 1_200_00);
+  assert.equal(quote([entry("50-ms"), entry("50-md"), entry("open-b")])!.total, 3_040_00);
+});
+
 test("registration stays closed until both fees are set, and closes on time", () => {
   assert.equal(registrationState(Date.parse("2027-01-01"), { singles: 1, doubles: null }), "soon");
   assert.equal(registrationState(Date.parse("2027-01-01"), fees), "open");

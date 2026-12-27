@@ -21,11 +21,11 @@ export const TOURNAMENT = {
 } as const;
 
 /**
- * Entry fee per entry (one player in singles, one team in doubles), in paise. Registration stays closed
- * until both are set: the organizer has not given these yet.
+ * Entry fee per entry (one player in singles, one team in doubles), in paise. Setting either to null closes
+ * registration.
  */
 export interface EntryFees { singles: number | null; doubles: number | null }
-export const ENTRY_FEES: EntryFees = { singles: null, doubles: null };
+export const ENTRY_FEES: EntryFees = { singles: 800_00, doubles: 1_500_00 };
 /** One BBQ plate: per person, per event. Never discounted. */
 export const BBQ_PRICE = 1_200_00;
 export const MAX_BBQ_PER_ENTRY = 6;
