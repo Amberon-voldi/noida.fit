@@ -32,11 +32,7 @@ type StoredRow = AppwriteDocument<Row>;
 type Member = Pick<AuthUser, "id" | "name" | "email">;
 
 const NOT_READY = () => new HttpError(503, "TOURNAMENT_NOT_CONFIGURED", "Online registration isn’t open yet");
-function table(): string {
-  const id = configuredId(process.env.NEXT_PUBLIC_APPWRITE_TOURNAMENT_COLLECTION_ID);
-  if (!id) throw NOT_READY();
-  return id;
-}
+const table = () => configuredId(process.env.NEXT_PUBLIC_APPWRITE_TOURNAMENT_COLLECTION_ID) || "tournament_entries";
 /** Appwrite reports a table the setup hasn't created yet as collection_not_found. */
 async function withTable<T>(run: (id: string) => Promise<T>): Promise<T> {
   try { return await run(table()); } catch (error) {
@@ -159,7 +155,6 @@ export async function settleRegistration(id: string, userId: string, amount: num
 
 /** Whether a registration already records this PayU transaction. Null when that can't be read. */
 export async function registrationHasPayment(txnid: string): Promise<boolean | null> {
-  if (!configuredId(process.env.NEXT_PUBLIC_APPWRITE_TOURNAMENT_COLLECTION_ID)) return false;
   try {
     return (await withTable(id => listAppwriteDocuments<Row>(id, [Query.startsWith("paymentRef", `payu:${txnid}`), Query.limit(1)]))).length > 0;
   } catch (error) {
@@ -214,7 +209,7 @@ export function registrationsCsv(rows: AdminRegistration[]): string {
 /** Deletes every ID photo once the event is a week past. Run by the scheduler; a photo that fails is tried again next run. */
 export async function purgeRegistrationIds(now = Date.now()): Promise<{ deleted: number; failed: number }> {
   const result = { deleted: 0, failed: 0 };
-  if (now < Date.parse(TOURNAMENT.idsDeletedAfter) || !configuredId(process.env.NEXT_PUBLIC_APPWRITE_TOURNAMENT_COLLECTION_ID)) return result;
+  if (now < Date.parse(TOURNAMENT.idsDeletedAfter)) return result;
   const rows = await withTable(id => listAppwriteDocuments<Row>(id, [Query.equal("tournament", TOURNAMENT_ID)]));
   for (const row of rows) {
     if (!row.idFile) continue;

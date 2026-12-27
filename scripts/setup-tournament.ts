@@ -1,8 +1,23 @@
+import { createInterface } from "node:readline/promises";
+import { Writable } from "node:stream";
 import { AppwriteException, IndexType, Query } from "node-appwrite";
 import { loadScriptEnv } from "./lib/env";
 import { getScriptConfig, getScriptDatabases } from "./lib/appwrite";
 
 loadScriptEnv();
+// The production settings that aren't secret. Anything already set (.env, the shell) wins.
+process.loadEnvFile("deploy/aws/public.env");
+process.env.NEXT_PUBLIC_APPWRITE_TOURNAMENT_COLLECTION_ID ||= "tournament_entries";
+
+/** Asks for the API key when it isn't set, without showing or saving it. */
+async function askForKey(): Promise<void> {
+  if (process.env.APPWRITE_KEY || !process.stdin.isTTY) return;
+  process.stdout.write("Appwrite API key (hidden): ");
+  const prompt = createInterface({ input: process.stdin, output: new Writable({ write: (_chunk, _encoding, done) => done() }), terminal: true });
+  process.env.APPWRITE_KEY = (await prompt.question("")).trim();
+  prompt.close();
+  process.stdout.write("\n");
+}
 
 type Field = { key: string; type: "string"; size: number; required: boolean } | { key: string; type: "integer"; min: number; max: number } | { key: string; type: "datetime" };
 interface Table { variable: string; name: string; fields: Field[]; indexes: [key: string, attribute: string][] }
@@ -76,6 +91,7 @@ async function ensureTable(databaseId: string, { variable, name, fields, indexes
 
 /** Explicit opt-in provisioning; never touches other tables, rows or ACLs. Safe to re-run. */
 async function main() {
+  await askForKey();
   const { databaseId } = getScriptConfig();
   for (const table of TABLES) await ensureTable(databaseId, table);
   console.log("PASS private tournament schema ready. Existing platform collections, rows and ACLs were not changed.");
