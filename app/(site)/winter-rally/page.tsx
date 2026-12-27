@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
+import { BallIntro } from "@/components/tournament/BallIntro";
+import { RallyCourt } from "@/components/tournament/RallyCourt";
 import { RegistrationForm } from "@/components/tournament/RegistrationForm";
 import { ResumePayment } from "@/components/tournament/ResumePayment";
 import { formatInr } from "@/lib/pricing";
@@ -28,11 +30,13 @@ export default async function WinterRallyPage({ searchParams }: { searchParams: 
   const notice = typeof payment === "string" && Object.hasOwn(NOTICES, payment) ? NOTICES[payment] : null;
   const closed = registrationState() === "closed";
   return <div className="wr">
+    {/* Not on the way back from paying, or for someone checking their registration. */}
+    {!notice && !mine.length && <BallIntro />}
     <header className="wr-hero">
-      <div className="wr-court" aria-hidden="true" />
+      <RallyCourt />
       <div className="wr-wrap">
         <p className="wr-host">Rally & Roast Smashdown Open</p>
-        <h1>Winter <span>Rally 2.0</span></h1>
+        <h1><span><b>Winter </b></span><span><b>Rally 2.0</b></span></h1>
         <p className="wr-date">9–10 January 2027</p>
         <p className="wr-place"><Link href={TOURNAMENT.placePath}>{TOURNAMENT.venue}, {TOURNAMENT.sector}</Link></p>
         <a className="wr-button" href="#register">{ready ? "Register" : "How to enter"}</a>
@@ -56,6 +60,8 @@ export default async function WinterRallyPage({ searchParams }: { searchParams: 
             </div>)}</dl></div>;
         })}</div>
       </section>
+
+      <div className="wr-roll" aria-hidden="true"><i /></div>
 
       <section className="wr-facts" aria-label="Prizes and prices">
         <div><h2>Prizes</h2><table><thead><tr><td /><th scope="col">Winner</th><th scope="col">Runner-up</th></tr></thead><tbody><tr><th scope="row">Singles</th><td>₹3,000</td><td>₹2,000</td></tr><tr><th scope="row">Doubles</th><td>₹6,000</td><td>₹4,000</td></tr></tbody></table>
