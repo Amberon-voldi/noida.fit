@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { after, before, beforeEach, test } from "node:test";
-import { CATEGORIES, categoryById, ENTRY_FEES, entryProblem, needsGuardian, quote, registrationState, type Player, type RegistrationInput } from "../lib/tournament/winter-rally";
+import { CATEGORIES, categoryById, ENTRY_FEES, entryProblem, leadProblem, leadSoFar, needsGuardian, quote, registrationState, type Player, type RegistrationInput } from "../lib/tournament/winter-rally";
 
 // Isolated transports for Appwrite, S3 and PayU: no credentials, uploads, payments or live mutations.
 let service: typeof import("../lib/tournament/service");
@@ -111,6 +111,17 @@ test("DUPR limits match the poster; players without a rating go to the venue", (
   assert.equal(pair("open-ia", 4.499, 6), null); assert.ok(pair("open-ia", 4.5, 5));
   assert.equal(pair("open-b", 3.2, 4), null); assert.ok(pair("open-b", 3.3, 4));
   assert.equal(pair("open-b", null, 5), null);
+});
+
+test("the picker only hides a category when no partner could make it work", () => {
+  const dobs = ["1920-01-01", "1950-01-01", "1970-01-01", "1974-01-01", "1990-01-01", "2014-01-01"], genders = ["male", "female", "other"] as const, ratings = [null, 1, 3, 3.6, 4.2, 4.5, 6.2, 6.3, 8];
+  const everyone = dobs.flatMap(dob => genders.flatMap(gender => ratings.map(rating => ({ dob, gender, rating }))));
+  for (const who of everyone) for (const category of CATEGORIES) {
+    const possible = category.format === "singles" ? !entryProblem(category, player(who)) : everyone.some(other => !entryProblem(category, player(who), partner(other)));
+    assert.equal(!leadProblem(category, { dob: who.dob, gender: who.gender, ...(who.rating === null ? {} : { rating: who.rating }) }), possible, `${category.id} ${JSON.stringify(who)}`);
+  }
+  assert.deepEqual(leadSoFar({ dob: "19", gender: "", rating: "" }), {});
+  assert.ok(CATEGORIES.every(category => !leadProblem(category, {})), "nothing is hidden before the details are in");
 });
 
 test("a registration is saved unpaid with a private ID photo, then PayU's own record marks it paid once", async () => {

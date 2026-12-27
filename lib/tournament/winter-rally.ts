@@ -121,8 +121,33 @@ export function entryProblem(category: Category, lead: Player, partner?: Player)
       if (both && known[0] >= 3.2) return "One player must be rated under 3.2";
     }
     if (category.rating === "intermediate-advanced" && both && known[0] >= 4.5) return "One player must be rated under 4.5";
-    if (category.rating === "beginners" && both && known[0] + known[1] > 7.2 + 1e-9) return "Your average rating must be 3.6 or lower";
+    // With one rating missing, the other must still leave room for a partner on the lowest rating, 1.0.
+    if (category.rating === "beginners" && known.length && known[known.length - 1] + (both ? known[0] : 1) > 7.2 + 1e-9) return "Your average rating must be 3.6 or lower";
   }
+  return null;
+}
+
+/** What is known about the registering player so far; anything not filled in yet is left out. */
+export interface LeadSoFar { dob?: string; gender?: Gender; rating?: number }
+/** Reads a half-filled form: only values that are valid on their own count. */
+export function leadSoFar(draft: { dob: string; gender: string; rating: string }): LeadSoFar {
+  const rating = Number(draft.rating);
+  return {
+    ...(birthDate.safeParse(draft.dob).success ? { dob: draft.dob } : {}),
+    ...(draft.gender === "male" || draft.gender === "female" || draft.gender === "other" ? { gender: draft.gender } : {}),
+    ...(draft.rating.trim() && rating >= 1 && rating <= 8 ? { rating } : {}),
+  };
+}
+
+/** Why this player can't enter a category with any partner, or null when they might. */
+export function leadProblem(category: Category, lead: LeadSoFar): string | null {
+  if (category.gender && lead.gender && lead.gender !== category.gender) return category.gender === "male" ? "Men only" : "Women only";
+  if (category.minAge && lead.dob && ageOn(lead.dob, TOURNAMENT.days[category.day]) < category.minAge) return `${category.minAge} or older only`;
+  if (lead.rating !== undefined && (
+    (category.rating === "beginner-intermediate" && lead.rating >= 4.2)
+    // Even with a partner on the lowest possible rating, 1.0.
+    || (category.rating === "beginners" && lead.rating + 1 > 7.2 + 1e-9)
+  )) return "Rating too high";
   return null;
 }
 
