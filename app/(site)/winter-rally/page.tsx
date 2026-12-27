@@ -66,9 +66,13 @@ export default async function WinterRallyPage({ searchParams }: { searchParams: 
         <div className="wr-days">{days.map(({ day, date, title }) => {
           const list = CATEGORIES.filter(category => category.day === day);
           return <div key={day} className="wr-day"><h3><span>{date}</span>{title}</h3>
-            <dl>{[...new Set(list.map(category => category.group))].map(group => <div key={group}><dt>{group}</dt>
-              {list.filter(category => category.group === group).map(category => <dd key={category.id}><strong>{category.name}</strong><span>{category.rule}</span></dd>)}
-            </div>)}</dl></div>;
+            <dl>{[...new Set(list.map(category => category.group))].map(group => {
+              // The age divisions share one rule, said once; Sunday's categories each have their own.
+              const items = list.filter(category => category.group === group);
+              return day === 1 ? <div key={group}><dt>{group}<span>{items[0].minCombinedAge ? "Both ages add up to 100 or more" : `Every player ${items[0].minAge} or older`}</span></dt>
+                <dd className="wr-names">{items.map(category => <span key={category.id}>{category.name}</span>)}</dd></div>
+                : <div key={group}><dt>{group}</dt>{items.map(category => <dd key={category.id}><strong>{category.name}</strong><span>{category.rule}</span></dd>)}</div>;
+            })}</dl></div>;
         })}</div>
       </section>
 

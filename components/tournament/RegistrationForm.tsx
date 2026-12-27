@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, X } from "lucide-react";
+import { Camera, Check, X } from "lucide-react";
 import { formatInr } from "@/lib/pricing";
 import { BBQ_PRICE, CATEGORIES, categoryById, entryProblem, leadProblem, leadSoFar, MAX_BBQ_PER_ENTRY, needsGuardian, playerSchema, quote, TOURNAMENT, TOURNAMENT_PATH, type Category, type CodeTerms, type EntryFees, type Gender, type Player, type RegistrationEntry, type RegistrationInput } from "@/lib/tournament/winter-rally";
 import { openGateway, send } from "./gateway";
@@ -30,13 +30,14 @@ async function shrink(file: File): Promise<Blob> {
   return blob;
 }
 
-function PlayerFields({ value, onChange }: { value: PlayerDraft; onChange: (value: PlayerDraft) => void }) {
+/** `own`: the member's own details, which the phone may fill in. */
+function PlayerFields({ value, onChange, own = false }: { value: PlayerDraft; onChange: (value: PlayerDraft) => void; own?: boolean }) {
   const set = (change: Partial<PlayerDraft>) => onChange({ ...value, ...change });
   return <div className="wr-fields">
-    <label className="wr-field">Full name, as on the ID<input required minLength={2} maxLength={60} value={value.name} onChange={event => set({ name: event.target.value })} /></label>
-    <label className="wr-field">Mobile number<input required type="tel" inputMode="tel" minLength={10} maxLength={16} value={value.phone} onChange={event => set({ phone: event.target.value })} /></label>
-    <label className="wr-field">Date of birth<input required type="date" min="1920-01-01" max="2026-12-31" value={value.dob} onChange={event => set({ dob: event.target.value })} /></label>
-    <label className="wr-field">Gender<select required value={value.gender} onChange={event => set({ gender: event.target.value as Gender })}><option value="" disabled>Choose</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option></select></label>
+    <label className="wr-field">Full name, as on the ID<input required minLength={2} maxLength={60} autoComplete={own ? "name" : "off"} autoCapitalize="words" value={value.name} onChange={event => set({ name: event.target.value })} /></label>
+    <label className="wr-field">Mobile number<input required type="tel" inputMode="tel" minLength={10} maxLength={16} autoComplete={own ? "tel-national" : "off"} value={value.phone} onChange={event => set({ phone: event.target.value })} /></label>
+    <label className="wr-field wr-half">Date of birth<input required type="date" min="1920-01-01" max="2026-12-31" value={value.dob} onChange={event => set({ dob: event.target.value })} /></label>
+    <label className="wr-field wr-half">Gender<select required value={value.gender} onChange={event => set({ gender: event.target.value as Gender })}><option value="" disabled>Choose</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option></select></label>
     <label className="wr-field">DUPR doubles rating<input type="number" inputMode="decimal" min={1} max={8} step={.001} value={value.rating} onChange={event => set({ rating: event.target.value })} /><small>Leave empty if there’s no rating yet. The venue checks it.</small></label>
   </div>;
 }
@@ -154,7 +155,7 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
   }
 
   return <form className="wr-form" onSubmit={submit}>
-    <fieldset><legend>Player</legend><PlayerFields value={lead} onChange={setLead} /></fieldset>
+    <fieldset><legend>Player</legend><PlayerFields own value={lead} onChange={setLead} /></fieldset>
 
     <CategoryPicker lead={lead} chosen={new Set(chosen.map(category => category.id))} fees={fees} onToggle={toggle} />
 
@@ -173,7 +174,7 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
             {empty && others.length > 0 && <div className="wr-reuse">{others.map(partner => <button key={`${partner.name}${partner.phone}`} type="button" onClick={() => edit(category.id, { partner: { ...partner } })}>Play with {partner.name.trim()} again</button>)}</div>}
             <PlayerFields value={draft.partner} onChange={partner => edit(category.id, { partner })} /></>}
           <h5>Unlimited BBQ (optional), {formatInr(BBQ_PRICE)} per person</h5>
-          <div className="wr-fields">{(["bbqVeg", "bbqNonVeg"] as const).map(kind => <label key={kind} className="wr-field">{kind === "bbqVeg" ? "Veg" : "Non-veg"}<select value={draft[kind]} onChange={event => edit(category.id, { [kind]: Number(event.target.value) })}>{Array.from({ length: MAX_BBQ_PER_ENTRY + 1 }, (_, count) => <option key={count} value={count}>{count === 0 ? "None" : count === 1 ? "1 person" : `${count} people`}</option>)}</select></label>)}</div>
+          <div className="wr-fields">{(["bbqVeg", "bbqNonVeg"] as const).map(kind => <label key={kind} className="wr-field wr-half">{kind === "bbqVeg" ? "Veg" : "Non-veg"}<select value={draft[kind]} onChange={event => edit(category.id, { [kind]: Number(event.target.value) })}>{Array.from({ length: MAX_BBQ_PER_ENTRY + 1 }, (_, count) => <option key={count} value={count}>{count === 0 ? "None" : count === 1 ? "1 person" : `${count} people`}</option>)}</select></label>)}</div>
           {problem && <p className="wr-problem" role="alert">{problem}</p>}
         </div>;
       })}
@@ -185,7 +186,7 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
     </div></fieldset>}
 
     <fieldset><legend>Photo ID</legend>
-      <label className="wr-field">Photo of the player’s ID<input required type="file" accept="image/*" onChange={event => setPhoto(event.target.files?.[0] ?? null)} /></label>
+      <label className="wr-photo" data-done={photo ? "" : undefined}><input required type="file" accept="image/*" aria-label="Photo of the player’s ID" onChange={event => setPhoto(event.target.files?.[0] ?? null)} />{photo ? <Check size={24} aria-hidden="true" /> : <Camera size={24} aria-hidden="true" />}<span><strong>{photo ? "ID photo added" : "Add a photo of the player’s ID"}</strong><small>{photo ? photo.name : "Take one now or choose from your phone"}</small></span>{photo && <b>Change</b>}</label>
       <p className="wr-hint">Any photo ID showing name and date of birth; a school ID is fine for juniors. If you use Aadhaar, cover the first 8 digits. Only tournament admins can open it, and we delete it after 17 January 2027. Partners show their ID at the venue.</p>
     </fieldset>
 
