@@ -13,9 +13,11 @@ import { BBQ_PRICE, CATEGORIES, ENTRY_FEES, TOURNAMENT, TOURNAMENT_PATH } from "
 import "./winter-rally.css";
 
 const description = "Pickleball at Rally & Roast, Sector 141, Noida, on 9–10 January 2027: age divisions, open and DUPR doubles, and a new junior pair category.";
+const PREVIEW = { url: "/winter-rally-preview.png", width: 1200, height: 630, alt: "Winter Rally 2.0, 9–10 January 2027: a pickleball flying over a court" };
 export const metadata: Metadata = {
   title: `${TOURNAMENT.name}: pickleball at Rally & Roast`, description, alternates: { canonical: TOURNAMENT_PATH },
-  openGraph: { title: `${TOURNAMENT.name} · 9–10 January`, description, url: TOURNAMENT_PATH, images: [{ url: "/opengraph-image", width: 1200, height: 630 }] },
+  openGraph: { title: `${TOURNAMENT.name} · 9–10 January`, description, url: TOURNAMENT_PATH, images: [PREVIEW] },
+  twitter: { card: "summary_large_image", title: `${TOURNAMENT.name} · 9–10 January`, description, images: [PREVIEW] },
 };
 
 const NOTICES: Record<string, string> = {
