@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { HttpError, jsonError, jsonOk } from "@/lib/http";
 import { sendBookingNotices } from "@/lib/services/booking-notices";
+import { purgeRegistrationIds } from "@/lib/tournament/service";
 import { reconcilePayuPayments } from "@/lib/services/ticket-payments";
 
 export const runtime = "nodejs";
@@ -23,7 +24,9 @@ export async function POST(request: Request) {
     if (!authorized(request)) throw new HttpError(401, "CRON_UNAUTHORIZED", "Not allowed");
     // A failed PayU lookup never stops the emails.
     const payments = await reconcilePayuPayments().catch(error => ({ error: error instanceof HttpError ? error.code : "PAYU_UNREACHABLE" }));
-    return jsonOk({ payments, notices: await sendBookingNotices() });
+    // Tournament ID photos are deleted a week after the event.
+    const idPhotos = await purgeRegistrationIds().catch(() => ({ error: "PURGE_FAILED" }));
+    return jsonOk({ payments, idPhotos, notices: await sendBookingNotices() });
   } catch (error) {
     return jsonError(error, "Booking reminders could not run");
   }

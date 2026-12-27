@@ -1,0 +1,163 @@
+import { z } from "@/lib/zod";
+
+/**
+ * Winter Rally 2.0 at Rally & Roast: categories, eligibility and prices. Safe for client and server; the
+ * server recomputes everything with these same functions, so what the page shows is what is charged.
+ */
+export const TOURNAMENT_ID = "winter-rally-2";
+export const TOURNAMENT_PATH = "/winter-rally";
+export const TOURNAMENT = {
+  name: "Winter Rally 2.0",
+  subtitle: "Rally & Roast Smashdown Open",
+  venue: "Rally & Roast",
+  sector: "Sector 141, Noida",
+  placePath: "/place/rally-roast-sector-141",
+  days: { 1: "2027-01-09", 2: "2027-01-10" },
+  /** Online registration stops here. */
+  closesAt: "2027-01-08T18:00:00+05:30",
+  /** Photo IDs are deleted by the scheduled job after this. */
+  idsDeletedAfter: "2027-01-17T23:59:59+05:30",
+  phones: ["9625002871", "8447343567"],
+} as const;
+
+/**
+ * Entry fee per entry (one player in singles, one team in doubles), in paise. Registration stays closed
+ * until both are set: the organizer has not given these yet.
+ */
+export interface EntryFees { singles: number | null; doubles: number | null }
+export const ENTRY_FEES: EntryFees = { singles: null, doubles: null };
+/** One BBQ plate: per person, per event. Never discounted. */
+export const BBQ_PRICE = 1_200_00;
+export const MAX_BBQ_PER_ENTRY = 6;
+
+export type Gender = "male" | "female" | "other";
+export interface Category {
+  id: string;
+  day: 1 | 2;
+  group: string;
+  name: string;
+  format: "singles" | "doubles";
+  rule: string;
+  gender?: "male" | "female";
+  /** Every player is at least this old on the day. */
+  minAge?: number;
+  /** The pair's ages add up to at least this. */
+  minCombinedAge?: number;
+  /** At least one player is 10 to 16 on the day. */
+  junior?: boolean;
+  /** Which DUPR limit applies (doubles rating). */
+  rating?: "beginner-intermediate" | "intermediate-advanced" | "beginners";
+}
+
+function ageGroup(age: 50 | 55 | 60, kinds: ("ms" | "md" | "wd" | "nd")[]): Category[] {
+  const names = { ms: "Men’s Singles", md: "Men’s Doubles", wd: "Women’s Doubles", nd: "Gender Neutral Doubles" };
+  return kinds.map(kind => ({
+    id: `${age}-${kind}`, day: 1, group: `${age}+`, name: names[kind], format: kind === "ms" ? "singles" : "doubles", minAge: age,
+    rule: kind === "ms" ? `${age} or older` : `Both players ${age} or older`,
+    ...(kind === "ms" || kind === "md" ? { gender: "male" as const } : kind === "wd" ? { gender: "female" as const } : {}),
+  }));
+}
+
+export const CATEGORIES: readonly Category[] = [
+  ...ageGroup(50, ["ms", "md", "wd", "nd"]),
+  ...ageGroup(55, ["ms", "md"]),
+  ...ageGroup(60, ["ms", "md", "wd", "nd"]),
+  { id: "100-md", day: 1, group: "100+ split age", name: "Men’s Doubles", format: "doubles", gender: "male", minCombinedAge: 100, rule: "Ages add up to 100 or more" },
+  { id: "100-nd", day: 1, group: "100+ split age", name: "Gender Neutral Doubles", format: "doubles", minCombinedAge: 100, rule: "Ages add up to 100 or more" },
+  { id: "100-wd", day: 1, group: "100+ split age", name: "Women’s Doubles", format: "doubles", gender: "female", minCombinedAge: 100, rule: "Ages add up to 100 or more" },
+  { id: "open-bi", day: 2, group: "Open + DUPR", name: "Beginner + Intermediate", format: "doubles", rating: "beginner-intermediate", rule: "Beginner under 3.2, Intermediate under 4.2" },
+  { id: "open-ia", day: 2, group: "Open + DUPR", name: "Intermediate + Advanced", format: "doubles", rating: "intermediate-advanced", rule: "Intermediate under 4.5" },
+  { id: "open-b", day: 2, group: "Open + DUPR", name: "Beginners", format: "doubles", rating: "beginners", rule: "Average rating 3.6 or lower" },
+  { id: "junior", day: 2, group: "New category", name: "Boys/Girls Doubles Pair", format: "doubles", junior: true, rule: "Ages 10–16, with an Intermediate player" },
+];
+export const categoryById = (id: string) => CATEGORIES.find(category => category.id === id);
+
+/** A real calendar date (YYYY-MM-DD) in the past century. */
+const birthDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value && value >= "1920-01-01" && value < TOURNAMENT.days[1];
+}, "Enter a valid date of birth");
+const personName = z.string().trim().min(2).max(60).regex(/^[^\u0000-\u001f\u007f<>]+$/);
+const phone = z.string().trim().min(10).max(20);
+export const playerSchema = z.object({
+  name: personName, phone, dob: birthDate, gender: z.enum(["male", "female", "other"]),
+  /** The DUPR doubles rating the player gives; null when they have none. The venue checks it. */
+  rating: z.number().min(1).max(8).nullable(),
+}).strict();
+export type Player = z.infer<typeof playerSchema>;
+const plates = z.number().int().min(0).max(MAX_BBQ_PER_ENTRY);
+export const registrationSchema = z.object({
+  lead: playerSchema,
+  entries: z.array(z.object({ category: z.string().max(20), partner: playerSchema.optional(), bbqVeg: plates, bbqNonVeg: plates }).strict()).min(1).max(CATEGORIES.length),
+  guardian: z.object({ name: personName, phone }).strict().optional(),
+  /** The total the page showed, in paise: a different server total is refused, never silently charged. */
+  amount: z.number().int().positive(),
+  consent: z.literal(true),
+}).strict();
+export type RegistrationInput = z.infer<typeof registrationSchema>;
+export type RegistrationEntry = RegistrationInput["entries"][number];
+
+/** Whole years on a date; both YYYY-MM-DD. */
+export function ageOn(dob: string, day: string): number {
+  return Number(day.slice(0, 4)) - Number(dob.slice(0, 4)) - (day.slice(5) < dob.slice(5) ? 1 : 0);
+}
+
+/** Why these players can't enter this category, or null when they can. */
+export function entryProblem(category: Category, lead: Player, partner?: Player): string | null {
+  if (category.format === "singles" && partner) return "Singles entries have no partner";
+  if (category.format === "doubles" && !partner) return "Add your partner’s details";
+  const players = partner ? [lead, partner] : [lead];
+  if (partner && partner.name.trim().toLowerCase() === lead.name.trim().toLowerCase() && partner.dob === lead.dob) return "Your partner must be someone else";
+  if (category.gender && players.some(player => player.gender !== category.gender)) return `${category.name} is for ${category.gender === "male" ? "men" : "women"} only`;
+  const ages = players.map(player => ageOn(player.dob, TOURNAMENT.days[category.day]));
+  if (category.minAge && ages.some(age => age < category.minAge!)) return `${players.length > 1 ? "Both players" : "You"} must be ${category.minAge} or older on the day`;
+  if (category.minCombinedAge && ages.reduce((sum, age) => sum + age, 0) < category.minCombinedAge) return `Your ages must add up to ${category.minCombinedAge} or more on the day`;
+  if (category.junior && !ages.some(age => age >= 10 && age <= 16)) return "One player must be 10 to 16 years old on the day";
+  if (category.rating) {
+    const known = players.map(player => player.rating).filter((rating): rating is number => rating !== null).sort((a, b) => a - b);
+    const both = known.length === 2;
+    if (category.rating === "beginner-intermediate") {
+      if (known.some(rating => rating >= 4.2)) return "Both ratings must be under 4.2";
+      if (both && known[0] >= 3.2) return "One player must be rated under 3.2";
+    }
+    if (category.rating === "intermediate-advanced" && both && known[0] >= 4.5) return "One player must be rated under 4.5";
+    if (category.rating === "beginners" && both && known[0] + known[1] > 7.2 + 1e-9) return "Your average rating must be 3.6 or lower";
+  }
+  return null;
+}
+
+/** A rated category with a player who has no rating: the venue decides before play. */
+export function needsRatingCheck(entry: RegistrationEntry, lead: Player): boolean {
+  return Boolean(categoryById(entry.category)?.rating) && [lead, entry.partner].some(player => player && player.rating === null);
+}
+
+export function needsGuardian(lead: Player, entries: RegistrationEntry[]): boolean {
+  return [lead, ...entries.map(entry => entry.partner)].some(player => player && ageOn(player.dob, TOURNAMENT.days[1]) < 18);
+}
+
+export interface Quote { entryFees: number; discountPercent: 0 | 10 | 20; discount: number; bbqPlates: number; bbq: number; total: number }
+
+/** 10% off entry fees for two categories, 20% for three or more. BBQ is always full price. Null until fees are set. */
+export function quote(entries: Pick<RegistrationEntry, "category" | "bbqVeg" | "bbqNonVeg">[], fees: EntryFees = ENTRY_FEES): Quote | null {
+  if (!fees.singles || !fees.doubles) return null;
+  let entryFees = 0;
+  for (const entry of entries) {
+    const category = categoryById(entry.category);
+    if (!category) return null;
+    entryFees += fees[category.format]!;
+  }
+  const discountPercent = entries.length > 2 ? 20 : entries.length > 1 ? 10 : 0;
+  const discount = Math.round(entryFees * discountPercent / 100);
+  const bbqPlates = entries.reduce((sum, entry) => sum + entry.bbqVeg + entry.bbqNonVeg, 0);
+  const bbq = bbqPlates * BBQ_PRICE;
+  return { entryFees, discountPercent, discount, bbqPlates, bbq, total: entryFees - discount + bbq };
+}
+
+export type RegistrationState = "soon" | "open" | "closed";
+export function registrationState(now = Date.now(), fees: EntryFees = ENTRY_FEES): RegistrationState {
+  if (now >= Date.parse(TOURNAMENT.closesAt)) return "closed";
+  return fees.singles && fees.doubles ? "open" : "soon";
+}
+
+/** What a member sees of their own registration. */
+export interface MyRegistration { id: string; name: string; status: "pending" | "paid"; amount: number; categories: string[] }

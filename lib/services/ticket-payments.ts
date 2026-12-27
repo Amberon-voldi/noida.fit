@@ -14,6 +14,7 @@ import { after } from "next/server";
 import { couponIdOf } from "@/lib/coupons";
 import { tierIdOf } from "@/lib/ticket-tiers";
 import { claimOnce } from "@/lib/metrics";
+import { isRegistrationId, registrationHasPayment, settleRegistration } from "@/lib/tournament/service";
 import { cleanFriends, friendsSchema, holdFriendsForPayment } from "@/lib/services/friends";
 import { confirmFreeTicket, confirmFriendSeats, confirmTicketPayment, documentIdSchema, friendSeatsForPayment, getTicketEvent, getUserRsvp, holdTicket, reserveTicket, type RSVP } from "@/lib/services/participation";
 
@@ -122,6 +123,11 @@ export async function settlePayuTransaction(txnid: string): Promise<{ outcome: P
   if (transaction.status !== "success") return { outcome: transaction.status === "failure" ? "failed" : "pending", eventId };
   try {
     if (!eventId || !userId) throw new HttpError(404, "TICKET_NOT_FOUND", "The payment names no ticket");
+    // A tournament registration, not an event ticket.
+    if (isRegistrationId(eventId)) {
+      await settleRegistration(eventId, userId, transaction.amount, txnid, mihpayid);
+      return { outcome: "paid", eventId };
+    }
     const before = await getUserRsvp(eventId, userId).catch(() => null);
     const paymentRef = `payu:${txnid}:${mihpayid}`;
     // A payment can cover friends' tickets too: their held prices come off before the member's ticket is matched.
@@ -163,6 +169,7 @@ export async function reconcilePayuPayments(): Promise<{ checked: number; settle
   for (const txnid of txnids) {
     const ticketed = await listAppwriteDocuments<{ paymentRef?: string }>(appwriteCollections.rsvps, [Query.startsWith("paymentRef", `payu:${txnid}`), Query.limit(1)]).catch(() => null);
     if (ticketed === null || ticketed.length) continue;
+    if (await registrationHasPayment(txnid) !== false) continue;
     if (++looked > RECONCILE_LIMIT) break;
     try {
       const { outcome } = await settlePayuTransaction(txnid);

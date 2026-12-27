@@ -8,7 +8,7 @@ import { BookOpen, ChevronDown } from "lucide-react";
 const groups = [
   { label: "Workspace", modules: [["/admin", "Overview"], ["/admin/analytics", "Analytics"]] },
   { label: "Directory", modules: [["/admin/content/events", "Events"], ["/admin/content/communities", "Clubs"], ["/admin/content/places", "Places"], ["/admin/content/activities", "Activities"]] },
-  { label: "Operations", modules: [["/admin/members", "Members"], ["/admin/attendance", "Attendance"], ["/admin/audit", "Audit trail"]] },
+  { label: "Operations", modules: [["/admin/members", "Members"], ["/admin/attendance", "Attendance"], ["/admin/tournament", "Winter Rally"], ["/admin/audit", "Audit trail"]] },
 ];
 
 export function AdminNav() {

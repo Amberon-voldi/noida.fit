@@ -1,6 +1,8 @@
 import { HttpError, readForm, siteOrigin } from "@/lib/http";
 import { getTicketEvent } from "@/lib/participation";
 import { txnIdSchema, verifyPayuResponseHash } from "@/lib/payments/payu";
+import { isRegistrationId } from "@/lib/tournament/service";
+import { TOURNAMENT_PATH } from "@/lib/tournament/winter-rally";
 import { settlePayuTransaction, type PaymentOutcome } from "@/lib/services/ticket-payments";
 
 export const runtime = "nodejs";
@@ -22,7 +24,8 @@ export async function POST(request: Request) {
     // PayU or the database is unreachable. The webhook settles it later, so the member sees it as pending.
     console.error("[PayU] Return could not be settled", error instanceof HttpError ? error.code : error instanceof Error ? error.message : "unknown");
   }
-  const slug = eventId ? await getTicketEvent(eventId).then(event => event.slug, () => null) : null;
-  const target = new URL(slug ? `/event/${encodeURIComponent(slug)}?payment=${outcome}` : "/account", siteOrigin(request));
+  const tournament = isRegistrationId(eventId);
+  const slug = eventId && !tournament ? await getTicketEvent(eventId).then(event => event.slug, () => null) : null;
+  const target = new URL(tournament ? `${TOURNAMENT_PATH}?payment=${outcome}` : slug ? `/event/${encodeURIComponent(slug)}?payment=${outcome}` : "/account", siteOrigin(request));
   return new Response(null, { status: 303, headers: { Location: target.href, "Cache-Control": "private, no-store" } });
 }

@@ -16,6 +16,8 @@ function cell(value: string): string {
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
+export const csvLine = (values: string[]): string => `${values.map(cell).join(",")}\r\n`;
+
 /** The guest list as CSV: names, spots, tickets and check-in times only. No contact details or account IDs. */
 export function guestListCsv(attendees: OrganizerAttendee[], timeZone = "Asia/Kolkata", codes?: ReadonlyMap<string, string>): string {
   const time = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", timeZone });

@@ -75,6 +75,11 @@ export async function deleteS3Private(name: string): Promise<void> {
   await s3().send(new DeleteObjectCommand({ Bucket: s3Bucket()!, Key: privateKey(name) })).catch(() => undefined);
 }
 
+/** Deletes a private object and throws if it couldn't be: for photos we promise to delete. */
+export async function deleteS3PrivateStrict(name: string): Promise<void> {
+  await s3().send(new DeleteObjectCommand({ Bucket: s3Bucket()!, Key: privateKey(name) }));
+}
+
 /** The image's bytes, or null if the bucket has no such image. */
 export const getS3Image = (id: string) => getS3Object(key(id));
 
