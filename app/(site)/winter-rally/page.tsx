@@ -12,7 +12,7 @@ import { isRegistrationReady, myPasses, myRegistrations } from "@/lib/tournament
 import { CATEGORIES, ENTRY_FEES, MULTI_EVENT_DISCOUNT, PER_PERSON_FEE, TOURNAMENT, TOURNAMENT_PATH } from "@/lib/tournament/winter-rally";
 import "./winter-rally.css";
 
-const description = "Pickleball at Rally & Roast, Sector 141, Noida, on 9–10 January 2027: age divisions, open and DUPR doubles, and a new junior pair category.";
+const description = "Pickleball at Rally & Roast, Sector 141, Noida, on 9–10 January 2027: open age divisions on Saturday, DUPR-rated doubles on Sunday, and a new junior pair category.";
 const PREVIEW = { url: "/winter-rally-preview.png", width: 1200, height: 630, alt: "Winter Rally 2.0, 9–10 January 2027: a pickleball flying over a court" };
 export const metadata: Metadata = {
   title: `${TOURNAMENT.name}: pickleball at Rally & Roast`, description, alternates: { canonical: TOURNAMENT_PATH },
@@ -29,7 +29,7 @@ const NOTICES: Record<string, string> = {
 };
 /** The database can't be reached: the page still opens, with registration shown as not open. */
 const CLOSED: TournamentSetup = { hasEvent: false, fees: ENTRY_FEES, state: "soon", coupons: [] };
-const days = [{ day: 1, date: "Saturday 9 January", title: "Age divisions" }, { day: 2, date: "Sunday 10 January", title: "Gender Neutral Doubles + DUPR" }] as const;
+const days = [{ day: 1, date: "Saturday 9 January", title: "Open age divisions" }, { day: 2, date: "Sunday 10 January", title: "DUPR-rated doubles" }] as const;
 
 export default async function WinterRallyPage({ searchParams }: { searchParams: Promise<{ payment?: string | string[] }> }) {
   const [{ payment }, session, setup] = await Promise.all([searchParams, auth(), getTournamentSetup().catch(() => CLOSED)]);

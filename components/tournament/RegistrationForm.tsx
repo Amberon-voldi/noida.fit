@@ -63,7 +63,7 @@ function PlayerFields({ value, onChange, own = false, rated = false }: { value: 
   </div>;
 }
 
-const DAYS = [{ day: 1, short: "Sat 9 Jan", title: "Age groups" }, { day: 2, short: "Sun 10 Jan", title: "DUPR doubles" }] as const;
+const DAYS = [{ day: 1, short: "Sat 9 Jan", title: "Open age groups" }, { day: 2, short: "Sun 10 Jan", title: "DUPR-rated" }] as const;
 const STEPS = ["You", "Events", "Partners", "Pay"] as const;
 
 /** Only the events that fit, a day at a time. */

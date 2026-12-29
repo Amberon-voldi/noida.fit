@@ -67,7 +67,7 @@ export function tournamentEventRecord(organizerId: string, club: Pick<Community,
   const perPerson = PER_PERSON_FEE / 100;
   return {
     id: TOURNAMENT_ID, slug: TOURNAMENT_ID, title: TOURNAMENT.name, demo: false, featured: false, attendeesCount: 0, status: "published",
-    description: "Two days of pickleball at Rally & Roast, Sector 141, Noida. Saturday 9 January is for the age divisions; Sunday 10 January is Gender Neutral Doubles by DUPR rating and the new Boys/Girls pair category. Pick your categories and register on the tournament page.",
+    description: "Two days of pickleball at Rally & Roast, Sector 141, Noida. Saturday 9 January is the open age divisions; Sunday 10 January is Gender Neutral Doubles by DUPR rating and the new Boys/Girls pair category. Pick your categories and register on the tournament page.",
     category: club.category, activityId: club.activityId, communitySlug: club.slug, communityName: club.name, ...(club.crestUrl ? { communityCrestUrl: club.crestUrl } : {}),
     venueSlug: place.slug, venueName: place.name, sector: place.sector,
     date: TOURNAMENT.days[1], startTime, endTime,
