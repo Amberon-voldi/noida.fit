@@ -105,9 +105,9 @@ test("Sunday's DUPR limits follow the poster", () => {
   assert.equal(categoryById("junior")!.rule, "Ages 10–16, with an Intermediate player (DUPR under 4.2)");
 });
 
-test("₹1,200 a person per event, BBQ included; 0/5/10/15/20% for 1 to 5 events, singles and doubles alike", () => {
+test("₹1,200 a person per event, BBQ included; 0/10/15/20/25% for 1 to 5 events, singles and doubles alike", () => {
   const singles = ["50-ms", "55-ms", "60-ms"], doubles = ["40-xd", "50-md", "55-md", "60-md", "100-md"];
-  const expected = [0, 5, 10, 15, 20];
+  const expected = [0, 10, 15, 20, 25];
   for (let n = 1; n <= 5; n++) {
     const pct = expected[n - 1];
     const d = quote(doubles.slice(0, n).map(category => ({ category })))!;
@@ -119,8 +119,8 @@ test("₹1,200 a person per event, BBQ included; 0/5/10/15/20% for 1 to 5 events
   }
   assert.equal(quote([{ category: "50-ms" }])!.total, 1_200_00, "one singles event: ₹1,200");
   assert.equal(quote([{ category: "50-md" }])!.total, 2_400_00, "one doubles event: ₹1,200 + ₹1,200");
-  assert.equal(quote([{ category: "50-ms" }, { category: "50-md" }])!.total, 3_420_00, "₹3,600 less 5%");
-  assert.equal(quote(["50-ms", "55-ms", "60-ms", "40-xd", "50-md", "55-md"].map(category => ({ category })))!.discountPercent, 20, "six or more stay at 20%");
+  assert.equal(quote([{ category: "50-ms" }, { category: "50-md" }])!.total, 3_240_00, "₹3,600 less 10%");
+  assert.equal(quote(["50-ms", "55-ms", "60-ms", "40-xd", "50-md", "55-md"].map(category => ({ category })))!.discountPercent, 25, "six or more stay at 25%");
   assert.equal(quote([{ category: "nope" }]), null);
   assert.equal(quote([{ category: "50-ms" }], { singles: null, doubles: null }), null);
 });
@@ -196,9 +196,9 @@ test("the server refuses a changed price, ineligible players, bad IDs and missin
   await assert.rejects(start(input({ entries: [{ category: "60-wd", partner: partner() }] })), code("NOT_ELIGIBLE"));
   await assert.rejects(start(input({ entries: [input().entries[0], input().entries[0]] })), code("CATEGORY_INVALID"));
   await assert.rejects(start(input(), null), code("ID_REQUIRED"));
-  const twice = input({ entries: [{ category: "50-wd", partner: partner() }, { category: "open-b", partner: partner({ bbq: "veg" }) }], amount: 4_560_00 });
+  const twice = input({ entries: [{ category: "50-wd", partner: partner() }, { category: "open-b", partner: partner({ bbq: "veg" }) }], amount: 4_320_00 });
   await assert.rejects(start(twice), code("BBQ_MISMATCH"), "one BBQ choice a person");
-  await assert.rejects(start({ ...twice, entries: twice.entries.map(entry => ({ ...entry, partner: partner() })), amount: 4_800_00 }), code("PRICE_CHANGED"), "the 5% is the server's to apply");
+  await assert.rejects(start({ ...twice, entries: twice.entries.map(entry => ({ ...entry, partner: partner() })), amount: 4_800_00 }), code("PRICE_CHANGED"), "the 10% is the server's to apply");
   await assert.rejects(start(input(), new Blob(["<svg onload=x>"], { type: "image/jpeg" })), code("ID_TYPE"));
   const junior = input({ entries: [{ category: "junior", partner: partner({ dob: "2014-01-01" }) }] });
   assert.equal(needsGuardian(junior.lead, junior.entries), true);
@@ -267,7 +267,7 @@ async function pay(form: Awaited<ReturnType<typeof register>>, who = member.id, 
 
 test("a code comes off entry fees after the multi-event discount, and its limit holds", async () => {
   const both = quote([{ category: "50-ms" }, { category: "50-md" }], fees, { kind: "percent", value: 50 })!;
-  assert.deepEqual([both.discount, both.codeDiscount, both.total], [180_00, 1_710_00, 1_710_00]);
+  assert.deepEqual([both.discount, both.codeDiscount, both.total], [360_00, 1_620_00, 1_620_00]);
   assert.equal(quote([{ category: "50-ms" }], fees, { kind: "flat", value: 5000 })!.total, 0, "never below nothing");
   const once = input({ coupon: "rally20", amount: 1_920_00 });
   await assert.rejects(register(once), code("COUPON_INVALID"), "no event, no codes");

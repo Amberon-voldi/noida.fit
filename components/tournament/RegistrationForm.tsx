@@ -249,7 +249,7 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
 
     {current === "Events" && <div className="wr-step">
       <h3 className="wr-step-title">Pick your events</h3>
-      <p className="wr-hint wr-lead">{formatInr(PER_PERSON_FEE)} a person per event, BBQ included. More events, more off: 2 → 5%, 3 → 10%, 4 → 15%, 5+ → 20%.</p>
+      <p className="wr-hint wr-lead">{formatInr(PER_PERSON_FEE)} a person per event, BBQ included. More events, more off: 2 → 10%, 3 → 15%, 4 → 20%, 5+ → 25%.</p>
       <EventPicker lead={lead} chosen={new Set(chosenIds)} onToggle={toggle} onGender={gender => {
         setLead(value => ({ ...value, gender })); setError(null);
         // Events for the other gender come off; the list below now hides them.

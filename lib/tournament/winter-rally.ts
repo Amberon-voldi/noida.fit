@@ -29,7 +29,7 @@ export interface EntryFees { singles: number | null; doubles: number | null }
 export const PER_PERSON_FEE = 1_200_00;
 export const ENTRY_FEES: EntryFees = { singles: PER_PERSON_FEE, doubles: 2 * PER_PERSON_FEE };
 /** Percent off the whole entry fee by how many events one registration enters; five or more get the last. */
-export const MULTI_EVENT_DISCOUNT = [0, 0, 5, 10, 15, 20] as const;
+export const MULTI_EVENT_DISCOUNT = [0, 0, 10, 15, 20, 25] as const;
 export type DiscountPercent = (typeof MULTI_EVENT_DISCOUNT)[number];
 export const discountFor = (events: number): DiscountPercent => MULTI_EVENT_DISCOUNT[Math.min(Math.max(events, 0), MULTI_EVENT_DISCOUNT.length - 1)];
 export type Bbq = "veg" | "non-veg";
@@ -204,7 +204,7 @@ export interface Quote { entryFees: number; /** Players paid for, one per event 
 export interface CodeTerms { kind: "percent" | "flat"; value: number }
 
 /**
- * Fees include unlimited BBQ. Entering more events takes 5% off for two, up to 20% for five or more, singles and
+ * Fees include unlimited BBQ. Entering more events takes 10% off for two, up to 25% for five or more, singles and
  * doubles alike; a code then comes off what is left. Null until fees are set, or for a category that doesn't exist.
  */
 export function quote(entries: Pick<RegistrationEntry, "category">[], fees: EntryFees = ENTRY_FEES, code?: CodeTerms | null): Quote | null {
