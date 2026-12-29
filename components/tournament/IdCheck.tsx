@@ -6,11 +6,49 @@ import { ageOn, leadProblem, TOURNAMENT, type Category, type LeadSoFar } from "@
 
 export type IdScan = { state: "reading" } | { state: "done"; birth: IdBirth | null } | { state: "failed" };
 
-/** Reads the date of birth off the photo in this browser: the ID goes nowhere else for this. The files load from noida.fit, only now. */
+/**
+ * A photo ready to read: turned by `turn` degrees, grey, contrast stretched (dim and washed-out photos), and
+ * about 2000px on its long side, since small text reads badly.
+ */
+async function prepare(image: Blob, turn: number): Promise<HTMLCanvasElement> {
+  const bitmap = await createImageBitmap(image);
+  const scale = Math.min(2.5, 2000 / Math.max(bitmap.width, bitmap.height));
+  const width = Math.round(bitmap.width * scale), height = Math.round(bitmap.height * scale);
+  const sideways = turn % 180 !== 0;
+  const canvas = document.createElement("canvas");
+  canvas.width = sideways ? height : width; canvas.height = sideways ? width : height;
+  const g = canvas.getContext("2d", { willReadFrequently: true })!;
+  g.translate(canvas.width / 2, canvas.height / 2); g.rotate(turn * Math.PI / 180);
+  g.drawImage(bitmap, -width / 2, -height / 2, width, height);
+  bitmap.close();
+  const pixels = g.getImageData(0, 0, canvas.width, canvas.height), data = pixels.data;
+  const grey = new Uint8Array(data.length / 4), counts = new Uint32Array(256);
+  for (let i = 0; i < grey.length; i++) { const v = (data[i * 4] * 299 + data[i * 4 + 1] * 587 + data[i * 4 + 2] * 114) / 1000 | 0; grey[i] = v; counts[v]++; }
+  // Stretch the 2nd to 98th percentile to full black to white.
+  let low = 0, high = 255;
+  for (let sum = 0; low < 255 && (sum += counts[low]) < grey.length * .02; low++);
+  for (let sum = 0; high > 0 && (sum += counts[high]) < grey.length * .02; high--);
+  const range = Math.max(1, high - low);
+  for (let i = 0; i < grey.length; i++) { const v = Math.max(0, Math.min(255, (grey[i] - low) * 255 / range)); data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = v; }
+  g.putImageData(pixels, 0, 0);
+  return canvas;
+}
+
+/**
+ * Reads the date of birth off the photo in this browser: the ID goes nowhere else for this. The files load from
+ * noida.fit, only now. Phone photos often come sideways or upside down: each way round is tried until a date shows.
+ */
 export async function scanId(image: Blob): Promise<IdBirth | null> {
   const { createWorker } = await import("tesseract.js");
   const worker = await createWorker("eng", 1, { workerPath: "/ocr/worker.min.js", corePath: "/ocr", langPath: "/ocr", gzip: true, workerBlobURL: false });
-  try { return findBirthDate((await worker.recognize(image, { rotateAuto: true })).data.text); } finally { await worker.terminate(); }
+  try {
+    for (const turn of [0, 90, 270, 180]) {
+      const found = findBirthDate((await worker.recognize(await prepare(image, turn), { rotateAuto: true })).data.text);
+      if (found) return found;
+    }
+    // Last try: the photo as it came, in case the clean-up hurt.
+    return findBirthDate((await worker.recognize(image, { rotateAuto: true })).data.text);
+  } finally { await worker.terminate(); }
 }
 
 const SATURDAY = TOURNAMENT.days[1];

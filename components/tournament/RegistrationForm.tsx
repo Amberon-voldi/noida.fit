@@ -2,34 +2,29 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, Check, X } from "lucide-react";
+import { ArrowLeft, Camera, Check, Plus } from "lucide-react";
 import { formatInr } from "@/lib/pricing";
-import { ageOn, CATEGORIES, categoryById, discountFor, entryProblem, leadProblem, leadSoFar, needsGuardian, PER_PERSON_FEE, playerKey, playerSchema, quote, TOURNAMENT, TOURNAMENT_PATH, type Bbq, type Category, type CodeTerms, type EntryFees, type Gender, type Player, type RegistrationEntry, type RegistrationInput } from "@/lib/tournament/winter-rally";
+import { ageOn, CATEGORIES, categoryById, discountFor, entryProblem, leadProblem, leadSoFar, needsGuardian, PER_PERSON_FEE, playerSchema, quote, TOURNAMENT, TOURNAMENT_PATH, type Bbq, type Category, type CodeTerms, type EntryFees, type Gender, type Player, type RegistrationEntry, type RegistrationInput } from "@/lib/tournament/winter-rally";
 import { openGateway, send } from "./gateway";
 import { IdCheck, scanId, type IdScan } from "./IdCheck";
 
-interface PlayerDraft { name: string; phone: string; dob: string; gender: Gender | ""; rating: string }
-interface EntryDraft { partner: PlayerDraft }
-const blank = (name = ""): PlayerDraft => ({ name, phone: "", dob: "", gender: "", rating: "" });
+interface PlayerDraft { name: string; phone: string; dob: string; gender: Gender | ""; rating: string; bbq: Bbq | "" }
+const blank = (name = ""): PlayerDraft => ({ name, phone: "", dob: "", gender: "", rating: "", bbq: "" });
 
-/** The player as the server takes it, or null while something is missing or invalid. BBQ is chosen apart, once a person; until then veg stands in. */
-function toPlayer(draft: PlayerDraft, bbq: Bbq = "veg"): Player | null {
-  const parsed = playerSchema.safeParse({ ...draft, rating: draft.rating.trim() ? Number(draft.rating) : null, bbq });
+/** The player as the server takes it, or null while something is missing or invalid. */
+function toPlayer(draft: PlayerDraft): Player | null {
+  if (!draft.bbq) return null;
+  const parsed = playerSchema.safeParse({ ...draft, rating: draft.rating.trim() ? Number(draft.rating) : null });
   return parsed.success ? parsed.data : null;
 }
-const draftKey = (draft: PlayerDraft) => playerKey(draft);
-/** Categories that don't fit, grouped by why. */
-function byReason(list: Category[], known: ReturnType<typeof leadSoFar>): [string, Category[]][] {
-  const groups = new Map<string, Category[]>();
-  for (const category of list) { const reason = leadProblem(category, known) ?? ""; groups.set(reason, [...(groups.get(reason) ?? []), category]); }
-  return [...groups].filter(([reason]) => reason);
-}
-/** What the next event takes off, for the nudge under the categories. */
-function discountNudge(count: number): string | null {
-  if (!count) return null;
-  const now = discountFor(count), next = discountFor(count + 1);
-  if (next === now) return `${now}% off your entry fees, the most there is.`;
-  return `${now ? `${now}% off your entry fees. ` : ""}Add one more event for ${next}% off${now ? "" : " your entry fees"}.`;
+/** What is still missing from a player, in words, or null. */
+function missing(draft: PlayerDraft, who: string): string | null {
+  if (draft.name.trim().length < 2) return `Add ${who} full name`;
+  if (draft.phone.replace(/\D/g, "").length < 10) return `Add ${who} 10-digit mobile number`;
+  if (!draft.dob) return `Add ${who} date of birth`;
+  if (!draft.gender) return `Choose ${who} gender`;
+  if (!draft.bbq) return `Choose veg or non-veg BBQ for ${who === "your" ? "yourself" : draft.name.trim()}`;
+  return toPlayer(draft) ? null : `Check ${who} details`;
 }
 
 /** Phone photos are often over the upload limit: redraw at a readable size. This also drops the photo's location data. */
@@ -45,47 +40,50 @@ async function shrink(file: File): Promise<Blob> {
   return blob;
 }
 
-/** `own`: the member's own details, which the phone may fill in. */
-function PlayerFields({ value, onChange, own = false }: { value: PlayerDraft; onChange: (value: PlayerDraft) => void; own?: boolean }) {
+/** A row of big tap targets for one choice. */
+function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T | ""; options: readonly (readonly [T, string])[]; onChange: (value: T) => void }) {
+  return <div className="wr-field" role="radiogroup" aria-label={label}>{label}
+    <div className="wr-choice">{options.map(([key, text]) => <label key={key} className="wr-pill"><input type="radio" checked={value === key} onChange={() => onChange(key)} /><span>{text}</span></label>)}</div>
+  </div>;
+}
+const GENDERS = [["male", "Male"], ["female", "Female"], ["other", "Other"]] as const;
+const BBQS = [["veg", "Veg"], ["non-veg", "Non-veg"]] as const;
+
+/** Name, number, birth date, gender and BBQ; the DUPR rating only when a rated event needs it. */
+function PlayerFields({ value, onChange, own = false, rated = false }: { value: PlayerDraft; onChange: (value: PlayerDraft) => void; own?: boolean; rated?: boolean }) {
   const set = (change: Partial<PlayerDraft>) => onChange({ ...value, ...change });
   return <div className="wr-fields">
     <label className="wr-field">Full name, as on the ID<input required minLength={2} maxLength={60} autoComplete={own ? "name" : "off"} autoCapitalize="words" value={value.name} onChange={event => set({ name: event.target.value })} /></label>
-    <label className="wr-field">Mobile number<input required type="tel" inputMode="tel" minLength={10} maxLength={16} autoComplete={own ? "tel-national" : "off"} value={value.phone} onChange={event => set({ phone: event.target.value })} /></label>
+    <label className="wr-field wr-half">Mobile number<input required type="tel" inputMode="tel" minLength={10} maxLength={16} autoComplete={own ? "tel-national" : "off"} value={value.phone} onChange={event => set({ phone: event.target.value })} /></label>
     <label className="wr-field wr-half">Date of birth<input required type="date" min="1920-01-01" max="2026-12-31" value={value.dob} onChange={event => set({ dob: event.target.value })} /></label>
-    <label className="wr-field wr-half">Gender<select required value={value.gender} onChange={event => set({ gender: event.target.value as Gender })}><option value="" disabled>Choose</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option></select></label>
-    <label className="wr-field">DUPR doubles rating<input type="number" inputMode="decimal" min={1} max={8} step={.001} value={value.rating} onChange={event => set({ rating: event.target.value })} /><small>Leave empty if there’s no rating yet. The venue checks it.</small></label>
+    <Choice label="Gender" value={value.gender} options={GENDERS} onChange={gender => set({ gender })} />
+    <Choice label="Unlimited BBQ, included" value={value.bbq} options={BBQS} onChange={bbq => set({ bbq })} />
+    {rated && <label className="wr-field">DUPR doubles rating (optional)<input type="number" inputMode="decimal" min={1} max={8} step={.001} value={value.rating} onChange={event => set({ rating: event.target.value })} /><small>Leave empty if there’s none yet. The venue checks it.</small></label>}
   </div>;
 }
 
-const TOURNAMENT_DAY = { 1: "Saturday 9 January", 2: "Sunday 10 January" } as const;
-const DAYS = [{ day: 1, short: "Sat 9 Jan", title: "Age divisions" }, { day: 2, short: "Sun 10 Jan", title: "Open + DUPR" }] as const;
+const DAYS = [{ day: 1, short: "Sat 9 Jan", title: "Age groups" }, { day: 2, short: "Sun 10 Jan", title: "Open + DUPR" }] as const;
+const STEPS = ["You", "Events", "Partners", "Pay"] as const;
 
-/** Pick categories: one day at a time, and only those the player can enter once their details are in. */
-function CategoryPicker({ lead, chosen, onToggle }: { lead: PlayerDraft; chosen: ReadonlySet<string>; onToggle: (id: string, on: boolean) => void }) {
+/** Only the events that fit, a day at a time. */
+function EventPicker({ lead, chosen, onToggle }: { lead: PlayerDraft; chosen: ReadonlySet<string>; onToggle: (id: string, on: boolean) => void }) {
   const [day, setDay] = useState<1 | 2>(1);
   const [showAll, setShowAll] = useState(false);
   const known = leadSoFar(lead);
-  const ready = Boolean(known.dob && known.gender);
   const today = CATEGORIES.filter(category => category.day === day);
   const fits = (category: Category) => !leadProblem(category, known);
   const hidden = today.filter(category => !fits(category) && !chosen.has(category.id));
   const shown = showAll ? today : today.filter(category => !hidden.includes(category));
   const groups = [...new Set(shown.map(category => category.group))];
-  const count = chosen.size;
-  const nudge = discountNudge(count);
-
-  return <fieldset><legend>Choose your categories</legend>
-    <p className="wr-hint" style={{ margin: "0 0 16px" }}>{formatInr(PER_PERSON_FEE)} a person for each event, unlimited BBQ included. In doubles you pay for yourself and your partner. {ready ? "Pick as many as you like." : "Fill in the date of birth and gender above to see only the ones that fit."}</p>
+  return <div>
     <div className="wr-tabs" role="group" aria-label="Day">{DAYS.map(item => {
       const picked = CATEGORIES.filter(category => category.day === item.day && chosen.has(category.id)).length;
-      const open = CATEGORIES.filter(category => category.day === item.day && fits(category)).length;
-      return <button key={item.day} type="button" aria-pressed={day === item.day} onClick={() => { setDay(item.day); setShowAll(false); }}><strong>{item.short}</strong><span>{item.title}</span><span>{picked ? `${picked} chosen` : ready ? `${open} fit` : `${open} categories`}</span></button>;
+      return <button key={item.day} type="button" aria-pressed={day === item.day} onClick={() => { setDay(item.day); setShowAll(false); }}><strong>{item.short}</strong><span>{picked ? `${item.title} · ${picked} picked` : item.title}</span></button>;
     })}</div>
     <div key={day} className="wr-groups">
       {groups.map(group => {
         const list = shown.filter(category => category.group === group);
-        // Day 1's rule is in the group's name; Day 2's categories each have their own.
-        return <div key={group} className="wr-group"><h3>{group}</h3>{list[0].minCombinedAge && <p className="wr-hint" style={{ margin: "-4px 0 10px" }}>You and your partner’s ages add up to {list[0].minCombinedAge} or more.</p>}<div className="wr-chips" data-rules={day === 2 || undefined}>{list.map(category => {
+        return <div key={group} className="wr-group"><h3>{group}{list[0].minCombinedAge ? <small> · your ages add up to {list[0].minCombinedAge}+</small> : null}</h3><div className="wr-chips" data-rules={day === 2 || undefined}>{list.map(category => {
           const on = chosen.has(category.id), problem = leadProblem(category, known);
           return <label key={category.id} className="wr-chip" data-off={problem && !on ? "" : undefined}>
             <input type="checkbox" checked={on} disabled={Boolean(problem) && !on} onChange={event => onToggle(category.id, event.target.checked)} />
@@ -94,68 +92,110 @@ function CategoryPicker({ lead, chosen, onToggle }: { lead: PlayerDraft; chosen:
           </label>;
         })}</div></div>;
       })}
-      {!groups.length && <p>No categories on this day fit this player.</p>}
+      {!groups.length && <p>No events on this day fit you.</p>}
     </div>
-    {ready && hidden.length > 0 && <div className="wr-notfit" role="status"><p><strong>Not open to you{known.dob ? `, at ${ageOn(known.dob, TOURNAMENT.days[day])} on ${DAYS[day - 1].short}` : ""}:</strong></p><ul>{byReason(hidden, known).map(([reason, list]) => <li key={reason}>{list.map(category => `${category.group} ${category.name}`).join(", ")}: {reason.charAt(0).toLowerCase()}{reason.slice(1)}</li>)}</ul></div>}
-    {(hidden.length > 0 || showAll) && <button type="button" className="wr-link" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>{showAll ? "Show only the ones that fit" : `Show ${hidden.length} more that ${hidden.length === 1 ? "doesn’t" : "don’t"} fit`}</button>}
-    {nudge && <p className="wr-nudge" role="status">{nudge}</p>}
-  </fieldset>;
+    {hidden.length > 0 && <p className="wr-hint">{showAll ? "Greyed-out events don’t fit your age or gender." : `${hidden.length} more ${hidden.length === 1 ? "event doesn’t" : "events don’t"} fit you${known.dob ? ` (you’re ${ageOn(known.dob, TOURNAMENT.days[day])} on ${DAYS[day - 1].short})` : ""}.`} <button type="button" className="wr-link wr-inline" onClick={() => setShowAll(!showAll)}>{showAll ? "Hide them" : "Show why"}</button></p>}
+  </div>;
 }
 
 export function RegistrationForm({ name, fees, codes }: { name: string; fees: EntryFees; /** The event takes discount codes. */ codes: boolean }) {
   const router = useRouter();
-  const [code, setCode] = useState("");
-  const [coupon, setCoupon] = useState<(CodeTerms & { code: string; label: string }) | null>(null);
-  const [checking, setChecking] = useState(false);
-  const [codeError, setCodeError] = useState<string | null>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const [step, setStep] = useState(0);
   const [lead, setLead] = useState(() => blank(name));
-  const [entries, setEntries] = useState<Record<string, EntryDraft>>({});
-  /** Each person's BBQ, by name and number: asked once, however many events they play. */
-  const [bbq, setBbq] = useState<Record<string, Bbq>>({});
+  const [chosenIds, setChosenIds] = useState<string[]>([]);
+  /** Each partner once; doubles events point at one by index. */
+  const [partners, setPartners] = useState<PlayerDraft[]>([]);
+  const [pick, setPick] = useState<Record<string, number>>({});
+  const [editing, setEditing] = useState<number | null>(null);
   const [guardian, setGuardian] = useState({ name: "", phone: "" });
   const [photo, setPhoto] = useState<File | null>(null);
   const [scan, setScan] = useState<IdScan | null>(null);
   const scanning = useRef<File | null>(null);
-  const idRead = scan?.state === "done" ? scan.birth : null;
-  function choosePhoto(file: File | null) {
-    setPhoto(file); scanning.current = file;
-    if (!file) return setScan(null);
-    setScan({ state: "reading" });
-    shrink(file).then(scanId).then(birth => { if (scanning.current === file) setScan({ state: "done", birth }); }, () => { if (scanning.current === file) setScan({ state: "failed" }); });
-  }
+  const [codeOpen, setCodeOpen] = useState(false);
+  const [code, setCode] = useState("");
+  const [coupon, setCoupon] = useState<(CodeTerms & { code: string; label: string }) | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [codeError, setCodeError] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const leadPlayer = toPlayer(lead, bbq[draftKey(lead)]);
-  const chosen = CATEGORIES.filter(category => entries[category.id]);
+  const idRead = scan?.state === "done" ? scan.birth : null;
+  /** The ID is read on the phone; its date of birth fills the form if none is typed yet. */
+  function choosePhoto(file: File | null) {
+    setPhoto(file); scanning.current = file;
+    if (!file) return setScan(null);
+    setScan({ state: "reading" });
+    scanId(file).then(birth => {
+      if (scanning.current !== file) return;
+      setScan({ state: "done", birth });
+      if (birth?.dob) setLead(current => current.dob ? current : { ...current, dob: birth.dob! });
+    }, () => { if (scanning.current === file) setScan({ state: "failed" }); });
+  }
+
+  const chosen = CATEGORIES.filter(category => chosenIds.includes(category.id));
+  const doubles = chosen.filter(category => category.format === "doubles");
+  const partnerOf = (category: Category) => pick[category.id] === undefined ? undefined : partners[pick[category.id]];
+  const leadPlayer = toPlayer(lead);
   const built: RegistrationEntry[] = chosen.map(category => {
-    const { partner: draft } = entries[category.id];
-    const partner = category.format === "doubles" ? toPlayer(draft, bbq[draftKey(draft)]) : null;
+    const draft = partnerOf(category), partner = draft && toPlayer(draft);
     return { category: category.id, ...(partner ? { partner } : {}) };
   });
-  /** Everyone playing, each once: the BBQ question lists them. */
-  const people = [{ draft: lead, you: true }, ...chosen.filter(category => category.format === "doubles").map(category => ({ draft: entries[category.id].partner, you: false }))]
-    .filter(({ draft }) => draft.name.trim().length >= 2)
-    .filter((person, index, list) => list.findIndex(other => draftKey(other.draft) === draftKey(person.draft)) === index);
-  const unchosen = people.find(({ draft }) => !bbq[draftKey(draft)]);
   const price = quote(built, fees, coupon);
   const guarded = leadPlayer ? needsGuardian(leadPlayer, built) : false;
-  /** The player's own rules show at once; pair rules once both players are filled in, so nobody is told off mid-typing. */
-  const problemOf = (entry: RegistrationEntry) => {
-    const category = categoryById(entry.category)!;
-    const own = leadProblem(category, leadSoFar(lead));
-    if (own) return `You’re not eligible: ${own.charAt(0).toLowerCase()}${own.slice(1)}. Remove it, or check your details.`;
-    const pair = leadPlayer && (category.format === "singles" || entry.partner) ? entryProblem(category, leadPlayer, entry.partner) : null;
-    return pair && `Not eligible: ${pair}.`;
-  };
-  const edit = (id: string, change: Partial<EntryDraft>) => setEntries(current => ({ ...current, [id]: { ...current[id], ...change } }));
+  const rated = chosen.some(category => category.rating);
+  const steps = STEPS.filter(item => item !== "Partners" || doubles.length > 0);
+  const current = steps[Math.min(step, steps.length - 1)];
+
   function toggle(id: string, on: boolean) {
-    setEntries(current => {
-      const next = { ...current };
-      if (on) next[id] = { partner: blank() }; else delete next[id];
-      return next;
-    });
+    setChosenIds(list => on ? [...list, id] : list.filter(item => item !== id));
+    if (on && categoryById(id)?.format === "doubles" && pick[id] === undefined && partners.length === 0) {
+      setPartners([blank()]); setPick(map => ({ ...map, [id]: 0 })); setEditing(0);
+    }
+  }
+  function newPartner(categoryId: string) {
+    setPartners(list => [...list, blank()]);
+    setPick(map => ({ ...map, [categoryId]: partners.length }));
+    setEditing(partners.length);
+  }
+
+  /** Why this step can't move on yet, or null. */
+  function stepProblem(name: (typeof STEPS)[number]): string | null {
+    if (name === "You") {
+      if (!photo) return "Add a photo of your ID";
+      return missing(lead, "your");
+    }
+    if (name === "Events") {
+      if (!chosen.length) return "Pick at least one event";
+      const own = chosen.find(category => leadProblem(category, leadSoFar(lead)));
+      if (own) return `${own.group} ${own.name}: ${leadProblem(own, leadSoFar(lead))}`;
+      return null;
+    }
+    if (name === "Partners") {
+      for (const category of doubles) {
+        const draft = partnerOf(category);
+        if (!draft) return `Choose your partner for ${category.group} ${category.name}`;
+        const gap = missing(draft, "your partner’s");
+        if (gap) return `${category.group} ${category.name}: ${gap}`;
+        const pair = leadPlayer && entryProblem(category, leadPlayer, toPlayer(draft)!);
+        if (pair) return `${category.group} ${category.name}: ${pair}`;
+      }
+      return null;
+    }
+    if (guarded && (guardian.name.trim().length < 2 || guardian.phone.replace(/\D/g, "").length < 10)) return "Add a parent or guardian’s name and mobile number";
+    if (!consent) return "Tick the box to agree";
+    if (!price) return "Prices aren’t available yet";
+    return null;
+  }
+  function go(to: number) {
+    setError(null); setStep(to);
+    requestAnimationFrame(() => top.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
+  function next() {
+    const problem = stepProblem(current);
+    if (problem) return setError(problem);
+    go(step + 1);
   }
 
   async function applyCode() {
@@ -168,17 +208,13 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    setError(null);
-    if (!leadPlayer) return setError("Check the player’s name, mobile number, date of birth and rating.");
-    if (!built.length) return setError("Choose at least one category.");
-    const unfinished = built.find(entry => categoryById(entry.category)!.format === "doubles" && !entry.partner);
-    if (unfinished) return setError(`Check your partner’s details for ${categoryById(unfinished.category)!.name}.`);
-    const problem = built.map(problemOf).find(Boolean);
-    if (problem) return setError(problem);
-    if (unchosen) return setError(`Choose veg or non-veg BBQ for ${unchosen.you ? "yourself" : unchosen.draft.name.trim()}.`);
-    if (!photo) return setError("Add a photo of the player’s ID.");
-    if (!price) return setError("Prices aren’t available yet.");
-    setPending(true);
+    if (current !== "Pay") return next();
+    for (const [index, name] of steps.entries()) {
+      const problem = stepProblem(name);
+      if (problem) { if (index !== step) go(index); return setError(problem); }
+    }
+    if (!leadPlayer || !price || !photo) return;
+    setPending(true); setError(null);
     try {
       const body = new FormData();
       const data: RegistrationInput = { lead: leadPlayer, entries: built, ...(guarded ? { guardian } : {}), ...(coupon ? { coupon: coupon.code } : {}), ...(idRead ? { idRead } : {}), amount: price.total, consent: true };
@@ -190,68 +226,76 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
     } catch (failure) { setError((failure as Error).message); setPending(false); }
   }
 
-  return <form className="wr-form" onSubmit={submit}>
-    <fieldset><legend>Player</legend><PlayerFields own value={lead} onChange={setLead} /></fieldset>
+  const nudge = chosen.length ? discountFor(chosen.length + 1) > discountFor(chosen.length) ? `Add one more event for ${discountFor(chosen.length + 1)}% off` : null : null;
 
-    <CategoryPicker lead={lead} chosen={new Set(chosen.map(category => category.id))} onToggle={toggle} />
+  return <form className="wr-form wr-wizard" onSubmit={submit} noValidate>
+    <div ref={top} className="wr-steps" aria-label={`Step ${step + 1} of ${steps.length}: ${current}`}>{steps.map((item, index) => <span key={item} data-state={index < step ? "done" : index === step ? "now" : undefined}><b>{index < step ? <Check size={14} strokeWidth={3.5} aria-hidden="true" /> : index + 1}</b>{item}</span>)}</div>
 
-    {chosen.length > 0 && <section className="wr-entries" aria-labelledby="entries"><h3 id="entries">Your {chosen.length === 1 ? "entry" : `${chosen.length} entries`}</h3>
-      {chosen.map(category => {
-        const draft = entries[category.id];
-        const problem = problemOf(built.find(item => item.category === category.id)!);
-        // Partners already filled in for another category, each once.
-        const others = chosen.filter(other => other.id !== category.id && other.format === "doubles").map(other => entries[other.id].partner)
-          .filter((partner, index, list) => toPlayer(partner) && list.findIndex(item => item.name === partner.name && item.phone === partner.phone) === index);
-        const empty = !draft.partner.name && !draft.partner.phone;
+    {current === "You" && <div className="wr-step">
+      <h3 className="wr-step-title">Start with your ID</h3>
+      <label className="wr-photo" data-done={photo ? "" : undefined}><input type="file" accept="image/*" aria-label="Photo of your ID" onChange={event => choosePhoto(event.target.files?.[0] ?? null)} />{photo ? <Check size={24} aria-hidden="true" /> : <Camera size={24} aria-hidden="true" />}<span><strong>{photo ? "ID photo added" : "Photo of your ID"}</strong><small>{photo ? "Tap to change" : "We read your date of birth from it"}</small></span></label>
+      <IdCheck scan={scan} typedDob={lead.dob} known={leadSoFar(lead)} chosen={[]} onUseDob={dob => setLead(value => ({ ...value, dob }))} />
+      <p className="wr-hint">Any photo ID with your name and date of birth. On Aadhaar, cover the first 8 digits. Only admins see it; we delete it after 17 January.</p>
+      <PlayerFields own value={lead} onChange={setLead} />
+    </div>}
+
+    {current === "Events" && <div className="wr-step">
+      <h3 className="wr-step-title">Pick your events</h3>
+      <p className="wr-hint wr-lead">{formatInr(PER_PERSON_FEE)} a person per event, BBQ included. More events, more off: 2 → 5%, 3 → 10%, 4 → 15%, 5+ → 20%.</p>
+      <EventPicker lead={lead} chosen={new Set(chosenIds)} onToggle={toggle} />
+      {rated && <div className="wr-step-extra"><label className="wr-field">Your DUPR doubles rating (optional)<input type="number" inputMode="decimal" min={1} max={8} step={.001} value={lead.rating} onChange={event => setLead({ ...lead, rating: event.target.value })} /><small>For the Open + DUPR events. Leave empty if there’s none; the venue checks it.</small></label></div>}
+    </div>}
+
+    {current === "Partners" && <div className="wr-step">
+      <h3 className="wr-step-title">Your partners</h3>
+      <p className="wr-hint wr-lead">You pay for your partner too: {formatInr(PER_PERSON_FEE)} each. Enter someone once and pick them again for other events.</p>
+      {doubles.map(category => {
+        const index = pick[category.id], draft = partnerOf(category);
+        const ready = draft && toPlayer(draft);
+        const pair = ready && leadPlayer ? entryProblem(category, leadPlayer, ready) : null;
+        const open = draft && (editing === index || !ready);
         return <div key={category.id} className="wr-entry">
-          <div className="wr-entry-head"><div><h4>{category.group} {category.name}</h4><p>{TOURNAMENT_DAY[category.day]}, {formatInr(PER_PERSON_FEE)}{category.format === "doubles" ? " each, for you and your partner" : ""}. {category.rule}.</p></div>
-            <button type="button" className="wr-remove" aria-label={`Remove ${category.group} ${category.name}`} onClick={() => toggle(category.id, false)}><X size={20} aria-hidden="true" /></button></div>
-          {category.format === "doubles" && <><h5>Partner</h5>
-            {empty && others.length > 0 && <div className="wr-reuse">{others.map(partner => <button key={`${partner.name}${partner.phone}`} type="button" onClick={() => edit(category.id, { partner: { ...partner } })}>Play with {partner.name.trim()} again</button>)}</div>}
-            <PlayerFields value={draft.partner} onChange={partner => edit(category.id, { partner })} /></>}
-          {problem && <p className="wr-problem" role="alert">{problem}</p>}
+          <h4>{category.group} {category.name}</h4>
+          <p className="wr-hint">{category.rule}</p>
+          <div className="wr-reuse" role="group" aria-label={`Partner for ${category.group} ${category.name}`}>
+            {partners.map((person, at) => person.name.trim().length >= 2 && <button key={at} type="button" aria-pressed={index === at} onClick={() => { setPick(map => ({ ...map, [category.id]: at })); setEditing(toPlayer(person) ? null : at); }}>{index === at && <Check size={16} strokeWidth={3} aria-hidden="true" />}{person.name.trim()}</button>)}
+            <button type="button" className="wr-new" onClick={() => newPartner(category.id)}><Plus size={16} aria-hidden="true" /> New partner</button>
+          </div>
+          {open ? <PlayerFields value={draft} rated={Boolean(category.rating)} onChange={value => setPartners(list => list.map((person, at) => at === index ? value : person))} />
+            : ready && <p className="wr-picked">{ready.name}, {ready.bbq === "veg" ? "veg" : "non-veg"} BBQ · <button type="button" className="wr-link wr-inline" onClick={() => setEditing(index)}>Edit</button></p>}
+          {pair && <p className="wr-problem" role="alert">Not eligible together: {pair}</p>}
         </div>;
       })}
-    </section>}
+    </div>}
 
-    {chosen.length > 0 && <fieldset><legend>Unlimited BBQ, included</legend>
-      <p className="wr-hint" style={{ margin: "0 0 14px" }}>Once for each person, for every event they play.{people.length < 1 + chosen.filter(category => category.format === "doubles").length ? " Partners appear here once their name is in." : ""}</p>
-      <div className="wr-bbq">{people.map(({ draft, you }) => {
-        const key = draftKey(draft), name = you ? `You (${draft.name.trim()})` : draft.name.trim();
-        return <div key={key} role="radiogroup" aria-label={`BBQ for ${name}`} className="wr-bbq-row"><span>{name}</span>
-          {(["veg", "non-veg"] as const).map(kind => <label key={kind} className="wr-pill"><input type="radio" name={`bbq-${key}`} checked={bbq[key] === kind} onChange={() => setBbq(current => ({ ...current, [key]: kind }))} /><span>{kind === "veg" ? "Veg" : "Non-veg"}</span></label>)}
-        </div>;
-      })}</div>
-    </fieldset>}
-
-    {guarded && <fieldset><legend>Parent or guardian</legend><p className="wr-hint" style={{ margin: "0 0 14px" }}>Needed because a player is under 18.</p><div className="wr-fields">
-      <label className="wr-field">Full name<input required minLength={2} maxLength={60} value={guardian.name} onChange={event => setGuardian({ ...guardian, name: event.target.value })} /></label>
-      <label className="wr-field">Mobile number<input required type="tel" inputMode="tel" minLength={10} maxLength={16} value={guardian.phone} onChange={event => setGuardian({ ...guardian, phone: event.target.value })} /></label>
-    </div></fieldset>}
-
-    <fieldset><legend>Photo ID</legend>
-      <label className="wr-photo" data-done={photo ? "" : undefined}><input required type="file" accept="image/*" aria-label="Photo of the player’s ID" onChange={event => choosePhoto(event.target.files?.[0] ?? null)} />{photo ? <Check size={24} aria-hidden="true" /> : <Camera size={24} aria-hidden="true" />}<span><strong>{photo ? "ID photo added" : "Add a photo of the player’s ID"}</strong><small>{photo ? photo.name : "Take one now or choose from your phone"}</small></span>{photo && <b>Change</b>}</label>
-      <IdCheck scan={scan} typedDob={lead.dob} known={leadSoFar(lead)} chosen={chosen} onUseDob={dob => setLead(current => ({ ...current, dob }))} />
-      <p className="wr-hint">We read the date of birth on your phone to check your categories. Any photo ID showing name and date of birth; a school ID is fine for juniors. If you use Aadhaar, cover the first 8 digits. Only tournament admins can open it, and we delete it after 17 January 2027. Partners show their ID at the venue.</p>
-    </fieldset>
-
-    {codes && built.length > 0 && <div>
-      {coupon ? <p className="wr-actions"><strong>{coupon.code}: {coupon.label} entry fees</strong><button type="button" className="wr-link" onClick={() => { setCoupon(null); setCode(""); }}>Remove code</button></p>
-        : <div className="wr-code"><label className="wr-field">Discount code (optional)<input value={code} maxLength={40} autoCapitalize="characters" autoComplete="off" onChange={event => setCode(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void applyCode(); } }} /></label><button type="button" disabled={checking} onClick={applyCode}>{checking ? "Checking…" : "Apply"}</button></div>}
+    {current === "Pay" && <div className="wr-step">
+      <h3 className="wr-step-title">Check and pay</h3>
+      <ul className="wr-summary">{chosen.map(category => <li key={category.id}><strong>{category.group} {category.name}</strong><span>{category.day === 1 ? "Sat 9 Jan" : "Sun 10 Jan"}{category.format === "doubles" && partnerOf(category) ? ` · with ${partnerOf(category)!.name.trim()}` : ""}</span></li>)}</ul>
+      {guarded && <div><p className="wr-field">Parent or guardian <small>A player is under 18.</small></p><div className="wr-fields">
+        <label className="wr-field wr-half">Full name<input minLength={2} maxLength={60} value={guardian.name} onChange={event => setGuardian({ ...guardian, name: event.target.value })} /></label>
+        <label className="wr-field wr-half">Mobile number<input type="tel" inputMode="tel" minLength={10} maxLength={16} value={guardian.phone} onChange={event => setGuardian({ ...guardian, phone: event.target.value })} /></label>
+      </div></div>}
+      {codes && (coupon ? <p className="wr-actions"><strong>{coupon.code}: {coupon.label}</strong><button type="button" className="wr-link wr-inline" onClick={() => { setCoupon(null); setCode(""); }}>Remove</button></p>
+        : !codeOpen ? <button type="button" className="wr-link wr-inline" onClick={() => setCodeOpen(true)}>Have a discount code?</button>
+          : <div className="wr-code"><label className="wr-field">Discount code<input autoFocus value={code} maxLength={40} autoCapitalize="characters" autoComplete="off" onChange={event => setCode(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void applyCode(); } }} /></label><button type="button" disabled={checking} onClick={applyCode}>{checking ? "Checking…" : "Apply"}</button></div>)}
       {codeError && <p className="wr-problem" role="alert">{codeError}</p>}
+      {price && <div className="wr-total" aria-live="polite">
+        <div><span>{price.people} × {formatInr(PER_PERSON_FEE)}, BBQ included</span><span>{formatInr(price.entryFees)}</span></div>
+        {price.discount > 0 && <div><span>{price.discountPercent}% off for {built.length} events</span><span>−{formatInr(price.discount)}</span></div>}
+        {coupon && price.codeDiscount > 0 && <div><span>Code {coupon.code}</span><span>−{formatInr(price.codeDiscount)}</span></div>}
+        <div className="wr-sum"><span>Total</span><span>{formatInr(price.total)}</span></div>
+      </div>}
+      <label className="wr-check"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /><span>I agree to {TOURNAMENT.venue} and noida.fit using these details and my ID to check eligibility and run the tournament, and my partners agreed{guarded ? "; I am, or have permission from, the guardian above" : ""}. <a href="/privacy" target="_blank" className="underline">Privacy</a> · <a href="/refund-policy" target="_blank" className="underline">Refunds</a></span></label>
     </div>}
 
-    {price && built.length > 0 && <div className="wr-total" aria-live="polite">
-      <div><span>{built.length === 1 ? "1 event" : `${built.length} events`}, {price.people === 1 ? "1 player" : `${price.people} player entries`} × {formatInr(PER_PERSON_FEE)}, BBQ included</span><span>{formatInr(price.entryFees)}</span></div>
-      {price.discount > 0 && <div><span>{price.discountPercent}% off for {built.length} events</span><span>−{formatInr(price.discount)}</span></div>}
-      {coupon && price.codeDiscount > 0 && <div><span>Code {coupon.code}</span><span>−{formatInr(price.codeDiscount)}</span></div>}
-      <div className="wr-sum"><span>Total</span><span>{formatInr(price.total)}</span></div>
-    </div>}
-
-    <div>
-      <label className="wr-check"><input type="checkbox" required checked={consent} onChange={event => setConsent(event.target.checked)} /><span>I agree to {TOURNAMENT.venue} and noida.fit using these details and this ID to check eligibility and run the tournament. My partners agreed to me sharing their details{guarded ? ", and I am, or have permission from, the parent or guardian named above" : ""}.<span>See our <a href="/privacy" target="_blank" className="underline">Privacy Policy</a> and <a href="/refund-policy" target="_blank" className="underline">refund policy</a>.</span></span></label>
+    <div className="wr-bar">
       {error && <p className="wr-problem" role="alert">{error}</p>}
-      <button className="wr-button" disabled={pending}>{pending ? "Saving your registration…" : price && built.length ? price.total === 0 ? "Complete registration" : `Pay ${formatInr(price.total)}` : "Continue to payment"}</button>
+      {nudge && current === "Events" && !error && <p className="wr-nudge">{nudge}</p>}
+      <div className="wr-bar-row">
+        {step > 0 ? <button type="button" className="wr-back" onClick={() => go(step - 1)} aria-label="Back"><ArrowLeft size={20} aria-hidden="true" /></button> : null}
+        <p className="wr-bar-total">{price && chosen.length ? <><strong>{formatInr(price.total)}</strong><span>{chosen.length} {chosen.length === 1 ? "event" : "events"}{price.discountPercent ? `, ${price.discountPercent}% off` : ""}</span></> : <span>Step {step + 1} of {steps.length}</span>}</p>
+        <button className="wr-button" disabled={pending}>{pending ? "Saving…" : current === "Pay" ? price?.total === 0 ? "Register" : `Pay ${price ? formatInr(price.total) : ""}` : "Next"}</button>
+      </div>
     </div>
   </form>;
 }
