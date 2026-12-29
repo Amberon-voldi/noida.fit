@@ -67,33 +67,60 @@ const paid = (result: Awaited<ReturnType<typeof service.startRegistration>>) => 
 const start = async (value = input(), photo: unknown = JPEG) => paid(await service.startRegistration(member, value, photo, "https://noida.fit", fees));
 const onlyRow = () => [...rows].find(([key]) => key.startsWith("entries/"))![1];
 
-test("21 categories with the new 40+ group, each with its own ID", () => {
-  assert.equal(CATEGORIES.length, 21);
-  assert.equal(new Set(CATEGORIES.map(category => category.id)).size, 21);
+test("20 categories: 40+ is Mixed Doubles only, 55+ matches 50+, each with its own ID", () => {
+  assert.equal(CATEGORIES.length, 20);
+  assert.equal(new Set(CATEGORIES.map(category => category.id)).size, 20);
   assert.deepEqual([...new Set(CATEGORIES.filter(category => category.day === 1).map(category => category.group))], ["40+", "50+", "55+", "60+", "100+ split age"]);
-  assert.deepEqual(CATEGORIES.filter(category => category.group === "40+").map(category => category.name), ["Men’s Singles", "Men’s Doubles", "Women’s Doubles", "Gender Neutral Doubles"]);
-  const fortyTwo = player({ dob: "1984-06-01", gender: "male" });
-  assert.equal(problem("40-ms", fortyTwo), null);
-  assert.match(problem("50-ms", fortyTwo)!, /50 or older/);
-  assert.match(problem("40-ms", player({ dob: "1990-01-01", gender: "male" }))!, /40 or older/);
+  assert.deepEqual(CATEGORIES.filter(category => category.group === "40+").map(category => category.name), ["Mixed Doubles"]);
+  const names = (group: string) => CATEGORIES.filter(category => category.group === group).map(category => category.name);
+  assert.deepEqual(names("55+"), names("50+"));
+  const man = player({ name: "Ravi M", dob: "1984-06-01", gender: "male" }), woman = partner({ dob: "1985-02-01", gender: "female" });
+  assert.equal(problem("40-xd", man, woman), null);
+  assert.match(problem("40-xd", man, partner({ dob: "1985-02-01", gender: "male" }))!, /one man and one woman/);
+  assert.match(problem("40-xd", woman, player({ dob: "1980-02-01", gender: "other" }))!, /one man and one woman/);
+  assert.match(problem("40-xd", man, partner({ dob: "1990-02-01", gender: "female" }))!, /40 or older/);
+  assert.equal(leadProblem(categoryById("40-xd")!, { gender: "other" }), "One man and one woman");
+  assert.match(problem("50-ms", man)!, /50 or older/);
+});
+
+test("Sunday's DUPR limits follow the poster", () => {
+  const rated = (rating: number | null, change: Partial<Player> = {}) => player({ rating, ...change });
+  const mate = (rating: number | null, change: Partial<Player> = {}) => partner({ rating, ...change });
+  // Beginner + Intermediate: one under 3.2, both under 4.2.
+  assert.equal(problem("open-bi", rated(3.1), mate(4.1)), null);
+  assert.match(problem("open-bi", rated(3.3), mate(4.1))!, /under 3\.2/);
+  // Intermediate + Advanced: one under 4.2, both under 4.5.
+  assert.equal(problem("open-ia", rated(4.1), mate(4.4)), null);
+  assert.match(problem("open-ia", rated(4.3), mate(4.4))!, /under 4\.2/);
+  assert.match(problem("open-ia", rated(4.1), mate(4.5))!, /under 4\.5/);
+  assert.equal(leadProblem(categoryById("open-ia")!, { rating: 4.6 }), "Rating too high");
+  // Beginners: average 3.6 or lower.
+  assert.equal(problem("open-b", rated(3.2), mate(4.0)), null);
+  assert.match(problem("open-b", rated(3.5), mate(3.8))!, /3\.6 or lower/);
+  // Boys/Girls: a 10 to 16-year-old with an Intermediate player under 4.2.
+  const kid = mate(null, { dob: "2013-03-01" });
+  assert.equal(problem("junior", rated(4.0), kid), null);
+  assert.match(problem("junior", rated(4.3), kid)!, /Intermediate player must be rated under 4\.2/);
+  assert.match(problem("junior", rated(4.0), mate(3))!, /10 to 16/);
+  assert.equal(categoryById("junior")!.rule, "Ages 10–16, with an Intermediate player (DUPR under 4.2)");
 });
 
 test("₹1,200 a person per event, BBQ included; 0/5/10/15/20% for 1 to 5 events, singles and doubles alike", () => {
-  const singles = ["40-ms", "50-ms", "55-ms", "60-ms"], doubles = ["40-md", "50-md", "55-md", "60-md", "100-md"];
+  const singles = ["50-ms", "55-ms", "60-ms"], doubles = ["40-xd", "50-md", "55-md", "60-md", "100-md"];
   const expected = [0, 5, 10, 15, 20];
   for (let n = 1; n <= 5; n++) {
     const pct = expected[n - 1];
     const d = quote(doubles.slice(0, n).map(category => ({ category })))!;
     assert.deepEqual([d.entryFees, d.people, d.discountPercent, d.total], [n * 2_400_00, n * 2, pct, n * 2_400_00 * (100 - pct) / 100], `doubles × ${n}`);
-    // Singles exist in four groups, so the fifth event is a doubles one.
-    const m = quote([...singles, "100-md"].slice(0, n).map(category => ({ category })))!;
-    const fee = n * 1_200_00 + (n === 5 ? 1_200_00 : 0);
+    // Singles exist in three groups, so the fourth and fifth events are doubles.
+    const m = quote([...singles, "100-md", "40-xd"].slice(0, n).map(category => ({ category })))!;
+    const fee = n * 1_200_00 + Math.max(0, n - 3) * 1_200_00;
     assert.deepEqual([m.entryFees, m.discountPercent, m.total], [fee, pct, fee * (100 - pct) / 100], `singles × ${n}`);
   }
   assert.equal(quote([{ category: "50-ms" }])!.total, 1_200_00, "one singles event: ₹1,200");
   assert.equal(quote([{ category: "50-md" }])!.total, 2_400_00, "one doubles event: ₹1,200 + ₹1,200");
   assert.equal(quote([{ category: "50-ms" }, { category: "50-md" }])!.total, 3_420_00, "₹3,600 less 5%");
-  assert.equal(quote(["40-ms", "50-ms", "55-ms", "60-ms", "40-md", "50-md"].map(category => ({ category })))!.discountPercent, 20, "six or more stay at 20%");
+  assert.equal(quote(["50-ms", "55-ms", "60-ms", "40-xd", "50-md", "55-md"].map(category => ({ category })))!.discountPercent, 20, "six or more stay at 20%");
   assert.equal(quote([{ category: "nope" }]), null);
   assert.equal(quote([{ category: "50-ms" }], { singles: null, doubles: null }), null);
 });
@@ -121,7 +148,7 @@ test("DUPR limits match the poster; players without a rating go to the venue", (
   const pair = (id: string, a: number | null, b: number | null) => problem(id, player({ rating: a }), partner({ rating: b }));
   assert.equal(pair("open-bi", 3.199, 4.199), null);
   assert.ok(pair("open-bi", 3.2, 4)); assert.ok(pair("open-bi", 3, 4.2)); assert.ok(pair("open-bi", null, 4.2));
-  assert.equal(pair("open-ia", 4.499, 6), null); assert.ok(pair("open-ia", 4.5, 5));
+  assert.equal(pair("open-ia", 4.199, 4.499), null); assert.ok(pair("open-ia", 4.2, 4.4)); assert.ok(pair("open-ia", 4, 4.5));
   assert.equal(pair("open-b", 3.2, 4), null); assert.ok(pair("open-b", 3.3, 4));
   assert.equal(pair("open-b", null, 5), null);
 });
@@ -290,7 +317,7 @@ test("paying seats every player once; the organizer sees entries; adding categor
   const summary = await getOrganizerEventSummary(organizer, { ...JSON.parse(String(rows.get(EVENT)!.payload)) });
   assert.equal(summary.revenue, 6_000_00);
   const of = (name: string) => summary.attendees.find(attendee => attendee.displayName === name)!;
-  assert.deepEqual(of("Asha K").registration!.entries, [{ category: "50+ Women’s Doubles", partner: "Meera S" }, { category: "Open + DUPR Beginners", partner: "Meera S" }]);
+  assert.deepEqual(of("Asha K").registration!.entries, [{ category: "50+ Women’s Doubles", partner: "Meera S" }, { category: "Gender Neutral Doubles Beginners", partner: "Meera S" }]);
   assert.deepEqual([of("Asha K").registration!.bbq, of("Meera S").registration!.bbq], ["veg", "non-veg"], "each player's BBQ, once");
   assert.deepEqual(of("Meera S").registration!.entries.map(entry => entry.partner), ["Asha K", "Asha K"]);
   assert.equal(of("Meera S").registration!.checkRating, true); assert.equal(of("Asha K").registration!.checkRating, false);

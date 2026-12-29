@@ -29,7 +29,7 @@ const NOTICES: Record<string, string> = {
 };
 /** The database can't be reached: the page still opens, with registration shown as not open. */
 const CLOSED: TournamentSetup = { hasEvent: false, fees: ENTRY_FEES, state: "soon", coupons: [] };
-const days = [{ day: 1, date: "Saturday 9 January", title: "Age divisions" }, { day: 2, date: "Sunday 10 January", title: "Open + DUPR" }] as const;
+const days = [{ day: 1, date: "Saturday 9 January", title: "Age divisions" }, { day: 2, date: "Sunday 10 January", title: "Gender Neutral Doubles + DUPR" }] as const;
 
 export default async function WinterRallyPage({ searchParams }: { searchParams: Promise<{ payment?: string | string[] }> }) {
   const [{ payment }, session, setup] = await Promise.all([searchParams, auth(), getTournamentSetup().catch(() => CLOSED)]);

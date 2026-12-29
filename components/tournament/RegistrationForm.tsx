@@ -63,7 +63,7 @@ function PlayerFields({ value, onChange, own = false, rated = false }: { value: 
   </div>;
 }
 
-const DAYS = [{ day: 1, short: "Sat 9 Jan", title: "Age groups" }, { day: 2, short: "Sun 10 Jan", title: "Open + DUPR" }] as const;
+const DAYS = [{ day: 1, short: "Sat 9 Jan", title: "Age groups" }, { day: 2, short: "Sun 10 Jan", title: "DUPR doubles" }] as const;
 const STEPS = ["You", "Events", "Partners", "Pay"] as const;
 
 /** Only the events that fit, a day at a time. */
@@ -79,7 +79,7 @@ function EventPicker({ lead, chosen, onToggle, onGender }: { lead: PlayerDraft; 
   const who = known.gender === "female" ? "women" : known.gender === "male" ? "men" : known.gender ? "you" : null;
   return <div className="wr-step">
     <Choice label="You’re playing as" value={lead.gender} options={GENDERS} onChange={onGender} />
-    {who && <p className="wr-hint">Showing events open to {who}{known.dob ? ` aged ${ageOn(known.dob, TOURNAMENT.days[1])}` : ""}{known.gender === "other" ? ": Gender Neutral Doubles and the Sunday open events" : ""}.</p>}
+    {who && <p className="wr-hint">Showing events open to {who}{known.dob ? ` aged ${ageOn(known.dob, TOURNAMENT.days[1])}` : ""}{known.gender === "other" ? ": the Gender Neutral Doubles events" : ""}.</p>}
     {!who ? <p className="wr-hint">Choose your gender to see the events you can enter.</p> : <>
     <div className="wr-tabs" role="group" aria-label="Day">{DAYS.map(item => {
       const picked = CATEGORIES.filter(category => category.day === item.day && chosen.has(category.id)).length;
@@ -255,7 +255,7 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
         // Events for the other gender come off; the list below now hides them.
         setChosenIds(list => list.filter(id => { const category = categoryById(id); return !category?.gender || category.gender === gender; }));
       }} />
-      {rated && <div className="wr-step-extra"><label className="wr-field">Your DUPR doubles rating (optional)<input type="number" inputMode="decimal" min={1} max={8} step={.001} value={lead.rating} onChange={event => setLead({ ...lead, rating: event.target.value })} /><small>For the Open + DUPR events. Leave empty if there’s none; the venue checks it.</small></label></div>}
+      {rated && <div className="wr-step-extra"><label className="wr-field">Your DUPR doubles rating (optional)<input type="number" inputMode="decimal" min={1} max={8} step={.001} value={lead.rating} onChange={event => setLead({ ...lead, rating: event.target.value })} /><small>For the DUPR-rated events. Leave empty if there’s none; the venue checks it.</small></label></div>}
     </div>}
 
     {current === "Partners" && <div className="wr-step">

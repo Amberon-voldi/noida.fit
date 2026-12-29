@@ -47,13 +47,15 @@ export interface Category {
   minAge?: number;
   /** The pair's ages add up to at least this. */
   minCombinedAge?: number;
+  /** One man and one woman. */
+  mixed?: boolean;
   /** At least one player is 10 to 16 on the day. */
   junior?: boolean;
-  /** Which DUPR limit applies (doubles rating). */
-  rating?: "beginner-intermediate" | "intermediate-advanced" | "beginners";
+  /** Which DUPR limit applies (doubles rating). "intermediate": the junior's partner is under 4.2. */
+  rating?: "beginner-intermediate" | "intermediate-advanced" | "beginners" | "intermediate";
 }
 
-function ageGroup(age: 40 | 50 | 55 | 60, kinds: ("ms" | "md" | "wd" | "nd")[]): Category[] {
+function ageGroup(age: 50 | 55 | 60, kinds: ("ms" | "md" | "wd" | "nd")[]): Category[] {
   const names = { ms: "Men’s Singles", md: "Men’s Doubles", wd: "Women’s Doubles", nd: "Gender Neutral Doubles" };
   return kinds.map(kind => ({
     id: `${age}-${kind}`, day: 1, group: `${age}+`, name: names[kind], format: kind === "ms" ? "singles" : "doubles", minAge: age,
@@ -63,17 +65,17 @@ function ageGroup(age: 40 | 50 | 55 | 60, kinds: ("ms" | "md" | "wd" | "nd")[]):
 }
 
 export const CATEGORIES: readonly Category[] = [
-  ...ageGroup(40, ["ms", "md", "wd", "nd"]),
+  { id: "40-xd", day: 1, group: "40+", name: "Mixed Doubles", format: "doubles", minAge: 40, mixed: true, rule: "One man and one woman, both 40 or older" },
   ...ageGroup(50, ["ms", "md", "wd", "nd"]),
-  ...ageGroup(55, ["ms", "md"]),
+  ...ageGroup(55, ["ms", "md", "wd", "nd"]),
   ...ageGroup(60, ["ms", "md", "wd", "nd"]),
   { id: "100-md", day: 1, group: "100+ split age", name: "Men’s Doubles", format: "doubles", gender: "male", minCombinedAge: 100, rule: "Ages add up to 100 or more" },
   { id: "100-nd", day: 1, group: "100+ split age", name: "Gender Neutral Doubles", format: "doubles", minCombinedAge: 100, rule: "Ages add up to 100 or more" },
   { id: "100-wd", day: 1, group: "100+ split age", name: "Women’s Doubles", format: "doubles", gender: "female", minCombinedAge: 100, rule: "Ages add up to 100 or more" },
-  { id: "open-bi", day: 2, group: "Open + DUPR", name: "Beginner + Intermediate", format: "doubles", rating: "beginner-intermediate", rule: "Beginner under 3.2, Intermediate under 4.2" },
-  { id: "open-ia", day: 2, group: "Open + DUPR", name: "Intermediate + Advanced", format: "doubles", rating: "intermediate-advanced", rule: "Intermediate under 4.5" },
-  { id: "open-b", day: 2, group: "Open + DUPR", name: "Beginners", format: "doubles", rating: "beginners", rule: "Average rating 3.6 or lower" },
-  { id: "junior", day: 2, group: "New category", name: "Boys/Girls Doubles Pair", format: "doubles", junior: true, rule: "Ages 10–16, with an Intermediate player" },
+  { id: "open-bi", day: 2, group: "Gender Neutral Doubles", name: "Beginner + Intermediate", format: "doubles", rating: "beginner-intermediate", rule: "Beginner under 3.2, Intermediate under 4.2" },
+  { id: "open-ia", day: 2, group: "Gender Neutral Doubles", name: "Intermediate + Advanced", format: "doubles", rating: "intermediate-advanced", rule: "Intermediate under 4.2, Advanced under 4.5" },
+  { id: "open-b", day: 2, group: "Gender Neutral Doubles", name: "Beginners", format: "doubles", rating: "beginners", rule: "Average rating 3.6 or lower" },
+  { id: "junior", day: 2, group: "New category", name: "Boys/Girls Doubles Pair", format: "doubles", junior: true, rating: "intermediate", rule: "Ages 10–16, with an Intermediate player (DUPR under 4.2)" },
 ];
 export const categoryById = (id: string) => CATEGORIES.find(category => category.id === id);
 
@@ -119,6 +121,7 @@ export function entryProblem(category: Category, lead: Player, partner?: Player)
   const players = partner ? [lead, partner] : [lead];
   if (partner && partner.name.trim().toLowerCase() === lead.name.trim().toLowerCase() && partner.dob === lead.dob) return "Your partner must be someone else";
   if (category.gender && players.some(player => player.gender !== category.gender)) return `${category.name} is for ${category.gender === "male" ? "men" : "women"} only`;
+  if (category.mixed && partner && !(new Set(players.map(player => player.gender)).size === 2 && players.every(player => player.gender !== "other"))) return "Mixed Doubles is one man and one woman";
   const ages = players.map(player => ageOn(player.dob, TOURNAMENT.days[category.day]));
   if (category.minAge && ages.some(age => age < category.minAge!)) return `${players.length > 1 ? "Both players" : "You"} must be ${category.minAge} or older on the day`;
   if (category.minCombinedAge && ages.reduce((sum, age) => sum + age, 0) < category.minCombinedAge) return `Your ages must add up to ${category.minCombinedAge} or more on the day`;
@@ -130,7 +133,16 @@ export function entryProblem(category: Category, lead: Player, partner?: Player)
       if (known.some(rating => rating >= 4.2)) return "Both ratings must be under 4.2";
       if (both && known[0] >= 3.2) return "One player must be rated under 3.2";
     }
-    if (category.rating === "intermediate-advanced" && both && known[0] >= 4.5) return "One player must be rated under 4.5";
+    if (category.rating === "intermediate-advanced") {
+      if (known.some(rating => rating >= 4.5)) return "Both ratings must be under 4.5";
+      if (both && known[0] >= 4.2) return "One player must be rated under 4.2";
+    }
+    if (category.rating === "intermediate") {
+      // The junior's partner is the Intermediate player; two juniors need one of them under 4.2.
+      const others = players.filter(player => !isJunior(player.dob, category));
+      const checked = (others.length ? others : players).map(player => player.rating).filter((rating): rating is number => rating !== null);
+      if (checked.length && checked.every(rating => rating >= 4.2)) return "The Intermediate player must be rated under 4.2";
+    }
     // With one rating missing, the other must still leave room for a partner on the lowest rating, 1.0.
     if (category.rating === "beginners" && known.length && known[known.length - 1] + (both ? known[0] : 1) > 7.2 + 1e-9) return "Your average rating must be 3.6 or lower";
   }
@@ -149,12 +161,18 @@ export function leadSoFar(draft: { dob: string; gender: string; rating: string }
   };
 }
 
+const isJunior = (dob: string, category: Category) => { const age = ageOn(dob, TOURNAMENT.days[category.day]); return age >= 10 && age <= 16; };
+
 /** Why this player can't enter a category with any partner, or null when they might. */
 export function leadProblem(category: Category, lead: LeadSoFar): string | null {
   if (category.gender && lead.gender && lead.gender !== category.gender) return category.gender === "male" ? "Men only" : "Women only";
+  if (category.mixed && lead.gender === "other") return "One man and one woman";
   if (category.minAge && lead.dob && ageOn(lead.dob, TOURNAMENT.days[category.day]) < category.minAge) return `${category.minAge} or older only`;
   if (lead.rating !== undefined && (
     (category.rating === "beginner-intermediate" && lead.rating >= 4.2)
+    || (category.rating === "intermediate-advanced" && lead.rating >= 4.5)
+    // Not a junior, so this player is the Intermediate one.
+    || (category.rating === "intermediate" && lead.rating >= 4.2 && lead.dob !== undefined && !isJunior(lead.dob, category))
     // Even with a partner on the lowest possible rating, 1.0.
     || (category.rating === "beginners" && lead.rating + 1 > 7.2 + 1e-9)
   )) return "Rating too high";
