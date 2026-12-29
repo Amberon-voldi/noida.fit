@@ -256,14 +256,14 @@ p.wr-idcheck { display: flex; align-items: center; gap: 8px; }
 .wr-summary { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .wr-summary li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--navy-2); }
 .wr-summary span { color: var(--soft); }
-.wr-bar { position: sticky; bottom: max(8px, env(safe-area-inset-bottom)); z-index: 500; display: grid; gap: 4px; padding: 12px; border-radius: 14px; background: var(--paper); color: var(--ink); box-shadow: 0 10px 30px #0008; }
-.wr-bar .wr-problem { margin: 0 4px; color: #b3261e; }
-.wr-bar .wr-nudge { margin: 0 4px; color: #1d6b2f; }
-.wr-bar-row { display: flex; align-items: center; gap: 10px; }
-.wr-bar-total { flex: 1; min-width: 0; margin: 0; display: grid; line-height: 1.2; }
-.wr-bar-total strong { font-size: 1.3rem; font-weight: 900; }
-.wr-bar-total span { color: #4a5377; font-size: .85rem; }
-.wr-bar .wr-button { flex: none; width: auto; margin: 0; min-width: 132px; }
+.wr-bar { position: sticky; bottom: max(8px, env(safe-area-inset-bottom)); z-index: 500; display: grid; gap: 2px; padding: 6px 8px; border-radius: 12px; background: var(--paper); color: var(--ink); box-shadow: 0 10px 30px #0008; }
+.wr-bar .wr-problem { margin: 0 4px; color: #b3261e; font-size: .88rem; }
+.wr-bar .wr-nudge { margin: 0 4px; color: #1d6b2f; font-size: .88rem; }
+.wr-bar-row { display: flex; align-items: center; gap: 8px; }
+.wr-bar-total { flex: 1; min-width: 0; margin: 0; display: grid; line-height: 1.15; }
+.wr-bar-total strong { font-size: 1.1rem; font-weight: 900; }
+.wr-bar-total span { color: #4a5377; font-size: .78rem; }
+.wr-bar .wr-button { flex: none; width: auto; min-height: 44px; margin: 0; min-width: 120px; padding-inline: 20px; font-size: 1rem; }
 .wr-bar-total span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wr-back { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border: 2px solid var(--ink); border-radius: 10px; color: var(--ink); cursor: pointer; }
+.wr-back { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 2px solid var(--ink); border-radius: 9px; color: var(--ink); cursor: pointer; }
 @media (min-width: 900px) { .wr-bar { bottom: 16px; } }
