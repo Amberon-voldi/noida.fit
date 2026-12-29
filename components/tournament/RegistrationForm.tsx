@@ -4,9 +4,9 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Camera, Check, Plus } from "lucide-react";
 import { formatInr } from "@/lib/pricing";
-import { ageOn, CATEGORIES, categoryById, discountFor, entryProblem, leadProblem, leadSoFar, needsGuardian, PER_PERSON_FEE, playerSchema, quote, TOURNAMENT, TOURNAMENT_PATH, type Bbq, type Category, type CodeTerms, type EntryFees, type Gender, type Player, type RegistrationEntry, type RegistrationInput } from "@/lib/tournament/winter-rally";
+import { ageOn, CATEGORIES, categoryById, discountFor, entryProblem, leadProblem, leadSoFar, needsGuardian, partnersOf, PER_PERSON_FEE, playerKey, playerSchema, quote, TOURNAMENT, TOURNAMENT_PATH, type Bbq, type Category, type CodeTerms, type EntryFees, type Gender, type Player, type RegistrationEntry, type RegistrationInput } from "@/lib/tournament/winter-rally";
 import { openGateway, send } from "./gateway";
-import { IdCheck, scanId, type IdScan } from "./IdCheck";
+import { IdCheck, scanId, type IdReading, type IdScan } from "./IdCheck";
 
 interface PlayerDraft { name: string; phone: string; dob: string; gender: Gender | ""; rating: string; bbq: Bbq | "" }
 const blank = (name = ""): PlayerDraft => ({ name, phone: "", dob: "", gender: "", rating: "", bbq: "" });
@@ -30,14 +30,20 @@ function missing(draft: PlayerDraft, who: string, gender = true): string | null 
 /** Phone photos are often over the upload limit: redraw at a readable size. This also drops the photo's location data. */
 async function shrink(file: File): Promise<Blob> {
   const image = await createImageBitmap(file).catch(() => { throw new Error("This photo can’t be read. Use a JPEG or PNG, or take a new photo."); });
-  const scale = Math.min(1, 1800 / Math.max(image.width, image.height));
+  // Several photos go in one upload: this keeps each well under a megabyte and still sharp enough to read.
+  const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(image.width * scale); canvas.height = Math.round(image.height * scale);
   canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
   image.close();
-  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", .85));
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", .8));
   if (!blob) throw new Error("This photo can’t be read. Try another one.");
   return blob;
+}
+
+/** Take or choose an ID photo. */
+function IdPhotoField({ photo, label, onChoose }: { photo: File | undefined | null; label: string; onChoose: (file: File | null) => void }) {
+  return <label className="wr-photo" data-done={photo ? "" : undefined}><input type="file" accept="image/*" aria-label={label} onChange={event => onChoose(event.target.files?.[0] ?? null)} />{photo ? <Check size={24} aria-hidden="true" /> : <Camera size={24} aria-hidden="true" />}<span><strong>{photo ? "ID photo added" : label}</strong><small>{photo ? "Tap to change" : "We read the date of birth from it"}</small></span></label>;
 }
 
 /** A row of big tap targets for one choice. */
@@ -119,6 +125,10 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
   const [photo, setPhoto] = useState<File | null>(null);
   const [scan, setScan] = useState<IdScan | null>(null);
   const scanning = useRef<File | null>(null);
+  /** Each partner's ID photo and what was read off it, by their place in `partners`. */
+  const [partnerPhotos, setPartnerPhotos] = useState<Record<number, File>>({});
+  const [partnerScans, setPartnerScans] = useState<Record<number, IdScan>>({});
+  const partnerScanning = useRef<Record<number, File | null>>({});
   const [codeOpen, setCodeOpen] = useState(false);
   const [code, setCode] = useState("");
   const [coupon, setCoupon] = useState<(CodeTerms & { code: string; label: string }) | null>(null);
@@ -129,16 +139,30 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
   const [error, setError] = useState<string | null>(null);
 
   const idRead = scan?.state === "done" ? scan.birth : null;
+  /** The name on the ID goes straight into the name field; its date of birth fills an empty one (a typed date that differs is offered the ID's). */
+  const fillFrom = (draft: PlayerDraft, { birth, name }: IdReading): PlayerDraft => ({ ...draft, ...(birth?.dob && !draft.dob ? { dob: birth.dob } : {}), ...(name ? { name } : {}) });
   /** The ID is read on the phone; its date of birth fills the form if none is typed yet. */
   function choosePhoto(file: File | null) {
     setPhoto(file); scanning.current = file;
     if (!file) return setScan(null);
     setScan({ state: "reading" });
-    scanId(file).then(birth => {
+    scanId(file).then(reading => {
       if (scanning.current !== file) return;
-      setScan({ state: "done", birth });
-      if (birth?.dob) setLead(current => current.dob ? current : { ...current, dob: birth.dob! });
+      setScan({ state: "done", ...reading });
+      setLead(current => fillFrom(current, reading));
     }, () => { if (scanning.current === file) setScan({ state: "failed" }); });
+  }
+
+  function choosePartnerPhoto(index: number, file: File | null) {
+    partnerScanning.current[index] = file;
+    setPartnerPhotos(current => { const next = { ...current }; if (file) next[index] = file; else delete next[index]; return next; });
+    if (!file) return setPartnerScans(current => { const next = { ...current }; delete next[index]; return next; });
+    setPartnerScans(current => ({ ...current, [index]: { state: "reading" } }));
+    scanId(file).then(reading => {
+      if (partnerScanning.current[index] !== file) return;
+      setPartnerScans(current => ({ ...current, [index]: { state: "done", ...reading } }));
+      setPartners(list => list.map((person, at) => at === index ? fillFrom(person, reading) : person));
+    }, () => { if (partnerScanning.current[index] === file) setPartnerScans(current => ({ ...current, [index]: { state: "failed" } })); });
   }
 
   const chosen = CATEGORIES.filter(category => chosenIds.includes(category.id));
@@ -185,6 +209,7 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
       for (const category of doubles) {
         const draft = partnerOf(category);
         if (!draft) return `Choose your partner for ${category.group} ${category.name}`;
+        if (!partnerPhotos[pick[category.id]]) return `Add a photo of ${draft.name.trim().length >= 2 ? `${draft.name.trim()}’s` : "your partner’s"} ID (${category.group} ${category.name})`;
         const gap = missing(draft, "your partner’s");
         if (gap) return `${category.group} ${category.name}: ${gap}`;
         const pair = leadPlayer && entryProblem(category, leadPlayer, toPlayer(draft)!);
@@ -226,9 +251,16 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
     setPending(true); setError(null);
     try {
       const body = new FormData();
-      const data: RegistrationInput = { lead: leadPlayer, entries: built, ...(guarded ? { guardian } : {}), ...(coupon ? { coupon: coupon.code } : {}), ...(idRead ? { idRead } : {}), amount: price.total, consent: true };
+      const data: RegistrationInput = { lead: leadPlayer, entries: built, ...(guarded ? { guardian } : {}), ...(coupon ? { coupon: coupon.code } : {}), ...(idRead ? { idRead } : {}), partnerIdReads: partnersOf(built).map(partner => { const at = partners.findIndex(draft => playerKey(draft) === playerKey(partner)); const read = partnerScans[at]; return read?.state === "done" && read.birth ? read.birth : null; }), amount: price.total, consent: true };
       body.set("data", JSON.stringify(data));
       body.set("id", await shrink(photo), "id.jpg");
+      // One photo a partner, in the order the server lists them: the first time each appears.
+      for (const [index, partner] of partnersOf(built).entries()) {
+        const at = partners.findIndex((draft, place) => partnerPhotos[place] && playerKey(draft) === playerKey(partner));
+        if (at < 0) throw new Error(`Add a photo of ${partner.name}’s ID`);
+        body.set(`partner-id-${index}`, await shrink(partnerPhotos[at]), `partner-${index}.jpg`);
+      }
+      if ([...body.values()].reduce((sum, value) => sum + (typeof value === "string" ? value.length : value.size), 0) > 5 * 1024 * 1024) throw new Error("The ID photos are too large together. Take them again, a little further away.");
       const result = await send("/api/tournament/register", { body });
       if ((result as { free?: boolean } | null)?.free) { router.push(`${TOURNAMENT_PATH}?payment=registered`); router.refresh(); window.scrollTo({ top: 0 }); return; }
       openGateway(result);
@@ -242,7 +274,7 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
 
     {current === "You" && <div className="wr-step">
       <h3 className="wr-step-title">Start with your ID</h3>
-      <label className="wr-photo" data-done={photo ? "" : undefined}><input type="file" accept="image/*" aria-label="Photo of your ID" onChange={event => choosePhoto(event.target.files?.[0] ?? null)} />{photo ? <Check size={24} aria-hidden="true" /> : <Camera size={24} aria-hidden="true" />}<span><strong>{photo ? "ID photo added" : "Photo of your ID"}</strong><small>{photo ? "Tap to change" : "We read your date of birth from it"}</small></span></label>
+      <IdPhotoField photo={photo} label="Photo of your ID" onChoose={choosePhoto} />
       <IdCheck scan={scan} typedDob={lead.dob} known={leadSoFar(lead)} chosen={[]} onUseDob={dob => setLead(value => ({ ...value, dob }))} />
       <p className="wr-hint">Any photo ID with your name and date of birth. On Aadhaar, cover the first 8 digits. Only admins see it; we delete it after 17 January.</p>
       <PlayerFields own value={lead} onChange={setLead} />
@@ -261,12 +293,12 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
 
     {current === "Partners" && <div className="wr-step">
       <h3 className="wr-step-title">Your partners</h3>
-      <p className="wr-hint wr-lead">You pay for your partner too: {formatInr(PER_PERSON_FEE)} each. Enter someone once and pick them again for other events.</p>
+      <p className="wr-hint wr-lead">You pay for your partner too: {formatInr(PER_PERSON_FEE)} each. Add each partner’s ID photo and details once, then pick them again for other events.</p>
       {doubles.map(category => {
         const index = pick[category.id], draft = partnerOf(category);
         const ready = draft && toPlayer(draft);
         const pair = ready && leadPlayer ? entryProblem(category, leadPlayer, ready) : null;
-        const open = draft && (editing === index || !ready);
+        const open = draft && (editing === index || !ready || !partnerPhotos[index]);
         return <div key={category.id} className="wr-entry">
           <h4>{category.group} {category.name}</h4>
           <p className="wr-hint">{category.rule}</p>
@@ -274,8 +306,12 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
             {partners.map((person, at) => person.name.trim().length >= 2 && (!category.gender || !person.gender || person.gender === category.gender) && <button key={at} type="button" aria-pressed={index === at} onClick={() => { setPick(map => ({ ...map, [category.id]: at })); setEditing(toPlayer(person) ? null : at); }}>{index === at && <Check size={16} strokeWidth={3} aria-hidden="true" />}{person.name.trim()}</button>)}
             <button type="button" className="wr-new" onClick={() => newPartner(category.id)}><Plus size={16} aria-hidden="true" /> New partner</button>
           </div>
-          {open ? <PlayerFields value={draft} rated={Boolean(category.rating)} only={category.gender} onChange={value => setPartners(list => list.map((person, at) => at === index ? value : person))} />
-            : ready && <p className="wr-picked">{ready.name}, {ready.bbq === "veg" ? "veg" : "non-veg"} BBQ · <button type="button" className="wr-link wr-inline" onClick={() => setEditing(index)}>Edit</button></p>}
+          {open ? <div className="wr-step">
+            <IdPhotoField photo={partnerPhotos[index]} label={draft.name.trim().length >= 2 ? `Photo of ${draft.name.trim()}’s ID` : "Photo of your partner’s ID"} onChoose={file => choosePartnerPhoto(index, file)} />
+            <IdCheck scan={partnerScans[index] ?? null} whose={draft.name.trim().length >= 2 ? `${draft.name.trim().split(/\s+/)[0]}’s` : "Your partner’s"} typedDob={draft.dob} known={leadSoFar(draft)} chosen={[]} onUseDob={dob => setPartners(list => list.map((person, at) => at === index ? { ...person, dob } : person))} />
+            <PlayerFields value={draft} rated={Boolean(category.rating)} only={category.gender} onChange={value => setPartners(list => list.map((person, at) => at === index ? value : person))} />
+          </div>
+            : ready && <p className="wr-picked">{ready.name}, {ready.bbq === "veg" ? "veg" : "non-veg"} BBQ, ID added · <button type="button" className="wr-link wr-inline" onClick={() => setEditing(index)}>Edit</button></p>}
           {pair && <p className="wr-problem" role="alert">Not eligible together: {pair}</p>}
         </div>;
       })}
@@ -298,7 +334,8 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
         {coupon && price.codeDiscount > 0 && <div><span>Code {coupon.code}</span><span>−{formatInr(price.codeDiscount)}</span></div>}
         <div className="wr-sum"><span>Total</span><span>{formatInr(price.total)}</span></div>
       </div>}
-      <label className="wr-check"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /><span>I agree to {TOURNAMENT.venue} and noida.fit using these details and my ID to check eligibility and run the tournament, and my partners agreed{guarded ? "; I am, or have permission from, the guardian above" : ""}. <a href="/privacy" target="_blank" className="underline">Privacy</a> · <a href="/refund-policy" target="_blank" className="underline">Refunds</a></span></label>
+      <p className="wr-hint"><strong>No refunds for backing out on the day:</strong> if you or a partner pull out on the day of the tournament, the registration fee isn’t refunded.</p>
+      <label className="wr-check"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /><span>I agree to {TOURNAMENT.venue} and noida.fit using these details and my ID to check eligibility and run the tournament, and my partners agreed. I understand there’s no refund for backing out on the day{guarded ? "; I am, or have permission from, the guardian above" : ""}. <a href="/privacy" target="_blank" className="underline">Privacy</a> · <a href="/refund-policy" target="_blank" className="underline">Refunds</a></span></label>
     </div>}
 
     <div className="wr-bar">

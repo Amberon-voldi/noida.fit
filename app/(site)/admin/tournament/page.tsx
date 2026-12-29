@@ -31,6 +31,8 @@ export default async function TournamentAdminPage() {
         {row.guardian && <p className="mt-1">Guardian: {row.guardian.name}, {row.guardian.phone}</p>}
         <ul className="mt-2 list-disc pl-5">{row.entries.map(entry => { const category = categoryById(entry.category); return <li key={entry.category}><span className="text-white">{category?.group} {category?.name}</span>{entry.partner ? ` with ${who(entry.partner)}${entry.partner.bbq ? `, ${entry.partner.bbq} BBQ` : ""}` : ""}.</li>; })}</ul>
         {row.hasId ? <a className="mt-2 inline-block py-2 font-semibold text-velocity underline" href={`/api/admin/tournament/ids/${row.id}`} target="_blank" rel="noreferrer">Open ID photo</a> : <p className="mt-2">ID photo deleted</p>}
+        {row.partnerIds.map(item => <p key={item.index}><a className="inline-block py-2 font-semibold text-velocity underline" href={`/api/admin/tournament/ids/${row.id}?partner=${item.index}`} target="_blank" rel="noreferrer">Open {item.name}’s ID photo</a>
+          {item.read && <span className={item.read.dob === item.dob || (!item.read.dob && item.read.year === Number(item.dob.slice(0, 4))) ? "" : "text-amber-300"}> · read as {item.read.dob ?? `born ${item.read.year}`}{item.read.dob && item.read.dob !== item.dob ? `, entered ${item.dob}` : ""}</span>}</p>)}
       </li>)}</ul>
       {!rows.length && <p className="mt-6 text-text-secondary">No registrations yet.</p>}
     </>}

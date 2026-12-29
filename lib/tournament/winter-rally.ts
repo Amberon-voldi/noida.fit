@@ -107,6 +107,8 @@ export const registrationSchema = z.object({
   guardian: z.object({ name: personName, phone }).strict().optional(),
   /** What the page read off the ID photo, for the admins: a guide, never trusted for eligibility. */
   idRead: z.object({ dob: birthDate.optional(), year: z.number().int().min(1920).max(2020) }).strict().optional(),
+  /** The same for each partner's ID photo, in the order of partnersOf(entries); null where nothing was read. */
+  partnerIdReads: z.array(z.object({ dob: birthDate.optional(), year: z.number().int().min(1920).max(2020) }).strict().nullable()).max(CATEGORIES.length).optional(),
   /** A discount code the member applied. */
   coupon: z.string().trim().max(40).optional(),
   /** The total the page showed, in paise: a different server total is refused, never silently charged. 0 only when a code covers it all. */
@@ -190,6 +192,13 @@ export function needsRatingCheck(entry: RegistrationEntry, lead: Player): boolea
 }
 
 /** Each player's BBQ is asked once: a partner in several events must have the same choice in all of them. */
+/** Each partner once, in the order they first appear: one ID photo each. */
+export function partnersOf(entries: RegistrationEntry[]): Player[] {
+  const seen = new Map<string, Player>();
+  for (const entry of entries) if (entry.partner && !seen.has(playerKey(entry.partner))) seen.set(playerKey(entry.partner), entry.partner);
+  return [...seen.values()];
+}
+
 export function bbqProblem(lead: Player, entries: RegistrationEntry[]): string | null {
   const seen = new Map<string, Bbq>([[playerKey(lead), lead.bbq]]);
   for (const { partner } of entries) {

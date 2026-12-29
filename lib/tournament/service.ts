@@ -24,17 +24,23 @@ import { holderBySeat, removeFreeCodeTicket, releaseTournamentSeat, rsvpDocument
 import { FREE_COUPON_REF, ticketRefTags } from "@/lib/ticket-tiers";
 import type { OrganizerRegistration } from "@/types/organizer";
 import { getTournamentSetup, partnerHolder, passHolder, samePlayer, seatsFor, syncTournamentSeats, type SeatedRegistration, type TournamentSetup } from "./event";
-import { bbqProblem, categoryById, ENTRY_FEES, entryProblem, needsGuardian, needsRatingCheck, quote, TOURNAMENT, TOURNAMENT_ID, type CodeTerms, type EntryFees, type MyRegistration, type Player, type RegistrationInput } from "./winter-rally";
+import { bbqProblem, categoryById, partnersOf, ENTRY_FEES, entryProblem, needsGuardian, needsRatingCheck, quote, TOURNAMENT, TOURNAMENT_ID, type CodeTerms, type EntryFees, type MyRegistration, type Player, type RegistrationInput } from "./winter-rally";
 
 /** Amplify refuses request bodies over about 4.5 MB; the page shrinks photos well below this. */
 export const ID_PHOTO_MAX_BYTES = 4 * 1024 * 1024;
+/** Every ID photo in one registration together: the hosting caps a request a little above this. */
+export const ID_PHOTOS_MAX_TOTAL = 5 * 1024 * 1024;
 const RETURN_PATH = "/api/payments/payu/return";
 /** PayU carries this as udf1, where an event's ID goes for tickets. */
 export const registrationIdSchema = z.string().regex(/^wr2_[a-f0-9]{24}$/);
 export const isRegistrationId = (value: unknown): value is string => registrationIdSchema.safeParse(value).success;
 
 /** `free`: a discount code covered it all (the amount column can't hold 0). `holder`: whose event seat its lead player has. */
-type Details = Pick<RegistrationInput, "lead" | "entries" | "guardian" | "idRead"> & { free?: true; holder?: string };
+type Details = Pick<RegistrationInput, "lead" | "entries" | "guardian" | "idRead" | "partnerIdReads"> & { free?: true; holder?: string;
+  /** Where each partner's ID photo is stored, in partnersOf(entries) order; "" once deleted. */
+  partnerIdFiles?: string[] };
+/** The registering player's ID photo, and one for each partner in partnersOf(entries) order. */
+export interface IdPhotos { lead: unknown; partners?: unknown[] }
 interface Row { tournament: string; userId: string; status: string; name: string; phone: string; email: string; amount: number; paymentRef?: string; idFile?: string; payload: string; createdAt: string }
 type StoredRow = AppwriteDocument<Row>;
 type Member = Pick<AuthUser, "id" | "name" | "email">;
@@ -88,11 +94,11 @@ export function checkRegistration(input: RegistrationInput, fees: EntryFees = EN
   const price = quote(entries, fees, coupon);
   if (!price) throw NOT_READY();
   if (price.total !== input.amount) throw new HttpError(409, "PRICE_CHANGED", `The total is ${formatInr(price.total)}. Reload the page and check it before paying.`);
-  return { lead, entries, ...(guardian ? { guardian } : {}), ...(input.idRead ? { idRead: input.idRead } : {}), amount: price.total };
+  return { lead, entries, ...(guardian ? { guardian } : {}), ...(input.idRead ? { idRead: input.idRead } : {}), ...(input.partnerIdReads ? { partnerIdReads: input.partnerIdReads.slice(0, partnersOf(entries).length) } : {}), amount: price.total };
 }
 
-async function readIdPhoto(file: unknown): Promise<{ bytes: Uint8Array; type: string }> {
-  if (!(file instanceof Blob) || file.size === 0) throw new HttpError(400, "ID_REQUIRED", "Add a photo of your ID");
+async function readIdPhoto(file: unknown, whose = "your"): Promise<{ bytes: Uint8Array; type: string }> {
+  if (!(file instanceof Blob) || file.size === 0) throw new HttpError(400, "ID_REQUIRED", `Add a photo of ${whose} ID`);
   if (file.size > ID_PHOTO_MAX_BYTES) throw new HttpError(413, "MEDIA_TOO_LARGE", "The ID photo must be 4 MB or smaller");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const type = sniffImageType(bytes);
@@ -137,25 +143,30 @@ export async function quoteRegistrationCode(userId: string, typed: string) {
 export interface FreeRegistration { free: true }
 
 /** Saves the registration (unpaid) with its ID photo, and returns PayU's signed form. Only PayU's record marks it paid, unless a discount code left nothing to pay. */
-export async function startRegistration(user: Member, input: RegistrationInput, idPhoto: unknown, origin: string, given?: EntryFees): Promise<PayuCheckoutForm | FreeRegistration> {
+export async function startRegistration(user: Member, input: RegistrationInput, photos: IdPhotos, origin: string, given?: EntryFees): Promise<PayuCheckoutForm | FreeRegistration> {
   const setup = await getTournamentSetup();
   assertOpen(setup);
   if (!isS3Media()) throw NOT_READY();
   const coupon = input.coupon ? await findCode(user.id, input.coupon, setup) : null;
   const { amount, ...checked } = checkRegistration(input, given ?? setup.fees, coupon);
   const free = amount === 0;
-  const details: Details = { ...checked, ...(free ? { free } : {}) };
   if (!free) { assertPayuConfigured(); assertPayableEmail(user.email); }
-  const photo = await readIdPhoto(idPhoto);
+  const photo = await readIdPhoto(photos.lead);
+  const partners = partnersOf(checked.entries);
+  const partnerPhotos = [];
+  for (const [index, partner] of partners.entries()) partnerPhotos.push(await readIdPhoto(photos.partners?.[index], `${partner.name}’s`));
   const collection = table();
   const id = `wr2_${randomBytes(12).toString("hex")}`;
   const idFile = `tournament-ids/${id}`;
+  const partnerIdFiles = partners.map((_, index) => `${idFile}-p${index}`);
+  const details: Details = { ...checked, ...(partnerIdFiles.length ? { partnerIdFiles } : {}), ...(free ? { free } : {}) };
   // The row goes first and names the photo, so no ID photo can ever be stored without a row the cleanup job will find.
   await withTable(() => createAppwriteDocument<Row>(collection, {
     tournament: TOURNAMENT_ID, userId: user.id, status: "pending", name: details.lead.name, phone: details.lead.phone, email: user.email,
     amount: amount || 1, ...(coupon ? { paymentRef: couponTag(coupon.id) } : {}), idFile, payload: JSON.stringify(details), createdAt: new Date().toISOString(),
   } as Row, id));
   await putS3Private(idFile, photo.bytes, photo.type);
+  for (const [index, file] of partnerIdFiles.entries()) await putS3Private(file, partnerPhotos[index].bytes, partnerPhotos[index].type);
   if (free) return confirmFree(id);
   return checkoutFor(id, user, amount, details.lead.phone, origin);
 }
@@ -301,20 +312,25 @@ async function sendPaidEmail(row: StoredRow): Promise<void> {
 
 // ---- For admins ----
 
-export interface AdminRegistration extends Details { id: string; status: string; email: string; amount: number; paymentRef?: string; hasId: boolean; createdAt: string; ratingCheck: boolean }
+export interface AdminRegistration extends Details { id: string; status: string; email: string; amount: number; paymentRef?: string; hasId: boolean;
+  /** Each partner whose ID photo is stored, with what the form read off it. */
+  partnerIds: { index: number; name: string; dob: string; read: RegistrationInput["idRead"] | null }[]; createdAt: string; ratingCheck: boolean }
 
 export async function listRegistrations(): Promise<AdminRegistration[]> {
   const rows = await withTable(id => listAppwriteDocuments<Row>(id, [Query.equal("tournament", TOURNAMENT_ID)]));
   return rows.filter(row => row.status !== "cancelled").map(row => {
-    const { lead, entries, guardian } = details(row);
-    const data = { lead, entries, ...(guardian ? { guardian } : {}) };
-    return { ...data, id: row.$id, status: row.status, email: row.email, amount: amountOf(row), paymentRef: row.paymentRef || undefined, hasId: Boolean(row.idFile), createdAt: row.createdAt, ratingCheck: data.entries.some(entry => needsRatingCheck(entry, data.lead)) };
+    const { lead, entries, guardian, idRead, partnerIdFiles = [], partnerIdReads = [] } = details(row);
+    const data = { lead, entries, ...(guardian ? { guardian } : {}), ...(idRead ? { idRead } : {}) };
+    const partnerIds = partnersOf(entries).map((partner, index) => ({ index, name: partner.name, dob: partner.dob, read: partnerIdReads[index] ?? null })).filter(({ index }) => partnerIdFiles[index]);
+    return { ...data, id: row.$id, status: row.status, email: row.email, amount: amountOf(row), paymentRef: row.paymentRef || undefined, hasId: Boolean(row.idFile), partnerIds, createdAt: row.createdAt, ratingCheck: data.entries.some(entry => needsRatingCheck(entry, data.lead)) };
   }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-export async function readRegistrationId(id: string): Promise<{ bytes: ArrayBuffer; type: string } | null> {
+/** The registering player's ID photo, or with `partner` that partner's (partnersOf order). */
+export async function readRegistrationId(id: string, partner?: number): Promise<{ bytes: ArrayBuffer; type: string } | null> {
   const row = await withTable(collection => getAppwriteDocument<Row>(collection, id));
-  const bytes = row?.idFile ? await getS3Private(row.idFile) : null;
+  const file = !row ? undefined : partner === undefined ? row.idFile : details(row).partnerIdFiles?.[partner];
+  const bytes = file ? await getS3Private(file) : null;
   const type = bytes && sniffImageType(new Uint8Array(bytes));
   return bytes && type ? { bytes, type } : null;
 }
@@ -340,11 +356,14 @@ export async function purgeRegistrationIds(now = Date.now()): Promise<{ deleted:
   if (now < Date.parse(TOURNAMENT.idsDeletedAfter)) return result;
   const rows = await withTable(id => listAppwriteDocuments<Row>(id, [Query.equal("tournament", TOURNAMENT_ID)]));
   for (const row of rows) {
-    if (!row.idFile) continue;
+    const data = details(row);
+    const partnerFiles = (data.partnerIdFiles ?? []).filter(Boolean);
+    if (!row.idFile && !partnerFiles.length) continue;
     try {
-      await deleteS3PrivateStrict(row.idFile);
-      await updateAppwriteDocument<Partial<Row>>(table(), row.$id, { idFile: "" });
-      result.deleted += 1;
+      for (const file of partnerFiles) await deleteS3PrivateStrict(file);
+      if (row.idFile) await deleteS3PrivateStrict(row.idFile);
+      await updateAppwriteDocument<Partial<Row>>(table(), row.$id, { idFile: "", ...(partnerFiles.length ? { payload: JSON.stringify({ ...data, partnerIdFiles: (data.partnerIdFiles ?? []).map(() => "") }) } : {}) });
+      result.deleted += 1 + partnerFiles.length;
     } catch { result.failed += 1; }
   }
   return result;

@@ -88,6 +88,7 @@ export default async function WinterRallyPage({ searchParams }: { searchParams: 
           <li>Enter more events, pay less: {MULTI_EVENT_DISCOUNT.slice(2).map((percent, index) => `${index + 2} events ${percent}% off`).join(", ")}{MULTI_EVENT_DISCOUNT.length - 1 === 5 ? " or more" : ""}. Singles and doubles both count.</li>
           <li>Rally & Roast checks DUPR ratings before play.</li>
           <li>Every player brings their original photo ID.</li>
+          <li><strong>No refunds for backing out on the day:</strong> if you or your partner pull out on the day of the tournament, the registration fee isn’t refunded.</li>
         </ul></div>
       </section>
 

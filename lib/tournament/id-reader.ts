@@ -61,3 +61,60 @@ export function formatBirthDate(dob: string): string {
   const [year, month, day] = dob.split("-").map(Number);
   return `${day} ${MONTHS[month - 1][0].toUpperCase()}${MONTHS[month - 1].slice(1)} ${year}`;
 }
+
+/** Words on IDs that are never part of a person's name. */
+const NOT_NAME = new Set(("government of india republic income tax department permanent account number card aadhaar unique identification authority " +
+  "driving licence license union election commission elector identity voter passport male female transgender dob date birth year issue valid till " +
+  "father husband mother son daughter wife address signature holder name nationality indian place sex gender enrolment vid download help mera pehchaan " +
+  "transport form motor vehicle state govt dl no type").split(" "));
+const titleCase = (value: string) => value.toLowerCase().replace(/(^|[\s.'-])([a-z])/g, (_, before: string, letter: string) => before + letter.toUpperCase());
+
+/** The line as a name, or null: two to five words of letters, no ID wording. */
+function asName(line: string): string | null {
+  const cleaned = line.replace(/[^A-Za-z.' \-]/g, " ").replace(/\s+/g, " ").trim().replace(/^[.' -]+|[.' -]+$/g, "");
+  const words = cleaned.split(" ").filter(Boolean);
+  if (words.length < 2 || words.length > 5 || cleaned.replace(/[^A-Za-z]/g, "").length < 4) return null;
+  // OCR noise: single letters are fine as initials, but not a line made mostly of them.
+  if (words.filter(word => word.replace(/\./g, "").length === 1).length > words.length / 2) return null;
+  if (words.some(word => NOT_NAME.has(word.toLowerCase().replace(/[.']/g, "")))) return null;
+  return titleCase(cleaned);
+}
+
+// "Name", and how OCR misreads it on its own line ("Nama", "Narne", "Nane").
+const NAME_LABEL = /^(?:full\s+)?(?:name|nam[ae]|narne|nane)\s*[:.\-]?\s*(.*)$/i;
+const OTHER_NAME_LABEL = /(father|husband|mother|guardian|s\/o|d\/o|w\/o|c\/o)/i;
+
+/**
+ * The holder's name on an ID, in Title Case, or null. A "Name" label first (PAN, driving licence, voter ID, passport:
+ * the name on its line or the next), skipping a father's or husband's name; else the line just above the date of
+ * birth (Aadhaar); else the first line under the PAN heading.
+ */
+export function findName(text: string): string | null {
+  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
+    if (OTHER_NAME_LABEL.test(line)) continue;
+    const label = line.match(NAME_LABEL) ?? line.match(/(?:^|\/\s*)(?:elector'?s\s+)?name\s*[:.\-]\s*(.+)$/i);
+    if (!label) continue;
+    const name = asName(label[1] ?? "") ?? (label[1]?.trim() ? null : asName(lines[index + 1] ?? ""));
+    if (name) return name;
+  }
+  // Above the date of birth, the nearest name that isn't under a father's or husband's label (PAN puts the father there).
+  for (let index = 1; index < lines.length; index++) {
+    if (!BIRTH_LABEL.test(lines[index]) && !YEAR_LABEL.test(lines[index])) continue;
+    for (let above = index - 1; above >= Math.max(0, index - 5); above--) {
+      if (OTHER_NAME_LABEL.test(lines[above]) || OTHER_NAME_LABEL.test(lines[above - 1] ?? "")) continue;
+      const name = asName(lines[above]);
+      if (name) return name;
+    }
+  }
+  const heading = lines.findIndex(line => /income\s*tax|govt\.?\s*of\s*india|government\s*of\s*india/i.test(line));
+  for (const line of heading >= 0 ? lines.slice(heading + 1, heading + 3) : []) { const name = asName(line); if (name) return name; }
+  return null;
+}
+
+/** Names that are the same person: case, spaces, dots and word order aside. */
+export function sameName(a: string, b: string): boolean {
+  const words = (value: string) => value.toLowerCase().replace(/[^a-z ]/g, " ").split(/\s+/).filter(Boolean).sort().join(" ");
+  return words(a) === words(b);
+}

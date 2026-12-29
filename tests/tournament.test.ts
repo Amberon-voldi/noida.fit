@@ -64,7 +64,8 @@ const problem = (id: string, lead: Player, other?: Player) => entryProblem(categ
 const input = (change: Partial<RegistrationInput> = {}): RegistrationInput => ({ lead: player(), entries: [{ category: "50-wd", partner: partner() }], amount: 2_400_00, consent: true, ...change });
 const code = (expected: string) => (error: unknown) => (error as { code?: string }).code === expected;
 const paid = (result: Awaited<ReturnType<typeof service.startRegistration>>) => { assert.ok("fields" in result, "goes to PayU"); return result; };
-const start = async (value = input(), photo: unknown = JPEG) => paid(await service.startRegistration(member, value, photo, "https://noida.fit", fees));
+const photos = (lead: unknown = JPEG) => ({ lead, partners: Array(6).fill(JPEG) });
+const start = async (value = input(), photo: unknown = JPEG) => paid(await service.startRegistration(member, value, photos(photo), "https://noida.fit", fees));
 const onlyRow = () => [...rows].find(([key]) => key.startsWith("entries/"))![1];
 
 test("25 categories: Saturday has singles for both, men’s, women’s and Mixed Doubles, no Gender Neutral; 40+ is singles and Mixed", () => {
@@ -175,7 +176,7 @@ test("a registration is saved unpaid with a private ID photo, then PayU's own re
   assert.equal(form.fields.amount, "2400.00");
   assert.match(id, /^wr2_[a-f0-9]{24}$/);
   assert.equal(onlyRow().status, "pending");
-  assert.deepEqual([...objects.keys()], [`private/tournament-ids/${id}`]);
+  assert.deepEqual([...objects.keys()], [`private/tournament-ids/${id}`, `private/tournament-ids/${id}-p0`], "the player’s ID and the partner’s");
   const { txnid } = form.fields;
   transactions.set(txnid, { status: "success", unmappedstatus: "captured", mihpayid: "77", amt: "2400.00", udf1: id, udf2: "asha", udf5: "v2" });
   assert.deepEqual(await payments.settlePayuTransaction(txnid), { outcome: "paid", eventId: id });
@@ -215,7 +216,7 @@ test("the server refuses a changed price, ineligible players, bad IDs and missin
 
 test("with the shipped fees unset nobody can register", { skip: Boolean(ENTRY_FEES.singles && ENTRY_FEES.doubles) }, async () => {
   assert.equal(await service.isRegistrationReady(), false);
-  await assert.rejects(service.startRegistration(member, input(), JPEG, "https://noida.fit"), code("TOURNAMENT_NOT_CONFIGURED"));
+  await assert.rejects(service.startRegistration(member, input(), photos(), "https://noida.fit"), code("TOURNAMENT_NOT_CONFIGURED"));
 });
 
 test("only the owner can resume a payment, and only with a saved ID photo", async () => {
@@ -235,9 +236,26 @@ test("the CSV neutralises formulas, and ID photos are deleted a week after the e
   assert.deepEqual(await service.purgeRegistrationIds(later), { deleted: 0, failed: 1 });
   assert.equal(onlyRow().idFile, `tournament-ids/${fields.udf1}`);
   failDeletes = false;
-  assert.deepEqual(await service.purgeRegistrationIds(later), { deleted: 1, failed: 0 });
+  assert.deepEqual(await service.purgeRegistrationIds(later), { deleted: 2, failed: 0 }, "the player’s and the partner’s");
   assert.equal(objects.size, 0);
   assert.equal(await service.readRegistrationId(fields.udf1), null);
+  assert.equal(await service.readRegistrationId(fields.udf1, 0), null);
+  assert.deepEqual((await service.listRegistrations())[0].partnerIds, []);
+});
+
+test("every partner sends an ID photo, once however many events they play, and admins can open each", async () => {
+  const kim = partner({ name: "Kim L", phone: "9876543212", dob: "1960-03-03" });
+  const two = input({ entries: [{ category: "50-wd", partner: partner() }, { category: "open-b", partner: partner() }, { category: "100-xd", partner: kim }], amount: 7_200_00 * 85 / 100,
+    partnerIdReads: [{ dob: "1970-05-01", year: 1970 }, null] });
+  await assert.rejects(service.startRegistration(member, two, { lead: JPEG, partners: [JPEG] }, "https://noida.fit", fees), (error: { code: string; message: string }) => error.code === "ID_REQUIRED" && /Kim L’s ID/.test(error.message));
+  assert.equal(rows.size + objects.size, 0, "nothing saved without every photo");
+  const png = new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])]);
+  const { fields } = paid(await service.startRegistration(member, two, { lead: JPEG, partners: [JPEG, png] }, "https://noida.fit", fees));
+  assert.equal(objects.size, 3, "Meera once, Kim once");
+  assert.equal((await service.readRegistrationId(fields.udf1, 1))?.type, "image/png");
+  assert.equal(await service.readRegistrationId(fields.udf1, 2), null);
+  const [row] = await service.listRegistrations();
+  assert.deepEqual(row.partnerIds.map(item => [item.index, item.name, item.read]), [[0, "Meera S", { dob: "1970-05-01", year: 1970 }], [1, "Kim L", null]]);
 });
 
 test("PayU's form is signed over the registration ID", async () => {
@@ -263,7 +281,7 @@ async function addEvent(codes: { code: string; kind: "percent" | "flat"; value: 
   rows.set(EVENT, { ...columns, organizerUserId: "venue", $id: "winter-rally-2", $updatedAt: "v1", payload: JSON.stringify(record) });
   for (const [collection, slug] of [["communities", "rr"], ["places", "rally-roast-sector-141"], ["activities", "pb"]]) rows.set(`${collection}/${slug}`, { $id: slug, slug, status: "published", payload: "{}" });
 }
-const register = (value: RegistrationInput, who = member) => service.startRegistration(who, value, JPEG, "https://noida.fit");
+const register = (value: RegistrationInput, who = member) => service.startRegistration(who, value, photos(), "https://noida.fit");
 async function pay(form: Awaited<ReturnType<typeof register>>, who = member.id, mihpayid = "9") {
   const { txnid, udf1, amount } = paid(form).fields;
   transactions.set(txnid, { status: "success", mihpayid, amt: amount, udf1, udf2: who, udf5: "v2" });

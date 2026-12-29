@@ -25,3 +25,22 @@ test("without a label the earliest plausible date wins; none at all is null", ()
 });
 
 test("formats for people", () => assert.equal(formatBirthDate("1970-05-01"), "1 May 1970"));
+
+test("reads the holder's name, not a father's or the card's wording", async () => {
+  const { findName, sameName } = await import("../lib/tournament/id-reader");
+  const cases: Array<[string, string | null]> = [
+    ["GOVERNMENT OF INDIA\nAsha Kumari\nजन्म तिथि/DOB: 01/05/1970\nFemale / महिला\n1234 5678 9012", "Asha Kumari"],
+    ["INCOME TAX DEPARTMENT\nName\nMEERA SHAH\nFather's Name\nRAJESH SHAH\nDate of Birth\n23/05/1966", "Meera Shah"],
+    ["INCOME TAX DEPARTMENT GOVT. OF INDIA\nASHA KUMARI\nRAJESH KUMAR\n14/08/1962\nABCDE1234F", "Asha Kumari"],
+    ["DRIVING LICENCE\nName: ANIL VERMA\nS/O : RAM VERMA\nDOB : 09-01-1977", "Anil Verma"],
+    ["ELECTION COMMISSION OF INDIA\nElector's Name : Ravi Kumar Singh\nFather's Name : Mohan Singh", "Ravi Kumar Singh"],
+    ["Ravi Kumar\nYear of Birth : 1972\nMale", "Ravi Kumar"],
+    // The "Name" label misread, or not read at all: never the father's name under its own label.
+    ["INCOME TAX DEPARTMENT\nNama\nMEERA SHAH\nFather's Name\nRAJESH SHAH\nDate of Birth\n23/05/1966", "Meera Shah"],
+    ["INCOME TAX DEPARTMENT\nMEERA SHAH\nFathers Nme\nRAJESH SHAH\nDate of Birth\n23/05/1966", "Meera Shah"],
+    ["noise ~~ 12\n= o\nsi R", null],
+  ];
+  for (const [text, name] of cases) assert.equal(findName(text), name, text.split("\n")[0]);
+  assert.ok(sameName("ASHA  KUMARI", "Kumari, Asha"));
+  assert.ok(!sameName("Asha Kumari", "Asha Kapoor"));
+});

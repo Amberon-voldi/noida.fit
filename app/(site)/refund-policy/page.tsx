@@ -50,6 +50,7 @@ export default function RefundPolicyPage() {
               <li>Requests submitted close to the event date, after the event has started, or after it has concluded may be declined where permitted by the applicable terms and law.</li>
               <li>Certain bookings may be non-refundable if this condition was clearly disclosed before purchase and is legally permissible.</li>
               <li>Customers should not assume that a booking has been cancelled until confirmation is provided.</li>
+              <li><strong className="text-white">Winter Rally 2.0 (9–10 January 2027):</strong> there is no refund of the registration amount for a player or partner who backs out on the day of the tournament.</li>
             </ul>
           </section>
 
