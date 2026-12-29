@@ -18,13 +18,13 @@ function toPlayer(draft: PlayerDraft): Player | null {
   return parsed.success ? parsed.data : null;
 }
 /** What is still missing from a player, in words, or null. */
-function missing(draft: PlayerDraft, who: string): string | null {
+function missing(draft: PlayerDraft, who: string, gender = true): string | null {
   if (draft.name.trim().length < 2) return `Add ${who} full name`;
   if (draft.phone.replace(/\D/g, "").length < 10) return `Add ${who} 10-digit mobile number`;
   if (!draft.dob) return `Add ${who} date of birth`;
-  if (!draft.gender) return `Choose ${who} gender`;
+  if (gender && !draft.gender) return `Choose ${who} gender`;
   if (!draft.bbq) return `Choose veg or non-veg BBQ for ${who === "your" ? "yourself" : draft.name.trim()}`;
-  return toPlayer(draft) ? null : `Check ${who} details`;
+  return !gender || toPlayer(draft) ? null : `Check ${who} details`;
 }
 
 /** Phone photos are often over the upload limit: redraw at a readable size. This also drops the photo's location data. */
@@ -50,13 +50,14 @@ const GENDERS = [["male", "Male"], ["female", "Female"], ["other", "Other"]] as 
 const BBQS = [["veg", "Veg"], ["non-veg", "Non-veg"]] as const;
 
 /** Name, number, birth date, gender and BBQ; the DUPR rating only when a rated event needs it. */
+/** `own`: the member, whose gender is asked with the events it filters. */
 function PlayerFields({ value, onChange, own = false, rated = false }: { value: PlayerDraft; onChange: (value: PlayerDraft) => void; own?: boolean; rated?: boolean }) {
   const set = (change: Partial<PlayerDraft>) => onChange({ ...value, ...change });
   return <div className="wr-fields">
     <label className="wr-field">Full name, as on the ID<input required minLength={2} maxLength={60} autoComplete={own ? "name" : "off"} autoCapitalize="words" value={value.name} onChange={event => set({ name: event.target.value })} /></label>
     <label className="wr-field wr-half">Mobile number<input required type="tel" inputMode="tel" minLength={10} maxLength={16} autoComplete={own ? "tel-national" : "off"} value={value.phone} onChange={event => set({ phone: event.target.value })} /></label>
     <label className="wr-field wr-half">Date of birth<input required type="date" min="1920-01-01" max="2026-12-31" value={value.dob} onChange={event => set({ dob: event.target.value })} /></label>
-    <Choice label="Gender" value={value.gender} options={GENDERS} onChange={gender => set({ gender })} />
+    {!own && <Choice label="Gender" value={value.gender} options={GENDERS} onChange={gender => set({ gender })} />}
     <Choice label="Unlimited BBQ, included" value={value.bbq} options={BBQS} onChange={bbq => set({ bbq })} />
     {rated && <label className="wr-field">DUPR doubles rating (optional)<input type="number" inputMode="decimal" min={1} max={8} step={.001} value={value.rating} onChange={event => set({ rating: event.target.value })} /><small>Leave empty if there’s none yet. The venue checks it.</small></label>}
   </div>;
@@ -66,7 +67,7 @@ const DAYS = [{ day: 1, short: "Sat 9 Jan", title: "Age groups" }, { day: 2, sho
 const STEPS = ["You", "Events", "Partners", "Pay"] as const;
 
 /** Only the events that fit, a day at a time. */
-function EventPicker({ lead, chosen, onToggle }: { lead: PlayerDraft; chosen: ReadonlySet<string>; onToggle: (id: string, on: boolean) => void }) {
+function EventPicker({ lead, chosen, onToggle, onGender }: { lead: PlayerDraft; chosen: ReadonlySet<string>; onToggle: (id: string, on: boolean) => void; onGender: (gender: Gender) => void }) {
   const [day, setDay] = useState<1 | 2>(1);
   const [showAll, setShowAll] = useState(false);
   const known = leadSoFar(lead);
@@ -75,7 +76,11 @@ function EventPicker({ lead, chosen, onToggle }: { lead: PlayerDraft; chosen: Re
   const hidden = today.filter(category => !fits(category) && !chosen.has(category.id));
   const shown = showAll ? today : today.filter(category => !hidden.includes(category));
   const groups = [...new Set(shown.map(category => category.group))];
-  return <div>
+  const who = known.gender === "female" ? "women" : known.gender === "male" ? "men" : known.gender ? "you" : null;
+  return <div className="wr-step">
+    <Choice label="You’re playing as" value={lead.gender} options={GENDERS} onChange={onGender} />
+    {who && <p className="wr-hint">Showing events open to {who}{known.dob ? ` aged ${ageOn(known.dob, TOURNAMENT.days[1])}` : ""}{known.gender === "other" ? ": Gender Neutral Doubles and the Sunday open events" : ""}.</p>}
+    {!who ? <p className="wr-hint">Choose your gender to see the events you can enter.</p> : <>
     <div className="wr-tabs" role="group" aria-label="Day">{DAYS.map(item => {
       const picked = CATEGORIES.filter(category => category.day === item.day && chosen.has(category.id)).length;
       return <button key={item.day} type="button" aria-pressed={day === item.day} onClick={() => { setDay(item.day); setShowAll(false); }}><strong>{item.short}</strong><span>{picked ? `${item.title} · ${picked} picked` : item.title}</span></button>;
@@ -95,6 +100,7 @@ function EventPicker({ lead, chosen, onToggle }: { lead: PlayerDraft; chosen: Re
       {!groups.length && <p>No events on this day fit you.</p>}
     </div>
     {hidden.length > 0 && <p className="wr-hint">{showAll ? "Greyed-out events don’t fit your age or gender." : `${hidden.length} more ${hidden.length === 1 ? "event doesn’t" : "events don’t"} fit you${known.dob ? ` (you’re ${ageOn(known.dob, TOURNAMENT.days[day])} on ${DAYS[day - 1].short})` : ""}.`} <button type="button" className="wr-link wr-inline" onClick={() => setShowAll(!showAll)}>{showAll ? "Hide them" : "Show why"}</button></p>}
+    </>}
   </div>;
 }
 
@@ -164,9 +170,11 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
   function stepProblem(name: (typeof STEPS)[number]): string | null {
     if (name === "You") {
       if (!photo) return "Add a photo of your ID";
-      return missing(lead, "your");
+      return missing(lead, "your", false);
     }
     if (name === "Events") {
+      if (!lead.gender) return "Choose your gender";
+      if (!toPlayer(lead)) return "Check your details";
       if (!chosen.length) return "Pick at least one event";
       const own = chosen.find(category => leadProblem(category, leadSoFar(lead)));
       if (own) return `${own.group} ${own.name}: ${leadProblem(own, leadSoFar(lead))}`;
@@ -242,7 +250,11 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
     {current === "Events" && <div className="wr-step">
       <h3 className="wr-step-title">Pick your events</h3>
       <p className="wr-hint wr-lead">{formatInr(PER_PERSON_FEE)} a person per event, BBQ included. More events, more off: 2 → 5%, 3 → 10%, 4 → 15%, 5+ → 20%.</p>
-      <EventPicker lead={lead} chosen={new Set(chosenIds)} onToggle={toggle} />
+      <EventPicker lead={lead} chosen={new Set(chosenIds)} onToggle={toggle} onGender={gender => {
+        setLead(value => ({ ...value, gender })); setError(null);
+        // Events for the other gender come off; the list below now hides them.
+        setChosenIds(list => list.filter(id => { const category = categoryById(id); return !category?.gender || category.gender === gender; }));
+      }} />
       {rated && <div className="wr-step-extra"><label className="wr-field">Your DUPR doubles rating (optional)<input type="number" inputMode="decimal" min={1} max={8} step={.001} value={lead.rating} onChange={event => setLead({ ...lead, rating: event.target.value })} /><small>For the Open + DUPR events. Leave empty if there’s none; the venue checks it.</small></label></div>}
     </div>}
 
