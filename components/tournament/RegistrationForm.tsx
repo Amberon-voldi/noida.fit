@@ -278,16 +278,15 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
     <div ref={top} className="wr-steps" aria-label={`Step ${step + 1} of ${steps.length}: ${current}`}>{steps.map((item, index) => <span key={item} data-state={index < step ? "done" : index === step ? "now" : undefined}><b>{index < step ? <Check size={14} strokeWidth={3.5} aria-hidden="true" /> : index + 1}</b>{item}</span>)}</div>
 
     {current === "You" && <div className="wr-step">
-      <h3 className="wr-step-title">Start with your ID</h3>
+      <header className="wr-step-head"><h3 className="wr-step-title">Your details</h3><p>Add a photo ID; we fill in the rest.</p></header>
       <IdPhotoField photo={photo} label="Photo of your ID" onChoose={choosePhoto} />
       <IdCheck scan={scan} typedDob={lead.dob} known={leadSoFar(lead)} chosen={[]} onUseDob={dob => setLead(value => ({ ...value, dob }))} />
-      <p className="wr-hint">Any photo ID with your name and date of birth. On Aadhaar, cover the first 8 digits. Only admins see it; we delete it after 17 January.</p>
+      <p className="wr-hint">On Aadhaar, cover the first 8 digits. Only admins see it; deleted after 17 Jan.</p>
       <PlayerFields own value={lead} onChange={setLead} />
     </div>}
 
     {current === "Events" && <div className="wr-step">
-      <h3 className="wr-step-title">Pick your events</h3>
-      <p className="wr-hint wr-lead">{formatInr(PER_PERSON_FEE)} a person per event, BBQ included. More events, more off: 2 → 10%, 3 → 15%, 4 → 20%, 5+ → 25%.</p>
+      <header className="wr-step-head"><h3 className="wr-step-title">Pick events</h3><p>{formatInr(PER_PERSON_FEE)} each, BBQ included. Up to 25% off.</p></header>
       <EventPicker lead={lead} chosen={new Set(chosenIds)} onToggle={toggle} onGender={gender => {
         setLead(value => ({ ...value, gender })); setError(null);
         // Events for the other gender come off; the list below now hides them.
@@ -297,8 +296,7 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
     </div>}
 
     {current === "Partners" && <div className="wr-step">
-      <h3 className="wr-step-title">Your partners</h3>
-      <p className="wr-hint wr-lead">You pay for your partner too: {formatInr(PER_PERSON_FEE)} each. Add each partner’s ID photo and details once, then pick them again for other events.</p>
+      <header className="wr-step-head"><h3 className="wr-step-title">Partners</h3><p>One per event, with their ID. {formatInr(PER_PERSON_FEE)} each.</p></header>
       {doubles.map(category => {
         const index = pick[category.id], draft = partnerOf(category);
         const ready = draft && toPlayer(draft);
@@ -333,7 +331,7 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
     </div>}
 
     {current === "Pay" && <div className="wr-step">
-      <h3 className="wr-step-title">Check and pay</h3>
+      <header className="wr-step-head"><h3 className="wr-step-title">Review &amp; pay</h3><p>Check everything, then pay.</p></header>
       <ul className="wr-summary">{chosen.map(category => <li key={category.id}><strong>{category.group} {category.name}</strong><span>{category.day === 1 ? "Sat 9 Jan" : "Sun 10 Jan"}{category.format === "doubles" && partnerOf(category) ? ` · with ${partnerOf(category)!.name.trim()}` : ""}</span></li>)}</ul>
       {guarded && <div><p className="wr-field">Parent or guardian <small>A player is under 18.</small></p><div className="wr-fields">
         <label className="wr-field wr-half">Full name<input minLength={2} maxLength={60} value={guardian.name} onChange={event => setGuardian({ ...guardian, name: event.target.value })} /></label>
@@ -349,7 +347,7 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
         {coupon && price.codeDiscount > 0 && <div><span>Code {coupon.code}</span><span>−{formatInr(price.codeDiscount)}</span></div>}
         <div className="wr-sum"><span>Total</span><span>{formatInr(price.total)}</span></div>
       </div>}
-      <p className="wr-hint"><strong>No refunds for backing out on the day:</strong> if you or a partner pull out on the day of the tournament, the registration fee isn’t refunded.</p>
+      <p className="wr-hint"><strong>No refund</strong> if you or a partner back out on the day of the tournament.</p>
       <label className="wr-check"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /><span>I agree to {TOURNAMENT.venue} and noida.fit using these details and my ID to check eligibility and run the tournament, and my partners agreed. I understand there’s no refund for backing out on the day{guarded ? "; I am, or have permission from, the guardian above" : ""}. <a href="/privacy" target="_blank" className="underline">Privacy</a> · <a href="/refund-policy" target="_blank" className="underline">Refunds</a></span></label>
     </div>}
 
