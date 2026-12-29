@@ -67,12 +67,17 @@ const paid = (result: Awaited<ReturnType<typeof service.startRegistration>>) => 
 const start = async (value = input(), photo: unknown = JPEG) => paid(await service.startRegistration(member, value, photo, "https://noida.fit", fees));
 const onlyRow = () => [...rows].find(([key]) => key.startsWith("entries/"))![1];
 
-test("20 categories: 40+ is Mixed Doubles only, any gender; 55+ matches 50+; each with its own ID", () => {
-  assert.equal(CATEGORIES.length, 20);
-  assert.equal(new Set(CATEGORIES.map(category => category.id)).size, 20);
+test("25 categories: Saturday has singles for both, men’s, women’s and Mixed Doubles, no Gender Neutral; 40+ is singles and Mixed", () => {
+  assert.equal(CATEGORIES.length, 25);
+  assert.equal(new Set(CATEGORIES.map(category => category.id)).size, 25);
   assert.deepEqual([...new Set(CATEGORIES.filter(category => category.day === 1).map(category => category.group))], ["40+", "50+", "55+", "60+", "100+ split age"]);
-  assert.deepEqual(CATEGORIES.filter(category => category.group === "40+").map(category => category.name), ["Mixed Doubles"]);
   const names = (group: string) => CATEGORIES.filter(category => category.group === group).map(category => category.name);
+  assert.deepEqual(CATEGORIES.filter(category => category.group === "40+").map(category => category.name), ["Men’s Singles", "Women’s Singles", "Mixed Doubles"]);
+  assert.ok(CATEGORIES.filter(category => category.day === 1).every(category => !/Gender Neutral/.test(category.name)));
+  assert.deepEqual(names("60+"), ["Men’s Singles", "Women’s Singles", "Men’s Doubles", "Women’s Doubles", "Mixed Doubles"]);
+  assert.deepEqual(names("100+ split age"), ["Men’s Doubles", "Women’s Doubles", "Mixed Doubles"]);
+  // A woman of 43 sees Women’s Singles and Mixed Doubles in 40+.
+  assert.deepEqual(CATEGORIES.filter(category => category.group === "40+" && !leadProblem(category, { dob: "1983-06-01", gender: "female" })).map(category => category.name), ["Women’s Singles", "Mixed Doubles"]);
   assert.deepEqual(names("55+"), names("50+"));
   const man = player({ name: "Ravi M", dob: "1984-06-01", gender: "male" }), woman = partner({ dob: "1985-02-01", gender: "female" });
   assert.equal(problem("40-xd", man, woman), null);
@@ -138,8 +143,8 @@ test("age, gender and split-age rules use the age on the day", () => {
   assert.match(problem("50-ms", player())!, /men only/);
   assert.match(problem("50-wd", player())!, /partner/);
   assert.match(problem("50-wd", player(), player())!, /someone else/);
-  assert.equal(problem("100-nd", player({ dob: "1967-01-01" }), partner({ dob: "1987-01-01" })), null);
-  assert.match(problem("100-nd", player({ dob: "1967-01-01" }), partner({ dob: "1987-02-01" }))!, /add up to 100/);
+  assert.equal(problem("100-xd", player({ dob: "1967-01-01" }), partner({ dob: "1987-01-01" })), null);
+  assert.match(problem("100-xd", player({ dob: "1967-01-01" }), partner({ dob: "1987-02-01" }))!, /add up to 100/);
   assert.equal(problem("junior", player(), partner({ dob: "2017-01-10" })), null, "10 on day 2");
   assert.match(problem("junior", player(), partner({ dob: "2017-01-11" }))!, /10 to 16/);
 });

@@ -51,13 +51,14 @@ const BBQS = [["veg", "Veg"], ["non-veg", "Non-veg"]] as const;
 
 /** Name, number, birth date, gender and BBQ; the DUPR rating only when a rated event needs it. */
 /** `own`: the member, whose gender is asked with the events it filters. */
-function PlayerFields({ value, onChange, own = false, rated = false }: { value: PlayerDraft; onChange: (value: PlayerDraft) => void; own?: boolean; rated?: boolean }) {
+/** `only`: the event is for one gender, so that is the only one offered. */
+function PlayerFields({ value, onChange, own = false, rated = false, only }: { value: PlayerDraft; onChange: (value: PlayerDraft) => void; own?: boolean; rated?: boolean; only?: "male" | "female" }) {
   const set = (change: Partial<PlayerDraft>) => onChange({ ...value, ...change });
   return <div className="wr-fields">
     <label className="wr-field">Full name, as on the ID<input required minLength={2} maxLength={60} autoComplete={own ? "name" : "off"} autoCapitalize="words" value={value.name} onChange={event => set({ name: event.target.value })} /></label>
     <label className="wr-field wr-half">Mobile number<input required type="tel" inputMode="tel" minLength={10} maxLength={16} autoComplete={own ? "tel-national" : "off"} value={value.phone} onChange={event => set({ phone: event.target.value })} /></label>
     <label className="wr-field wr-half">Date of birth<input required type="date" min="1920-01-01" max="2026-12-31" value={value.dob} onChange={event => set({ dob: event.target.value })} /></label>
-    {!own && <Choice label="Gender" value={value.gender} options={GENDERS} onChange={gender => set({ gender })} />}
+    {!own && <Choice label="Gender" value={value.gender} options={only ? GENDERS.filter(([key]) => key === only) : GENDERS} onChange={gender => set({ gender })} />}
     <Choice label="Unlimited BBQ, included" value={value.bbq} options={BBQS} onChange={bbq => set({ bbq })} />
     {rated && <label className="wr-field">DUPR doubles rating (optional)<input type="number" inputMode="decimal" min={1} max={8} step={.001} value={value.rating} onChange={event => set({ rating: event.target.value })} /><small>Leave empty if there’s none yet. The venue checks it.</small></label>}
   </div>;
@@ -79,7 +80,7 @@ function EventPicker({ lead, chosen, onToggle, onGender }: { lead: PlayerDraft; 
   const who = known.gender === "female" ? "women" : known.gender === "male" ? "men" : known.gender ? "you" : null;
   return <div className="wr-step">
     <Choice label="You’re playing as" value={lead.gender} options={GENDERS} onChange={onGender} />
-    {who && <p className="wr-hint">Showing events open to {who}{known.dob ? ` aged ${ageOn(known.dob, TOURNAMENT.days[1])}` : ""}{known.gender === "other" ? ": the Gender Neutral Doubles events" : ""}.</p>}
+    {who && <p className="wr-hint">Showing events open to {who}{known.dob ? ` aged ${ageOn(known.dob, TOURNAMENT.days[1])}` : ""}{known.gender === "other" ? ": Mixed Doubles and the Sunday events" : ""}.</p>}
     {!who ? <p className="wr-hint">Choose your gender to see the events you can enter.</p> : <>
     <div className="wr-tabs" role="group" aria-label="Day">{DAYS.map(item => {
       const picked = CATEGORIES.filter(category => category.day === item.day && chosen.has(category.id)).length;
@@ -157,11 +158,11 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
   function toggle(id: string, on: boolean) {
     setChosenIds(list => on ? [...list, id] : list.filter(item => item !== id));
     if (on && categoryById(id)?.format === "doubles" && pick[id] === undefined && partners.length === 0) {
-      setPartners([blank()]); setPick(map => ({ ...map, [id]: 0 })); setEditing(0);
+      setPartners([{ ...blank(), gender: categoryById(id)?.gender ?? "" }]); setPick(map => ({ ...map, [id]: 0 })); setEditing(0);
     }
   }
   function newPartner(categoryId: string) {
-    setPartners(list => [...list, blank()]);
+    setPartners(list => [...list, { ...blank(), gender: categoryById(categoryId)?.gender ?? "" }]);
     setPick(map => ({ ...map, [categoryId]: partners.length }));
     setEditing(partners.length);
   }
@@ -270,10 +271,10 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
           <h4>{category.group} {category.name}</h4>
           <p className="wr-hint">{category.rule}</p>
           <div className="wr-reuse" role="group" aria-label={`Partner for ${category.group} ${category.name}`}>
-            {partners.map((person, at) => person.name.trim().length >= 2 && <button key={at} type="button" aria-pressed={index === at} onClick={() => { setPick(map => ({ ...map, [category.id]: at })); setEditing(toPlayer(person) ? null : at); }}>{index === at && <Check size={16} strokeWidth={3} aria-hidden="true" />}{person.name.trim()}</button>)}
+            {partners.map((person, at) => person.name.trim().length >= 2 && (!category.gender || !person.gender || person.gender === category.gender) && <button key={at} type="button" aria-pressed={index === at} onClick={() => { setPick(map => ({ ...map, [category.id]: at })); setEditing(toPlayer(person) ? null : at); }}>{index === at && <Check size={16} strokeWidth={3} aria-hidden="true" />}{person.name.trim()}</button>)}
             <button type="button" className="wr-new" onClick={() => newPartner(category.id)}><Plus size={16} aria-hidden="true" /> New partner</button>
           </div>
-          {open ? <PlayerFields value={draft} rated={Boolean(category.rating)} onChange={value => setPartners(list => list.map((person, at) => at === index ? value : person))} />
+          {open ? <PlayerFields value={draft} rated={Boolean(category.rating)} only={category.gender} onChange={value => setPartners(list => list.map((person, at) => at === index ? value : person))} />
             : ready && <p className="wr-picked">{ready.name}, {ready.bbq === "veg" ? "veg" : "non-veg"} BBQ · <button type="button" className="wr-link wr-inline" onClick={() => setEditing(index)}>Edit</button></p>}
           {pair && <p className="wr-problem" role="alert">Not eligible together: {pair}</p>}
         </div>;

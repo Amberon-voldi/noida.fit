@@ -53,23 +53,32 @@ export interface Category {
   rating?: "beginner-intermediate" | "intermediate-advanced" | "beginners" | "intermediate";
 }
 
-function ageGroup(age: 50 | 55 | 60, kinds: ("ms" | "md" | "wd" | "nd")[]): Category[] {
-  const names = { ms: "Men’s Singles", md: "Men’s Doubles", wd: "Women’s Doubles", nd: "Gender Neutral Doubles" };
-  return kinds.map(kind => ({
-    id: `${age}-${kind}`, day: 1, group: `${age}+`, name: names[kind], format: kind === "ms" ? "singles" : "doubles", minAge: age,
-    rule: kind === "ms" ? `${age} or older` : `Both players ${age} or older`,
-    ...(kind === "ms" || kind === "md" ? { gender: "male" as const } : kind === "wd" ? { gender: "female" as const } : {}),
-  }));
+type Kind = "ms" | "ws" | "md" | "wd" | "xd";
+const KIND_NAME: Record<Kind, string> = { ms: "Men’s Singles", ws: "Women’s Singles", md: "Men’s Doubles", wd: "Women’s Doubles", xd: "Mixed Doubles" };
+const KIND_GENDER: Partial<Record<Kind, "male" | "female">> = { ms: "male", md: "male", ws: "female", wd: "female" };
+
+/** Saturday's open age groups. Mixed Doubles has no gender rule: any two players. */
+function ageGroup(age: 40 | 50 | 55 | 60, kinds: Kind[]): Category[] {
+  return kinds.map(kind => {
+    const singles = kind === "ms" || kind === "ws";
+    return {
+      id: `${age}-${kind}`, day: 1, group: `${age}+`, name: KIND_NAME[kind], format: singles ? "singles" : "doubles", minAge: age,
+      rule: singles ? `${age} or older` : kind === "xd" ? `Both players ${age} or older, any gender` : `Both players ${age} or older`,
+      ...(KIND_GENDER[kind] ? { gender: KIND_GENDER[kind] } : {}),
+    };
+  });
 }
+const splitAge = (kind: "md" | "wd" | "xd"): Category => ({
+  id: `100-${kind}`, day: 1, group: "100+ split age", name: KIND_NAME[kind], format: "doubles", minCombinedAge: 100,
+  rule: kind === "xd" ? "Ages add up to 100 or more, any gender" : "Ages add up to 100 or more", ...(KIND_GENDER[kind] ? { gender: KIND_GENDER[kind] } : {}),
+});
 
 export const CATEGORIES: readonly Category[] = [
-  { id: "40-xd", day: 1, group: "40+", name: "Mixed Doubles", format: "doubles", minAge: 40, rule: "Both players 40 or older, any gender" },
-  ...ageGroup(50, ["ms", "md", "wd", "nd"]),
-  ...ageGroup(55, ["ms", "md", "wd", "nd"]),
-  ...ageGroup(60, ["ms", "md", "wd", "nd"]),
-  { id: "100-md", day: 1, group: "100+ split age", name: "Men’s Doubles", format: "doubles", gender: "male", minCombinedAge: 100, rule: "Ages add up to 100 or more" },
-  { id: "100-nd", day: 1, group: "100+ split age", name: "Gender Neutral Doubles", format: "doubles", minCombinedAge: 100, rule: "Ages add up to 100 or more" },
-  { id: "100-wd", day: 1, group: "100+ split age", name: "Women’s Doubles", format: "doubles", gender: "female", minCombinedAge: 100, rule: "Ages add up to 100 or more" },
+  ...ageGroup(40, ["ms", "ws", "xd"]),
+  ...ageGroup(50, ["ms", "ws", "md", "wd", "xd"]),
+  ...ageGroup(55, ["ms", "ws", "md", "wd", "xd"]),
+  ...ageGroup(60, ["ms", "ws", "md", "wd", "xd"]),
+  splitAge("md"), splitAge("wd"), splitAge("xd"),
   { id: "open-bi", day: 2, group: "Gender Neutral Doubles", name: "Beginner + Intermediate", format: "doubles", rating: "beginner-intermediate", rule: "Beginner under 3.2, Intermediate under 4.2" },
   { id: "open-ia", day: 2, group: "Gender Neutral Doubles", name: "Intermediate + Advanced", format: "doubles", rating: "intermediate-advanced", rule: "Intermediate under 4.2, Advanced under 4.5" },
   { id: "open-b", day: 2, group: "Gender Neutral Doubles", name: "Beginners", format: "doubles", rating: "beginners", rule: "Average rating 3.6 or lower" },
