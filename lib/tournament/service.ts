@@ -233,18 +233,6 @@ async function markPaid(row: StoredRow, paymentRef: string): Promise<void> {
   try { after(send); } catch { void send(); }
 }
 
-/** What each member has paid for their paid registrations, with the first one's player: who can play for a refund, and how much. */
-export async function paidMembers(userId?: string): Promise<Map<string, { amount: number; name: string; phone: string }>> {
-  const rows = await withTable(id => listAppwriteDocuments<Row>(id, [Query.equal(userId ? "userId" : "tournament", userId ?? TOURNAMENT_ID)]));
-  const found = new Map<string, { amount: number; name: string; phone: string }>();
-  for (const row of rows.filter(row => row.tournament === TOURNAMENT_ID && row.status === "paid").sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-    const known = found.get(row.userId);
-    found.set(row.userId, { amount: (known?.amount ?? 0) + amountOf(row), name: known?.name ?? row.name, phone: known?.phone ?? row.phone });
-  }
-  return found;
-}
-/** The registrations table, for the court game's scores (lib/tournament/game.ts), which live beside them under their own tournament key. */
-export { table as registrationTable, withTable as withRegistrationTable };
 
 /** Every paid registration, oldest first, as seats need it. */
 async function paidRegistrations(): Promise<SeatedRegistration[]> {

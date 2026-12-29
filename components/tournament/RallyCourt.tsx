@@ -9,27 +9,20 @@ const HALF_WIDTH = 10, LENGTH = 44, NET = 22, KITCHEN = 7, NET_HEIGHT = 3;
 const NEAR = 1.5, FAR = 42, REACH = 2.7, SWEET = .9, HIT_HEIGHT = 2.6;
 const COLOR = { court: "#16349c", kitchen: "#0e2476", line: "#f6f2df", ball: "#ffe21f", ballDark: "#b89a00", gold: "#ff8a1f", goldDark: "#b34d00", ink: "#0a1644", net: "#c3cbea" };
 const IDLE_MS = 2500;
-/** Tells the leaderboard below to reload after a ranked run. */
-export const BOARD_CHANGED = "wr-board-changed";
+const BEST_KEY = "wr-court-best";
 
 interface Shot { x0: number; x1: number; toFar: boolean; start: number; time: number; peak: number; gold: boolean }
 type Mode = "attract" | "countdown" | "play" | "over";
-interface Result { score: number; stats: RunStats; ranked: boolean; best?: number; rank?: number | null; error?: string }
-
-async function post(url: string, body?: unknown): Promise<Record<string, unknown>> {
-  const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
-  const data = await response.json().catch(() => ({})) as Record<string, unknown>;
-  if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "The run couldn’t be saved");
-  return data;
-}
+interface Result { score: number; stats: RunStats; best: number }
 
 /**
  * The court behind the title. On its own it plays a rally; "Play" starts a game: the near paddle follows the
  * visitor's finger, mouse or arrow keys, three misses end it, the ball speeds up, a hit on the sweet spot is a
- * Perfect and every eighth ball is golden. Signed-in players with a paid registration play for the leaderboard.
+ * Perfect and every eighth ball is golden. Just for fun: the best
+ * score stays on this device.
  * Pauses off screen; with reduced motion it is a still picture and the game is not offered.
  */
-export function RallyCourt({ signedIn }: { signedIn: boolean }) {
+export function RallyCourt() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const scoreRef = useRef<HTMLParagraphElement>(null);
   const [mode, setMode] = useState<Mode>("attract");
@@ -39,27 +32,21 @@ export function RallyCourt({ signedIn }: { signedIn: boolean }) {
   const [result, setResult] = useState<Result | null>(null);
   const [still, setStill] = useState(false);
   /** The loop's side: what the canvas code reads and writes every frame. */
-  const game = useRef({ mode: "attract" as Mode, ticket: null as string | null, lives: LIVES, stats: { hits: 0, perfects: 0, golds: 0 } as RunStats, begin: () => {} });
+  const game = useRef({ mode: "attract" as Mode, lives: LIVES, stats: { hits: 0, perfects: 0, golds: 0 } as RunStats, begin: () => {} });
 
-  const finish = useCallback(async (stats: RunStats) => {
-    const ticket = game.current.ticket, score = scoreOf(stats);
-    setResult({ score, stats, ranked: Boolean(ticket) });
-    if (!ticket) return;
-    try {
-      const saved = await post("/api/tournament/game/finish", { ticket, ...stats });
-      setResult({ score, stats, ranked: true, best: Number(saved.best), rank: saved.rank as number | null });
-      window.dispatchEvent(new Event(BOARD_CHANGED));
-    } catch (error) { setResult({ score, stats, ranked: true, error: (error as Error).message }); }
+  const finish = useCallback((stats: RunStats) => {
+    const score = scoreOf(stats);
+    let best = score;
+    try { best = Math.max(score, Number(localStorage.getItem(BEST_KEY)) || 0); localStorage.setItem(BEST_KEY, String(best)); } catch { /* private mode */ }
+    setResult({ score, stats, best });
   }, []);
 
   const play = useCallback(async () => {
     setResult(null); setPoints(0); setLives(LIVES); setMode("countdown"); game.current.mode = "countdown";
-    game.current.ticket = null;
-    if (signedIn) game.current.ticket = await post("/api/tournament/game/start").then(data => (data.ticket as string | null) ?? null, () => null);
     for (const value of [3, 2, 1]) { setCount(value); await new Promise(resolve => setTimeout(resolve, 650)); }
     game.current.begin();
     setMode("play");
-  }, [signedIn]);
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current, score = scoreRef.current, hero = canvas?.parentElement;
@@ -330,15 +317,13 @@ export function RallyCourt({ signedIn }: { signedIn: boolean }) {
     <canvas ref={canvasRef} className="wr-court" aria-hidden="true" />
     <p ref={scoreRef} className="wr-score" aria-hidden="true" />
     {!still && <div className="wr-game" data-mode={mode}>
-      {mode === "attract" && <button type="button" className="wr-play" onClick={play}><Play size={18} fill="currentColor" aria-hidden="true" /> Play for a refund</button>}
+      {mode === "attract" && <button type="button" className="wr-play" onClick={play}><Play size={18} fill="currentColor" aria-hidden="true" /> Play</button>}
       {mode === "countdown" && <p className="wr-count" aria-live="assertive">{count}</p>}
       {mode === "play" && <p className="wr-hud" aria-live="off"><span aria-label={`${lives} lives left`}>{Array.from({ length: LIVES }, (_, index) => <Heart key={index} size={18} fill={index < lives ? "currentColor" : "none"} aria-hidden="true" />)}</span><strong>{points}</strong></p>}
       {mode === "over" && result && <div className="wr-over" role="status">
         <p className="wr-over-score"><span>Score</span><strong>{result.score}</strong></p>
         <p>{result.stats.hits} returns, {result.stats.perfects} perfect, {result.stats.golds} golden.</p>
-        {result.ranked ? result.error ? <p>{result.error}</p> : result.best === undefined ? <p>Saving…</p>
-          : <p>{result.rank ? `You’re #${result.rank} on the leaderboard` : "On the leaderboard"}{result.best > result.score ? ` with your best, ${result.best}` : result.score > 0 ? ", with a new best" : ""}.</p>
-          : <p>{signedIn ? "Register for the tournament to play for the leaderboard." : "Sign in and register to play for the leaderboard."} <a href="#leaderboard">How it works</a></p>}
+        <p>{result.score > 0 && result.score >= result.best ? "Your best yet!" : `Your best: ${result.best}`}</p>
         <button type="button" className="wr-play" onClick={play}><RotateCcw size={18} aria-hidden="true" /> Play again</button>
       </div>}
     </div>}

@@ -2,15 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { BallIntro } from "@/components/tournament/BallIntro";
-import { CourtLeaderboard } from "@/components/tournament/CourtLeaderboard";
 import { RallyCourt } from "@/components/tournament/RallyCourt";
 import { RegistrationForm } from "@/components/tournament/RegistrationForm";
 import { ResumePayment } from "@/components/tournament/ResumePayment";
 import { formatInr } from "@/lib/pricing";
 import { SITE_CONFIG } from "@/lib/config";
 import { getTournamentSetup, type TournamentSetup } from "@/lib/tournament/event";
-import { leaderboard } from "@/lib/tournament/game";
-import { leaderboardOpen } from "@/lib/tournament/game-rules";
 import { isRegistrationReady, myPasses, myRegistrations } from "@/lib/tournament/service";
 import { CATEGORIES, ENTRY_FEES, MULTI_EVENT_DISCOUNT, PER_PERSON_FEE, TOURNAMENT, TOURNAMENT_PATH } from "@/lib/tournament/winter-rally";
 import "./winter-rally.css";
@@ -36,7 +33,7 @@ const days = [{ day: 1, date: "Saturday 9 January", title: "Age divisions" }, { 
 
 export default async function WinterRallyPage({ searchParams }: { searchParams: Promise<{ payment?: string | string[] }> }) {
   const [{ payment }, session, setup] = await Promise.all([searchParams, auth(), getTournamentSetup().catch(() => CLOSED)]);
-  const [ready, mine, board] = await Promise.all([isRegistrationReady(setup), session ? myRegistrations(session.user.id) : [], leaderboard(session?.user.id).catch(() => ({ top: [], me: null, open: leaderboardOpen(), eligible: false }))]);
+  const [ready, mine] = await Promise.all([isRegistrationReady(setup), session ? myRegistrations(session.user.id) : []]);
   const seated = setup.hasEvent && mine.some(item => item.status === "paid");
   const passes = session && seated ? await myPasses(session.user.id, SITE_CONFIG.url) : [];
   const notice = typeof payment === "string" && Object.hasOwn(NOTICES, payment) ? NOTICES[payment] : null;
@@ -45,7 +42,7 @@ export default async function WinterRallyPage({ searchParams }: { searchParams: 
     {/* Not on the way back from paying, or for someone checking their registration. */}
     {!notice && !mine.length && <BallIntro />}
     <header className="wr-hero">
-      <RallyCourt signedIn={Boolean(session)} />
+      <RallyCourt />
       <div className="wr-wrap">
         <p className="wr-host">Rally & Roast Smashdown Open</p>
         <h1><span><b>Winter </b></span><span><b>Rally 2.0</b></span></h1>
@@ -66,8 +63,6 @@ export default async function WinterRallyPage({ searchParams }: { searchParams: 
           <p>Check in at the desk with the QR on <Link href="/fitness-id">your .fit ID</Link>.{passes.length > 0 && " Send the other players their own pass:"}</p>
           {passes.length > 0 && <ul>{passes.map(pass => <li key={pass.id}><strong>{pass.name}</strong><span><a href={`https://wa.me/?text=${encodeURIComponent(`${pass.name}, here’s your check-in pass for ${TOURNAMENT.name}: ${pass.url}`)}`} target="_blank" rel="noopener noreferrer">Send on WhatsApp</a><a href={pass.url}>Open pass</a></span></li>)}</ul>}
         </div>}</section>}
-
-      <CourtLeaderboard initial={board} signedIn={Boolean(session)} />
 
       <section aria-labelledby="categories"><h2 id="categories">Categories</h2>
         <div className="wr-days">{days.map(({ day, date, title }) => {
