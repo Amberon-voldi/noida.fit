@@ -47,8 +47,6 @@ export interface Category {
   minAge?: number;
   /** The pair's ages add up to at least this. */
   minCombinedAge?: number;
-  /** One man and one woman. */
-  mixed?: boolean;
   /** At least one player is 10 to 16 on the day. */
   junior?: boolean;
   /** Which DUPR limit applies (doubles rating). "intermediate": the junior's partner is under 4.2. */
@@ -65,7 +63,7 @@ function ageGroup(age: 50 | 55 | 60, kinds: ("ms" | "md" | "wd" | "nd")[]): Cate
 }
 
 export const CATEGORIES: readonly Category[] = [
-  { id: "40-xd", day: 1, group: "40+", name: "Mixed Doubles", format: "doubles", minAge: 40, mixed: true, rule: "One man and one woman, both 40 or older" },
+  { id: "40-xd", day: 1, group: "40+", name: "Mixed Doubles", format: "doubles", minAge: 40, rule: "Both players 40 or older, any gender" },
   ...ageGroup(50, ["ms", "md", "wd", "nd"]),
   ...ageGroup(55, ["ms", "md", "wd", "nd"]),
   ...ageGroup(60, ["ms", "md", "wd", "nd"]),
@@ -121,7 +119,6 @@ export function entryProblem(category: Category, lead: Player, partner?: Player)
   const players = partner ? [lead, partner] : [lead];
   if (partner && partner.name.trim().toLowerCase() === lead.name.trim().toLowerCase() && partner.dob === lead.dob) return "Your partner must be someone else";
   if (category.gender && players.some(player => player.gender !== category.gender)) return `${category.name} is for ${category.gender === "male" ? "men" : "women"} only`;
-  if (category.mixed && partner && !(new Set(players.map(player => player.gender)).size === 2 && players.every(player => player.gender !== "other"))) return "Mixed Doubles is one man and one woman";
   const ages = players.map(player => ageOn(player.dob, TOURNAMENT.days[category.day]));
   if (category.minAge && ages.some(age => age < category.minAge!)) return `${players.length > 1 ? "Both players" : "You"} must be ${category.minAge} or older on the day`;
   if (category.minCombinedAge && ages.reduce((sum, age) => sum + age, 0) < category.minCombinedAge) return `Your ages must add up to ${category.minCombinedAge} or more on the day`;
@@ -166,7 +163,6 @@ const isJunior = (dob: string, category: Category) => { const age = ageOn(dob, T
 /** Why this player can't enter a category with any partner, or null when they might. */
 export function leadProblem(category: Category, lead: LeadSoFar): string | null {
   if (category.gender && lead.gender && lead.gender !== category.gender) return category.gender === "male" ? "Men only" : "Women only";
-  if (category.mixed && lead.gender === "other") return "One man and one woman";
   if (category.minAge && lead.dob && ageOn(lead.dob, TOURNAMENT.days[category.day]) < category.minAge) return `${category.minAge} or older only`;
   if (lead.rating !== undefined && (
     (category.rating === "beginner-intermediate" && lead.rating >= 4.2)

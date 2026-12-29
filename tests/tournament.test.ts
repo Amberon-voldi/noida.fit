@@ -67,7 +67,7 @@ const paid = (result: Awaited<ReturnType<typeof service.startRegistration>>) => 
 const start = async (value = input(), photo: unknown = JPEG) => paid(await service.startRegistration(member, value, photo, "https://noida.fit", fees));
 const onlyRow = () => [...rows].find(([key]) => key.startsWith("entries/"))![1];
 
-test("20 categories: 40+ is Mixed Doubles only, 55+ matches 50+, each with its own ID", () => {
+test("20 categories: 40+ is Mixed Doubles only, any gender; 55+ matches 50+; each with its own ID", () => {
   assert.equal(CATEGORIES.length, 20);
   assert.equal(new Set(CATEGORIES.map(category => category.id)).size, 20);
   assert.deepEqual([...new Set(CATEGORIES.filter(category => category.day === 1).map(category => category.group))], ["40+", "50+", "55+", "60+", "100+ split age"]);
@@ -76,10 +76,10 @@ test("20 categories: 40+ is Mixed Doubles only, 55+ matches 50+, each with its o
   assert.deepEqual(names("55+"), names("50+"));
   const man = player({ name: "Ravi M", dob: "1984-06-01", gender: "male" }), woman = partner({ dob: "1985-02-01", gender: "female" });
   assert.equal(problem("40-xd", man, woman), null);
-  assert.match(problem("40-xd", man, partner({ dob: "1985-02-01", gender: "male" }))!, /one man and one woman/);
-  assert.match(problem("40-xd", woman, player({ dob: "1980-02-01", gender: "other" }))!, /one man and one woman/);
+  assert.equal(problem("40-xd", man, partner({ dob: "1985-02-01", gender: "male" })), null, "two men");
+  assert.equal(problem("40-xd", woman, player({ dob: "1980-02-01", gender: "other" })), null, "any gender");
   assert.match(problem("40-xd", man, partner({ dob: "1990-02-01", gender: "female" }))!, /40 or older/);
-  assert.equal(leadProblem(categoryById("40-xd")!, { gender: "other" }), "One man and one woman");
+  assert.equal(leadProblem(categoryById("40-xd")!, { gender: "other" }), null);
   assert.match(problem("50-ms", man)!, /50 or older/);
 });
 
