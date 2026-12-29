@@ -7,7 +7,8 @@
   },
   "scripts": {
     "dev": "next dev",
-    "prebuild": "node scripts/clear-build-cache.mjs",
+    "predev": "node scripts/copy-ocr-assets.mjs",
+    "prebuild": "node scripts/clear-build-cache.mjs && node scripts/copy-ocr-assets.mjs",
     "build": "next build",
     "postbuild": "npm run security:client",
     "start": "next start",
@@ -32,6 +33,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
     "@aws-sdk/s3-presigned-post": "^3.1190.0",
+    "@tesseract.js-data/eng": "^1.0.0",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.48.0",
     "next": "16.3.8",
@@ -40,6 +42,7 @@
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "server-only": "^0.0.1",
+    "tesseract.js": "^5.1.1",
     "zod": "^4.6.5"
   },
   "devDependencies": {

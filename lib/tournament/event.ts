@@ -25,7 +25,7 @@ import { ENTRY_FEES, registrationState, TOURNAMENT, TOURNAMENT_ID, type EntryFee
  * player. The registering member checks in with their .fit ID; everyone else gets a guest pass.
  */
 
-/** Its ticket types are the entry fees, so organizers change fees in the event editor. */
+/** Its ticket types mirror the fixed entry fees (₹1,200 a person, BBQ included), for the organizer's views. */
 const TIERS = { singles: "single", doubles: "double" } as const;
 
 export interface TournamentSetup { hasEvent: boolean; fees: EntryFees; state: RegistrationState; coupons: StoredCoupon[] }
@@ -34,8 +34,9 @@ export interface TournamentSetup { hasEvent: boolean; fees: EntryFees; state: Re
 export async function getTournamentSetup(now = Date.now()): Promise<TournamentSetup> {
   const record = (await getEventRecord(TOURNAMENT_ID))?.record;
   if (!record) return { hasEvent: false, fees: ENTRY_FEES, state: registrationState(now), coupons: [] };
-  const price = (id: string) => { const tier = tiersOf(record).find(item => item.id === id); return tier ? tier.price * 100 : null; };
-  const fees = { singles: price(TIERS.singles), doubles: price(TIERS.doubles) };
+  // The fee is fixed per person, whatever the event's ticket types say; the event still needs them to open.
+  const tiers = tiersOf(record);
+  const fees = [TIERS.singles, TIERS.doubles].every(id => tiers.some(tier => tier.id === id)) ? ENTRY_FEES : { singles: null, doubles: null };
   const closesAt = String(record.bookingClosesAt ?? record.startsAt);
   const state = record.status === "published" ? registrationState(now, fees, closesAt) : record.status === "cancelled" ? "closed" : "soon";
   return { hasEvent: true, fees, state, coupons: storedCouponsOf(record) };
@@ -72,7 +73,7 @@ export function tournamentEventRecord(organizerId: string, club: Pick<Community,
     date: TOURNAMENT.days[1], startTime, endTime,
     startsAt: indiaDateTime(TOURNAMENT.days[1], startTime).toISOString(), endsAt: indiaDateTime(TOURNAMENT.days[2], endTime).toISOString(),
     bookingClosesAt: new Date(TOURNAMENT.closesAt).toISOString(), capacity: 500, price: paidPrice(Math.min(singles, doubles)),
-    tiers: [{ id: TIERS.singles, name: "Singles", price: singles }, { id: TIERS.doubles, name: "Doubles team", price: doubles }],
+    tiers: [{ id: TIERS.singles, name: "Singles, BBQ included", price: singles }, { id: TIERS.doubles, name: "Doubles team (2 people), BBQ included", price: doubles }],
     whatToBring: ["Original photo ID", "Pickleball paddle"], organizerUserIds: [organizerId],
   };
 }

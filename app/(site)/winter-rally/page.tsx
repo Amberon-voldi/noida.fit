@@ -2,14 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { BallIntro } from "@/components/tournament/BallIntro";
+import { CourtLeaderboard } from "@/components/tournament/CourtLeaderboard";
 import { RallyCourt } from "@/components/tournament/RallyCourt";
 import { RegistrationForm } from "@/components/tournament/RegistrationForm";
 import { ResumePayment } from "@/components/tournament/ResumePayment";
 import { formatInr } from "@/lib/pricing";
 import { SITE_CONFIG } from "@/lib/config";
 import { getTournamentSetup, type TournamentSetup } from "@/lib/tournament/event";
+import { leaderboard } from "@/lib/tournament/game";
+import { leaderboardOpen } from "@/lib/tournament/game-rules";
 import { isRegistrationReady, myPasses, myRegistrations } from "@/lib/tournament/service";
-import { BBQ_PRICE, CATEGORIES, ENTRY_FEES, TOURNAMENT, TOURNAMENT_PATH } from "@/lib/tournament/winter-rally";
+import { CATEGORIES, ENTRY_FEES, MULTI_EVENT_DISCOUNT, PER_PERSON_FEE, TOURNAMENT, TOURNAMENT_PATH } from "@/lib/tournament/winter-rally";
 import "./winter-rally.css";
 
 const description = "Pickleball at Rally & Roast, Sector 141, Noida, on 9–10 January 2027: age divisions, open and DUPR doubles, and a new junior pair category.";
@@ -33,7 +36,7 @@ const days = [{ day: 1, date: "Saturday 9 January", title: "Age divisions" }, { 
 
 export default async function WinterRallyPage({ searchParams }: { searchParams: Promise<{ payment?: string | string[] }> }) {
   const [{ payment }, session, setup] = await Promise.all([searchParams, auth(), getTournamentSetup().catch(() => CLOSED)]);
-  const [ready, mine] = await Promise.all([isRegistrationReady(setup), session ? myRegistrations(session.user.id) : []]);
+  const [ready, mine, board] = await Promise.all([isRegistrationReady(setup), session ? myRegistrations(session.user.id) : [], leaderboard(session?.user.id).catch(() => ({ top: [], me: null, open: leaderboardOpen(), eligible: false }))]);
   const seated = setup.hasEvent && mine.some(item => item.status === "paid");
   const passes = session && seated ? await myPasses(session.user.id, SITE_CONFIG.url) : [];
   const notice = typeof payment === "string" && Object.hasOwn(NOTICES, payment) ? NOTICES[payment] : null;
@@ -42,7 +45,7 @@ export default async function WinterRallyPage({ searchParams }: { searchParams: 
     {/* Not on the way back from paying, or for someone checking their registration. */}
     {!notice && !mine.length && <BallIntro />}
     <header className="wr-hero">
-      <RallyCourt />
+      <RallyCourt signedIn={Boolean(session)} />
       <div className="wr-wrap">
         <p className="wr-host">Rally & Roast Smashdown Open</p>
         <h1><span><b>Winter </b></span><span><b>Rally 2.0</b></span></h1>
@@ -64,6 +67,8 @@ export default async function WinterRallyPage({ searchParams }: { searchParams: 
           {passes.length > 0 && <ul>{passes.map(pass => <li key={pass.id}><strong>{pass.name}</strong><span><a href={`https://wa.me/?text=${encodeURIComponent(`${pass.name}, here’s your check-in pass for ${TOURNAMENT.name}: ${pass.url}`)}`} target="_blank" rel="noopener noreferrer">Send on WhatsApp</a><a href={pass.url}>Open pass</a></span></li>)}</ul>}
         </div>}</section>}
 
+      <CourtLeaderboard initial={board} signedIn={Boolean(session)} />
+
       <section aria-labelledby="categories"><h2 id="categories">Categories</h2>
         <div className="wr-days">{days.map(({ day, date, title }) => {
           const list = CATEGORIES.filter(category => category.day === day);
@@ -84,8 +89,8 @@ export default async function WinterRallyPage({ searchParams }: { searchParams: 
         <div><h2>Prizes</h2><table><thead><tr><td /><th scope="col">Winner</th><th scope="col">Runner-up</th></tr></thead><tbody><tr><th scope="row">Singles</th><td>₹3,000</td><td>₹2,000</td></tr><tr><th scope="row">Doubles</th><td>₹6,000</td><td>₹4,000</td></tr></tbody></table>
           <p>Paid by Rally & Roast. Full prizes need at least 12 teams in the category; a category needs 6–8 teams to run.</p></div>
         <div><h2>Good to know</h2><ul>
-          <li>Unlimited BBQ, veg or non-veg, is {formatInr(BBQ_PRICE)} per person, per event.</li>
-          <li>Enter two categories for 10% off your entry fees, or three or more for 20% off. BBQ isn’t discounted.</li>
+          <li>{formatInr(PER_PERSON_FEE)} a person for each event, with unlimited BBQ, veg or non-veg, included. A doubles team pays {formatInr(2 * PER_PERSON_FEE)}.</li>
+          <li>Enter more events, pay less: {MULTI_EVENT_DISCOUNT.slice(2).map((percent, index) => `${index + 2} events ${percent}% off`).join(", ")}{MULTI_EVENT_DISCOUNT.length - 1 === 5 ? " or more" : ""}. Singles and doubles both count.</li>
           <li>Rally & Roast checks DUPR ratings before play.</li>
           <li>Every player brings their original photo ID.</li>
         </ul></div>

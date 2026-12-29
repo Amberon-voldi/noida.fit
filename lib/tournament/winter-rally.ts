@@ -22,13 +22,17 @@ export const TOURNAMENT = {
 
 /**
  * Entry fee per entry (one player in singles, one team in doubles), in paise. Setting either to null closes
- * registration.
+ * registration. Unlimited BBQ is included for every player.
  */
 export interface EntryFees { singles: number | null; doubles: number | null }
-export const ENTRY_FEES: EntryFees = { singles: 800_00, doubles: 1_500_00 };
-/** One BBQ plate: per person, per event. Never discounted. */
-export const BBQ_PRICE = 1_200_00;
-export const MAX_BBQ_PER_ENTRY = 6;
+/** Per person, per event: a doubles team pays for both players. */
+export const PER_PERSON_FEE = 1_200_00;
+export const ENTRY_FEES: EntryFees = { singles: PER_PERSON_FEE, doubles: 2 * PER_PERSON_FEE };
+/** Percent off the whole entry fee by how many events one registration enters; five or more get the last. */
+export const MULTI_EVENT_DISCOUNT = [0, 0, 5, 10, 15, 20] as const;
+export type DiscountPercent = (typeof MULTI_EVENT_DISCOUNT)[number];
+export const discountFor = (events: number): DiscountPercent => MULTI_EVENT_DISCOUNT[Math.min(Math.max(events, 0), MULTI_EVENT_DISCOUNT.length - 1)];
+export type Bbq = "veg" | "non-veg";
 
 export type Gender = "male" | "female" | "other";
 export interface Category {
@@ -49,7 +53,7 @@ export interface Category {
   rating?: "beginner-intermediate" | "intermediate-advanced" | "beginners";
 }
 
-function ageGroup(age: 50 | 55 | 60, kinds: ("ms" | "md" | "wd" | "nd")[]): Category[] {
+function ageGroup(age: 40 | 50 | 55 | 60, kinds: ("ms" | "md" | "wd" | "nd")[]): Category[] {
   const names = { ms: "Men’s Singles", md: "Men’s Doubles", wd: "Women’s Doubles", nd: "Gender Neutral Doubles" };
   return kinds.map(kind => ({
     id: `${age}-${kind}`, day: 1, group: `${age}+`, name: names[kind], format: kind === "ms" ? "singles" : "doubles", minAge: age,
@@ -59,6 +63,7 @@ function ageGroup(age: 50 | 55 | 60, kinds: ("ms" | "md" | "wd" | "nd")[]): Cate
 }
 
 export const CATEGORIES: readonly Category[] = [
+  ...ageGroup(40, ["ms", "md", "wd", "nd"]),
   ...ageGroup(50, ["ms", "md", "wd", "nd"]),
   ...ageGroup(55, ["ms", "md"]),
   ...ageGroup(60, ["ms", "md", "wd", "nd"]),
@@ -83,13 +88,16 @@ export const playerSchema = z.object({
   name: personName, phone, dob: birthDate, gender: z.enum(["male", "female", "other"]),
   /** The DUPR doubles rating the player gives; null when they have none. The venue checks it. */
   rating: z.number().min(1).max(8).nullable(),
+  /** Unlimited BBQ comes with every entry: the player says once which. */
+  bbq: z.enum(["veg", "non-veg"]),
 }).strict();
 export type Player = z.infer<typeof playerSchema>;
-const plates = z.number().int().min(0).max(MAX_BBQ_PER_ENTRY);
 export const registrationSchema = z.object({
   lead: playerSchema,
-  entries: z.array(z.object({ category: z.string().max(20), partner: playerSchema.optional(), bbqVeg: plates, bbqNonVeg: plates }).strict()).min(1).max(CATEGORIES.length),
+  entries: z.array(z.object({ category: z.string().max(20), partner: playerSchema.optional() }).strict()).min(1).max(CATEGORIES.length),
   guardian: z.object({ name: personName, phone }).strict().optional(),
+  /** What the page read off the ID photo, for the admins: a guide, never trusted for eligibility. */
+  idRead: z.object({ dob: birthDate.optional(), year: z.number().int().min(1920).max(2020) }).strict().optional(),
   /** A discount code the member applied. */
   coupon: z.string().trim().max(40).optional(),
   /** The total the page showed, in paise: a different server total is refused, never silently charged. 0 only when a code covers it all. */
@@ -158,32 +166,48 @@ export function needsRatingCheck(entry: RegistrationEntry, lead: Player): boolea
   return Boolean(categoryById(entry.category)?.rating) && [lead, entry.partner].some(player => player && player.rating === null);
 }
 
+/** Each player's BBQ is asked once: a partner in several events must have the same choice in all of them. */
+export function bbqProblem(lead: Player, entries: RegistrationEntry[]): string | null {
+  const seen = new Map<string, Bbq>([[playerKey(lead), lead.bbq]]);
+  for (const { partner } of entries) {
+    if (!partner) continue;
+    const earlier = seen.get(playerKey(partner));
+    if (earlier && earlier !== partner.bbq) return `Choose one BBQ option for ${partner.name.trim()}`;
+    seen.set(playerKey(partner), partner.bbq);
+  }
+  return null;
+}
+/** The same person across entries: their name and mobile number. */
+export const playerKey = (player: Pick<Player, "name" | "phone">) => `${player.name.trim().toLowerCase().replace(/\s+/g, " ")}|${player.phone.replace(/\D/g, "").slice(-10)}`;
+
 export function needsGuardian(lead: Player, entries: RegistrationEntry[]): boolean {
   return [lead, ...entries.map(entry => entry.partner)].some(player => player && ageOn(player.dob, TOURNAMENT.days[1]) < 18);
 }
 
-export interface Quote { entryFees: number; discountPercent: 0 | 10 | 20; discount: number; codeDiscount: number; bbqPlates: number; bbq: number; total: number }
+export interface Quote { entryFees: number; /** Players paid for, one per event each: BBQ included. */ people: number; discountPercent: DiscountPercent; discount: number; codeDiscount: number; total: number }
 
 /** A discount code's terms: percent off, or whole rupees off. */
 export interface CodeTerms { kind: "percent" | "flat"; value: number }
 
-/** A code comes off the entry fees left after the category discount, never off BBQ. 10% off entry fees for two categories, 20% for three or more. BBQ is always full price. Null until fees are set. */
-export function quote(entries: Pick<RegistrationEntry, "category" | "bbqVeg" | "bbqNonVeg">[], fees: EntryFees = ENTRY_FEES, code?: CodeTerms | null): Quote | null {
+/**
+ * Fees include unlimited BBQ. Entering more events takes 5% off for two, up to 20% for five or more, singles and
+ * doubles alike; a code then comes off what is left. Null until fees are set, or for a category that doesn't exist.
+ */
+export function quote(entries: Pick<RegistrationEntry, "category">[], fees: EntryFees = ENTRY_FEES, code?: CodeTerms | null): Quote | null {
   if (!fees.singles || !fees.doubles) return null;
-  let entryFees = 0;
+  let entryFees = 0, people = 0;
   for (const entry of entries) {
     const category = categoryById(entry.category);
     if (!category) return null;
     entryFees += fees[category.format]!;
+    people += category.format === "doubles" ? 2 : 1;
   }
-  const discountPercent = entries.length > 2 ? 20 : entries.length > 1 ? 10 : 0;
+  const discountPercent = discountFor(entries.length);
   const discount = Math.round(entryFees * discountPercent / 100);
   const net = entryFees - discount;
   // Rounded as event tickets are (discountedPrice in lib/coupons.ts).
   const codeDiscount = !code ? 0 : Math.min(net, code.kind === "percent" ? Math.round(net * code.value / 10000) * 100 : code.value * 100);
-  const bbqPlates = entries.reduce((sum, entry) => sum + entry.bbqVeg + entry.bbqNonVeg, 0);
-  const bbq = bbqPlates * BBQ_PRICE;
-  return { entryFees, discountPercent, discount, codeDiscount, bbqPlates, bbq, total: net - codeDiscount + bbq };
+  return { entryFees, people, discountPercent, discount, codeDiscount, total: net - codeDiscount };
 }
 
 export type RegistrationState = "soon" | "open" | "closed";

@@ -24,7 +24,7 @@ import { holderBySeat, removeFreeCodeTicket, releaseTournamentSeat, rsvpDocument
 import { FREE_COUPON_REF, ticketRefTags } from "@/lib/ticket-tiers";
 import type { OrganizerRegistration } from "@/types/organizer";
 import { getTournamentSetup, partnerHolder, passHolder, samePlayer, seatsFor, syncTournamentSeats, type SeatedRegistration, type TournamentSetup } from "./event";
-import { categoryById, ENTRY_FEES, entryProblem, needsGuardian, needsRatingCheck, quote, TOURNAMENT, TOURNAMENT_ID, type CodeTerms, type EntryFees, type MyRegistration, type Player, type RegistrationInput } from "./winter-rally";
+import { bbqProblem, categoryById, ENTRY_FEES, entryProblem, needsGuardian, needsRatingCheck, quote, TOURNAMENT, TOURNAMENT_ID, type CodeTerms, type EntryFees, type MyRegistration, type Player, type RegistrationInput } from "./winter-rally";
 
 /** Amplify refuses request bodies over about 4.5 MB; the page shrinks photos well below this. */
 export const ID_PHOTO_MAX_BYTES = 4 * 1024 * 1024;
@@ -34,7 +34,7 @@ export const registrationIdSchema = z.string().regex(/^wr2_[a-f0-9]{24}$/);
 export const isRegistrationId = (value: unknown): value is string => registrationIdSchema.safeParse(value).success;
 
 /** `free`: a discount code covered it all (the amount column can't hold 0). `holder`: whose event seat its lead player has. */
-type Details = Pick<RegistrationInput, "lead" | "entries" | "guardian"> & { free?: true; holder?: string };
+type Details = Pick<RegistrationInput, "lead" | "entries" | "guardian" | "idRead"> & { free?: true; holder?: string };
 interface Row { tournament: string; userId: string; status: string; name: string; phone: string; email: string; amount: number; paymentRef?: string; idFile?: string; payload: string; createdAt: string }
 type StoredRow = AppwriteDocument<Row>;
 type Member = Pick<AuthUser, "id" | "name" | "email">;
@@ -74,6 +74,8 @@ export function checkRegistration(input: RegistrationInput, fees: EntryFees = EN
     if (problem) throw new HttpError(400, "NOT_ELIGIBLE", `${category.group} ${category.name}: ${problem}`);
     return { ...entry, ...(partner ? { partner } : {}) };
   });
+  const bbq = bbqProblem(lead, entries);
+  if (bbq) throw new HttpError(400, "BBQ_MISMATCH", bbq);
   // Each player's event seat and pass go by their number.
   const players = [lead, ...entries.flatMap(entry => entry.partner ?? [])];
   if (players.some(a => players.some(b => a.phone === b.phone && !samePlayer(a, b)))) throw new HttpError(400, "PHONE_REPEATED", "Each player needs their own mobile number. For a child, use a parent’s number that no other player here has given.");
@@ -86,7 +88,7 @@ export function checkRegistration(input: RegistrationInput, fees: EntryFees = EN
   const price = quote(entries, fees, coupon);
   if (!price) throw NOT_READY();
   if (price.total !== input.amount) throw new HttpError(409, "PRICE_CHANGED", `The total is ${formatInr(price.total)}. Reload the page and check it before paying.`);
-  return { lead, entries, ...(guardian ? { guardian } : {}), amount: price.total };
+  return { lead, entries, ...(guardian ? { guardian } : {}), ...(input.idRead ? { idRead: input.idRead } : {}), amount: price.total };
 }
 
 async function readIdPhoto(file: unknown): Promise<{ bytes: Uint8Array; type: string }> {
@@ -231,6 +233,19 @@ async function markPaid(row: StoredRow, paymentRef: string): Promise<void> {
   try { after(send); } catch { void send(); }
 }
 
+/** What each member has paid for their paid registrations, with the first one's player: who can play for a refund, and how much. */
+export async function paidMembers(userId?: string): Promise<Map<string, { amount: number; name: string; phone: string }>> {
+  const rows = await withTable(id => listAppwriteDocuments<Row>(id, [Query.equal(userId ? "userId" : "tournament", userId ?? TOURNAMENT_ID)]));
+  const found = new Map<string, { amount: number; name: string; phone: string }>();
+  for (const row of rows.filter(row => row.tournament === TOURNAMENT_ID && row.status === "paid").sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+    const known = found.get(row.userId);
+    found.set(row.userId, { amount: (known?.amount ?? 0) + amountOf(row), name: known?.name ?? row.name, phone: known?.phone ?? row.phone });
+  }
+  return found;
+}
+/** The registrations table, for the court game's scores (lib/tournament/game.ts), which live beside them under their own tournament key. */
+export { table as registrationTable, withTable as withRegistrationTable };
+
 /** Every paid registration, oldest first, as seats need it. */
 async function paidRegistrations(): Promise<SeatedRegistration[]> {
   const rows = await withTable(id => listAppwriteDocuments<Row>(id, [Query.equal("tournament", TOURNAMENT_ID)]));
@@ -247,13 +262,12 @@ export const syncPaidSeats = async () => syncTournamentSeats(await paidRegistrat
 export async function registrationsByHolder(): Promise<Map<string, OrganizerRegistration>> {
   const all = await paidRegistrations();
   const found = new Map<string, OrganizerRegistration>();
-  for (const [holder, { player }] of seatsFor(all)) found.set(holder, { name: player.name, phone: player.phone, dupr: player.rating, checkRating: false, entries: [] });
+  for (const [holder, { player }] of seatsFor(all)) found.set(holder, { name: player.name, phone: player.phone, dupr: player.rating, checkRating: false, ...(player.bbq ? { bbq: player.bbq } : {}), entries: [] });
   const add = (holder: string, player: Player, entry: SeatedRegistration["entries"][number], partner?: Player) => {
     const item = found.get(holder);
     if (!item) return;
     if (player.rating === null && categoryById(entry.category)?.rating) item.checkRating = true;
-    const lead = player !== entry.partner;
-    item.entries.push({ category: label(entry.category), ...(partner ? { partner: partner.name } : {}), ...(lead && entry.bbqVeg ? { bbqVeg: entry.bbqVeg } : {}), ...(lead && entry.bbqNonVeg ? { bbqNonVeg: entry.bbqNonVeg } : {}) });
+    item.entries.push({ category: label(entry.category), ...(partner ? { partner: partner.name } : {}) });
   };
   for (const item of all) for (const entry of item.entries) {
     add(item.holder, item.lead, entry, entry.partner);
@@ -317,15 +331,17 @@ export async function readRegistrationId(id: string): Promise<{ bytes: ArrayBuff
   return bytes && type ? { bytes, type } : null;
 }
 
+const bbqLabel = (player?: Player) => player?.bbq === "veg" ? "Veg" : player?.bbq === "non-veg" ? "Non-veg" : "";
+
 /** One line per category entry. No ID photos. */
 export function registrationsCsv(rows: AdminRegistration[]): string {
   const player = (value?: Player) => value ? [value.name, value.phone, value.dob, value.gender, value.rating === null ? "No rating" : String(value.rating)] : ["", "", "", "", ""];
   const heading = (who: string) => [`${who}`, `${who} phone`, `${who} date of birth`, `${who} gender`, `${who} DUPR (self-declared)`];
   return [
-    csvLine(["Registration", "Payment", "Day", "Category", ...heading("Player"), ...heading("Partner"), "Rating check", "BBQ veg", "BBQ non-veg", "Guardian", "Guardian phone", "Email", "Registration total (INR)"]),
+    csvLine(["Registration", "Payment", "Day", "Category", ...heading("Player"), ...heading("Partner"), "Rating check", "Player BBQ", "Partner BBQ", "Guardian", "Guardian phone", "Email", "Registration total (INR)"]),
     ...rows.flatMap(row => row.entries.map(entry => csvLine([
       row.id, row.status, String(categoryById(entry.category)?.day ?? ""), label(entry.category), ...player(row.lead), ...player(entry.partner),
-      needsRatingCheck(entry, row.lead) ? "Yes" : "", String(entry.bbqVeg), String(entry.bbqNonVeg), row.guardian?.name ?? "", row.guardian?.phone ?? "", row.email, String(row.amount / 100),
+      needsRatingCheck(entry, row.lead) ? "Yes" : "", bbqLabel(row.lead), bbqLabel(entry.partner), row.guardian?.name ?? "", row.guardian?.phone ?? "", row.email, String(row.amount / 100),
     ]))),
   ].join("");
 }

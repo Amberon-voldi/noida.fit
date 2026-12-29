@@ -321,8 +321,8 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
                 {attendee.whatsapp && <> · <a href={whatsappChat({ ...attendee, whatsapp: attendee.whatsapp })} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${attendee.displayName} at ${formatIndianMobile(attendee.whatsapp)}`} className="inline-flex items-center gap-1 font-medium text-velocity hover:text-velocity-glow"><MessageCircle size={11} aria-hidden="true" />{formatIndianMobile(attendee.whatsapp)}</a></>}
               </span>
               {attendee.registration && <span className="mt-1 block text-xs text-text-secondary">
-                {attendee.registration.entries.map((entry, item) => <span key={item} className="block text-white">{entryLabel(entry)}{entry.bbqVeg || entry.bbqNonVeg ? ` · BBQ ${[entry.bbqVeg && `${entry.bbqVeg} veg`, entry.bbqNonVeg && `${entry.bbqNonVeg} non-veg`].filter(Boolean).join(", ")}` : ""}</span>)}
-                <span className="block">DUPR {attendee.registration.dupr ?? "none"}{attendee.registration.checkRating && <strong className="text-amber-300"> · Check rating before play</strong>}{!attendee.guest && <> · <a href={`tel:+91${attendee.registration.phone}`} className="font-medium text-velocity">{formatIndianMobile(attendee.registration.phone)}</a></>}</span>
+                {attendee.registration.entries.map((entry, item) => <span key={item} className="block text-white">{entryLabel(entry)}</span>)}
+                <span className="block">{attendee.registration.bbq && `${attendee.registration.bbq === "veg" ? "Veg" : "Non-veg"} BBQ · `}DUPR {attendee.registration.dupr ?? "none"}{attendee.registration.checkRating && <strong className="text-amber-300"> · Check rating before play</strong>}{!attendee.guest && <> · <a href={`tel:+91${attendee.registration.phone}`} className="font-medium text-velocity">{formatIndianMobile(attendee.registration.phone)}</a></>}</span>
               </span>}
             </span>
             <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">

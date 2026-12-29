@@ -1,20 +1,35 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, Check, X } from "lucide-react";
 import { formatInr } from "@/lib/pricing";
-import { BBQ_PRICE, CATEGORIES, categoryById, entryProblem, leadProblem, leadSoFar, MAX_BBQ_PER_ENTRY, needsGuardian, playerSchema, quote, TOURNAMENT, TOURNAMENT_PATH, type Category, type CodeTerms, type EntryFees, type Gender, type Player, type RegistrationEntry, type RegistrationInput } from "@/lib/tournament/winter-rally";
+import { ageOn, CATEGORIES, categoryById, discountFor, entryProblem, leadProblem, leadSoFar, needsGuardian, PER_PERSON_FEE, playerKey, playerSchema, quote, TOURNAMENT, TOURNAMENT_PATH, type Bbq, type Category, type CodeTerms, type EntryFees, type Gender, type Player, type RegistrationEntry, type RegistrationInput } from "@/lib/tournament/winter-rally";
 import { openGateway, send } from "./gateway";
+import { IdCheck, scanId, type IdScan } from "./IdCheck";
 
 interface PlayerDraft { name: string; phone: string; dob: string; gender: Gender | ""; rating: string }
-interface EntryDraft { partner: PlayerDraft; bbqVeg: number; bbqNonVeg: number }
+interface EntryDraft { partner: PlayerDraft }
 const blank = (name = ""): PlayerDraft => ({ name, phone: "", dob: "", gender: "", rating: "" });
 
-/** The player as the server takes it, or null while something is missing or invalid. */
-function toPlayer(draft: PlayerDraft): Player | null {
-  const parsed = playerSchema.safeParse({ ...draft, rating: draft.rating.trim() ? Number(draft.rating) : null });
+/** The player as the server takes it, or null while something is missing or invalid. BBQ is chosen apart, once a person; until then veg stands in. */
+function toPlayer(draft: PlayerDraft, bbq: Bbq = "veg"): Player | null {
+  const parsed = playerSchema.safeParse({ ...draft, rating: draft.rating.trim() ? Number(draft.rating) : null, bbq });
   return parsed.success ? parsed.data : null;
+}
+const draftKey = (draft: PlayerDraft) => playerKey(draft);
+/** Categories that don't fit, grouped by why. */
+function byReason(list: Category[], known: ReturnType<typeof leadSoFar>): [string, Category[]][] {
+  const groups = new Map<string, Category[]>();
+  for (const category of list) { const reason = leadProblem(category, known) ?? ""; groups.set(reason, [...(groups.get(reason) ?? []), category]); }
+  return [...groups].filter(([reason]) => reason);
+}
+/** What the next event takes off, for the nudge under the categories. */
+function discountNudge(count: number): string | null {
+  if (!count) return null;
+  const now = discountFor(count), next = discountFor(count + 1);
+  if (next === now) return `${now}% off your entry fees, the most there is.`;
+  return `${now ? `${now}% off your entry fees. ` : ""}Add one more event for ${next}% off${now ? "" : " your entry fees"}.`;
 }
 
 /** Phone photos are often over the upload limit: redraw at a readable size. This also drops the photo's location data. */
@@ -57,10 +72,10 @@ function CategoryPicker({ lead, chosen, fees, onToggle }: { lead: PlayerDraft; c
   const shown = showAll ? today : today.filter(category => !hidden.includes(category));
   const groups = [...new Set(shown.map(category => category.group))];
   const count = chosen.size;
-  const nudge = count === 1 ? "Add one more category for 10% off your entry fees." : count === 2 ? "10% off entry fees. Add one more for 20% off." : count > 2 ? "20% off your entry fees." : null;
+  const nudge = discountNudge(count);
 
   return <fieldset><legend>Choose your categories</legend>
-    <p className="wr-hint" style={{ margin: "0 0 16px" }}>Singles {formatInr(fees.singles ?? 0)}, doubles {formatInr(fees.doubles ?? 0)} per team. {ready ? "Pick as many as you like." : "Fill in the date of birth and gender above to see only the ones that fit."}</p>
+    <p className="wr-hint" style={{ margin: "0 0 16px" }}>{formatInr(PER_PERSON_FEE)} a person for each event, unlimited BBQ included: singles {formatInr(fees.singles ?? 0)}, doubles {formatInr(fees.doubles ?? 0)} a team. {ready ? "Pick as many as you like." : "Fill in the date of birth and gender above to see only the ones that fit."}</p>
     <div className="wr-tabs" role="group" aria-label="Day">{DAYS.map(item => {
       const picked = CATEGORIES.filter(category => category.day === item.day && chosen.has(category.id)).length;
       const open = CATEGORIES.filter(category => category.day === item.day && fits(category)).length;
@@ -81,6 +96,7 @@ function CategoryPicker({ lead, chosen, fees, onToggle }: { lead: PlayerDraft; c
       })}
       {!groups.length && <p>No categories on this day fit this player.</p>}
     </div>
+    {ready && hidden.length > 0 && <div className="wr-notfit" role="status"><p><strong>Not open to you{known.dob ? `, at ${ageOn(known.dob, TOURNAMENT.days[day])} on ${DAYS[day - 1].short}` : ""}:</strong></p><ul>{byReason(hidden, known).map(([reason, list]) => <li key={reason}>{list.map(category => `${category.group} ${category.name}`).join(", ")}: {reason.charAt(0).toLowerCase()}{reason.slice(1)}</li>)}</ul></div>}
     {(hidden.length > 0 || showAll) && <button type="button" className="wr-link" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>{showAll ? "Show only the ones that fit" : `Show ${hidden.length} more that ${hidden.length === 1 ? "doesn’t" : "don’t"} fit`}</button>}
     {nudge && <p className="wr-nudge" role="status">{nudge}</p>}
   </fieldset>;
@@ -94,31 +110,50 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
   const [codeError, setCodeError] = useState<string | null>(null);
   const [lead, setLead] = useState(() => blank(name));
   const [entries, setEntries] = useState<Record<string, EntryDraft>>({});
+  /** Each person's BBQ, by name and number: asked once, however many events they play. */
+  const [bbq, setBbq] = useState<Record<string, Bbq>>({});
   const [guardian, setGuardian] = useState({ name: "", phone: "" });
   const [photo, setPhoto] = useState<File | null>(null);
+  const [scan, setScan] = useState<IdScan | null>(null);
+  const scanning = useRef<File | null>(null);
+  const idRead = scan?.state === "done" ? scan.birth : null;
+  function choosePhoto(file: File | null) {
+    setPhoto(file); scanning.current = file;
+    if (!file) return setScan(null);
+    setScan({ state: "reading" });
+    shrink(file).then(scanId).then(birth => { if (scanning.current === file) setScan({ state: "done", birth }); }, () => { if (scanning.current === file) setScan({ state: "failed" }); });
+  }
   const [consent, setConsent] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const leadPlayer = toPlayer(lead);
+  const leadPlayer = toPlayer(lead, bbq[draftKey(lead)]);
   const chosen = CATEGORIES.filter(category => entries[category.id]);
   const built: RegistrationEntry[] = chosen.map(category => {
-    const { partner: draft, bbqVeg, bbqNonVeg } = entries[category.id];
-    const partner = category.format === "doubles" ? toPlayer(draft) : null;
-    return { category: category.id, bbqVeg, bbqNonVeg, ...(partner ? { partner } : {}) };
+    const { partner: draft } = entries[category.id];
+    const partner = category.format === "doubles" ? toPlayer(draft, bbq[draftKey(draft)]) : null;
+    return { category: category.id, ...(partner ? { partner } : {}) };
   });
+  /** Everyone playing, each once: the BBQ question lists them. */
+  const people = [{ draft: lead, you: true }, ...chosen.filter(category => category.format === "doubles").map(category => ({ draft: entries[category.id].partner, you: false }))]
+    .filter(({ draft }) => draft.name.trim().length >= 2)
+    .filter((person, index, list) => list.findIndex(other => draftKey(other.draft) === draftKey(person.draft)) === index);
+  const unchosen = people.find(({ draft }) => !bbq[draftKey(draft)]);
   const price = quote(built, fees, coupon);
   const guarded = leadPlayer ? needsGuardian(leadPlayer, built) : false;
-  /** Only shown once both players are filled in, so nobody is told off mid-typing. */
+  /** The player's own rules show at once; pair rules once both players are filled in, so nobody is told off mid-typing. */
   const problemOf = (entry: RegistrationEntry) => {
     const category = categoryById(entry.category)!;
-    return leadPlayer && (category.format === "singles" || entry.partner) ? entryProblem(category, leadPlayer, entry.partner) : null;
+    const own = leadProblem(category, leadSoFar(lead));
+    if (own) return `You’re not eligible: ${own.charAt(0).toLowerCase()}${own.slice(1)}. Remove it, or check your details.`;
+    const pair = leadPlayer && (category.format === "singles" || entry.partner) ? entryProblem(category, leadPlayer, entry.partner) : null;
+    return pair && `Not eligible: ${pair}.`;
   };
   const edit = (id: string, change: Partial<EntryDraft>) => setEntries(current => ({ ...current, [id]: { ...current[id], ...change } }));
   function toggle(id: string, on: boolean) {
     setEntries(current => {
       const next = { ...current };
-      if (on) next[id] = { partner: blank(), bbqVeg: 0, bbqNonVeg: 0 }; else delete next[id];
+      if (on) next[id] = { partner: blank() }; else delete next[id];
       return next;
     });
   }
@@ -140,12 +175,13 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
     if (unfinished) return setError(`Check your partner’s details for ${categoryById(unfinished.category)!.name}.`);
     const problem = built.map(problemOf).find(Boolean);
     if (problem) return setError(problem);
+    if (unchosen) return setError(`Choose veg or non-veg BBQ for ${unchosen.you ? "yourself" : unchosen.draft.name.trim()}.`);
     if (!photo) return setError("Add a photo of the player’s ID.");
     if (!price) return setError("Prices aren’t available yet.");
     setPending(true);
     try {
       const body = new FormData();
-      const data: RegistrationInput = { lead: leadPlayer, entries: built, ...(guarded ? { guardian } : {}), ...(coupon ? { coupon: coupon.code } : {}), amount: price.total, consent: true };
+      const data: RegistrationInput = { lead: leadPlayer, entries: built, ...(guarded ? { guardian } : {}), ...(coupon ? { coupon: coupon.code } : {}), ...(idRead ? { idRead } : {}), amount: price.total, consent: true };
       body.set("data", JSON.stringify(data));
       body.set("id", await shrink(photo), "id.jpg");
       const result = await send("/api/tournament/register", { body });
@@ -168,17 +204,25 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
           .filter((partner, index, list) => toPlayer(partner) && list.findIndex(item => item.name === partner.name && item.phone === partner.phone) === index);
         const empty = !draft.partner.name && !draft.partner.phone;
         return <div key={category.id} className="wr-entry">
-          <div className="wr-entry-head"><div><h4>{category.group} {category.name}</h4><p>{TOURNAMENT_DAY[category.day]}, {formatInr(fees[category.format] ?? 0)}. {category.rule}.</p></div>
+          <div className="wr-entry-head"><div><h4>{category.group} {category.name}</h4><p>{TOURNAMENT_DAY[category.day]}, {formatInr(fees[category.format] ?? 0)}{category.format === "doubles" ? ` for both of you (${formatInr(PER_PERSON_FEE)} each)` : ""}. {category.rule}.</p></div>
             <button type="button" className="wr-remove" aria-label={`Remove ${category.group} ${category.name}`} onClick={() => toggle(category.id, false)}><X size={20} aria-hidden="true" /></button></div>
           {category.format === "doubles" && <><h5>Partner</h5>
             {empty && others.length > 0 && <div className="wr-reuse">{others.map(partner => <button key={`${partner.name}${partner.phone}`} type="button" onClick={() => edit(category.id, { partner: { ...partner } })}>Play with {partner.name.trim()} again</button>)}</div>}
             <PlayerFields value={draft.partner} onChange={partner => edit(category.id, { partner })} /></>}
-          <h5>Unlimited BBQ (optional), {formatInr(BBQ_PRICE)} per person</h5>
-          <div className="wr-fields">{(["bbqVeg", "bbqNonVeg"] as const).map(kind => <label key={kind} className="wr-field wr-half">{kind === "bbqVeg" ? "Veg" : "Non-veg"}<select value={draft[kind]} onChange={event => edit(category.id, { [kind]: Number(event.target.value) })}>{Array.from({ length: MAX_BBQ_PER_ENTRY + 1 }, (_, count) => <option key={count} value={count}>{count === 0 ? "None" : count === 1 ? "1 person" : `${count} people`}</option>)}</select></label>)}</div>
           {problem && <p className="wr-problem" role="alert">{problem}</p>}
         </div>;
       })}
     </section>}
+
+    {chosen.length > 0 && <fieldset><legend>Unlimited BBQ, included</legend>
+      <p className="wr-hint" style={{ margin: "0 0 14px" }}>Once for each person, for every event they play.{people.length < 1 + chosen.filter(category => category.format === "doubles").length ? " Partners appear here once their name is in." : ""}</p>
+      <div className="wr-bbq">{people.map(({ draft, you }) => {
+        const key = draftKey(draft), name = you ? `You (${draft.name.trim()})` : draft.name.trim();
+        return <div key={key} role="radiogroup" aria-label={`BBQ for ${name}`} className="wr-bbq-row"><span>{name}</span>
+          {(["veg", "non-veg"] as const).map(kind => <label key={kind} className="wr-pill"><input type="radio" name={`bbq-${key}`} checked={bbq[key] === kind} onChange={() => setBbq(current => ({ ...current, [key]: kind }))} /><span>{kind === "veg" ? "Veg" : "Non-veg"}</span></label>)}
+        </div>;
+      })}</div>
+    </fieldset>}
 
     {guarded && <fieldset><legend>Parent or guardian</legend><p className="wr-hint" style={{ margin: "0 0 14px" }}>Needed because a player is under 18.</p><div className="wr-fields">
       <label className="wr-field">Full name<input required minLength={2} maxLength={60} value={guardian.name} onChange={event => setGuardian({ ...guardian, name: event.target.value })} /></label>
@@ -186,8 +230,9 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
     </div></fieldset>}
 
     <fieldset><legend>Photo ID</legend>
-      <label className="wr-photo" data-done={photo ? "" : undefined}><input required type="file" accept="image/*" aria-label="Photo of the player’s ID" onChange={event => setPhoto(event.target.files?.[0] ?? null)} />{photo ? <Check size={24} aria-hidden="true" /> : <Camera size={24} aria-hidden="true" />}<span><strong>{photo ? "ID photo added" : "Add a photo of the player’s ID"}</strong><small>{photo ? photo.name : "Take one now or choose from your phone"}</small></span>{photo && <b>Change</b>}</label>
-      <p className="wr-hint">Any photo ID showing name and date of birth; a school ID is fine for juniors. If you use Aadhaar, cover the first 8 digits. Only tournament admins can open it, and we delete it after 17 January 2027. Partners show their ID at the venue.</p>
+      <label className="wr-photo" data-done={photo ? "" : undefined}><input required type="file" accept="image/*" aria-label="Photo of the player’s ID" onChange={event => choosePhoto(event.target.files?.[0] ?? null)} />{photo ? <Check size={24} aria-hidden="true" /> : <Camera size={24} aria-hidden="true" />}<span><strong>{photo ? "ID photo added" : "Add a photo of the player’s ID"}</strong><small>{photo ? photo.name : "Take one now or choose from your phone"}</small></span>{photo && <b>Change</b>}</label>
+      <IdCheck scan={scan} typedDob={lead.dob} known={leadSoFar(lead)} chosen={chosen} onUseDob={dob => setLead(current => ({ ...current, dob }))} />
+      <p className="wr-hint">We read the date of birth on your phone to check your categories. Any photo ID showing name and date of birth; a school ID is fine for juniors. If you use Aadhaar, cover the first 8 digits. Only tournament admins can open it, and we delete it after 17 January 2027. Partners show their ID at the venue.</p>
     </fieldset>
 
     {codes && built.length > 0 && <div>
@@ -197,10 +242,9 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
     </div>}
 
     {price && built.length > 0 && <div className="wr-total" aria-live="polite">
-      <div><span>Entry fees</span><span>{formatInr(price.entryFees)}</span></div>
-      {price.discount > 0 && <div><span>{price.discountPercent}% off entry fees</span><span>−{formatInr(price.discount)}</span></div>}
+      <div><span>{built.length === 1 ? "1 event" : `${built.length} events`}, {price.people === 1 ? "1 player" : `${price.people} player entries`} × {formatInr(PER_PERSON_FEE)}, BBQ included</span><span>{formatInr(price.entryFees)}</span></div>
+      {price.discount > 0 && <div><span>{price.discountPercent}% off for {built.length} events</span><span>−{formatInr(price.discount)}</span></div>}
       {coupon && price.codeDiscount > 0 && <div><span>Code {coupon.code}</span><span>−{formatInr(price.codeDiscount)}</span></div>}
-      {price.bbqPlates > 0 && <div><span>BBQ × {price.bbqPlates}</span><span>{formatInr(price.bbq)}</span></div>}
       <div className="wr-sum"><span>Total</span><span>{formatInr(price.total)}</span></div>
     </div>}
 

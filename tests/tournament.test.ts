@@ -12,7 +12,7 @@ const rows = new Map<string, Record<string, unknown>>();
 const objects = new Map<string, Uint8Array>();
 const transactions = new Map<string, Record<string, unknown>>();
 let failDeletes = false;
-const fees = { singles: 1_000_00, doubles: 2_000_00 };
+const fees = { singles: 1_200_00, doubles: 2_400_00 };
 const member = { id: "asha", name: "Asha K", email: "asha@example.test" };
 const JPEG = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10])]);
 const sha512 = (value: string) => createHash("sha512").update(value).digest("hex");
@@ -58,34 +58,44 @@ before(async () => {
 after(() => { globalThis.fetch = originalFetch; s3.setS3ClientForTests(null); delete process.env.MEDIA_S3_BUCKET; });
 beforeEach(() => { rows.clear(); objects.clear(); transactions.clear(); failDeletes = false; });
 
-const player = (change: Partial<Player> = {}): Player => ({ name: "Asha K", phone: "9876543210", dob: "1970-05-01", gender: "female", rating: 3, ...change });
-const partner = (change: Partial<Player> = {}) => player({ name: "Meera S", phone: "9876543211", ...change });
+const player = (change: Partial<Player> = {}): Player => ({ name: "Asha K", phone: "9876543210", dob: "1970-05-01", gender: "female", rating: 3, bbq: "veg", ...change });
+const partner = (change: Partial<Player> = {}) => player({ name: "Meera S", phone: "9876543211", bbq: "non-veg", ...change });
 const problem = (id: string, lead: Player, other?: Player) => entryProblem(categoryById(id)!, lead, other);
-const input = (change: Partial<RegistrationInput> = {}): RegistrationInput => ({ lead: player(), entries: [{ category: "50-wd", partner: partner(), bbqVeg: 1, bbqNonVeg: 1 }], amount: 4_400_00, consent: true, ...change });
+const input = (change: Partial<RegistrationInput> = {}): RegistrationInput => ({ lead: player(), entries: [{ category: "50-wd", partner: partner() }], amount: 2_400_00, consent: true, ...change });
 const code = (expected: string) => (error: unknown) => (error as { code?: string }).code === expected;
 const paid = (result: Awaited<ReturnType<typeof service.startRegistration>>) => { assert.ok("fields" in result, "goes to PayU"); return result; };
 const start = async (value = input(), photo: unknown = JPEG) => paid(await service.startRegistration(member, value, photo, "https://noida.fit", fees));
 const onlyRow = () => [...rows].find(([key]) => key.startsWith("entries/"))![1];
 
-test("the poster's 17 categories, each with its own ID", () => {
-  assert.equal(CATEGORIES.length, 17);
-  assert.equal(new Set(CATEGORIES.map(category => category.id)).size, 17);
+test("21 categories with the new 40+ group, each with its own ID", () => {
+  assert.equal(CATEGORIES.length, 21);
+  assert.equal(new Set(CATEGORIES.map(category => category.id)).size, 21);
+  assert.deepEqual([...new Set(CATEGORIES.filter(category => category.day === 1).map(category => category.group))], ["40+", "50+", "55+", "60+", "100+ split age"]);
+  assert.deepEqual(CATEGORIES.filter(category => category.group === "40+").map(category => category.name), ["Men’s Singles", "Men’s Doubles", "Women’s Doubles", "Gender Neutral Doubles"]);
+  const fortyTwo = player({ dob: "1984-06-01", gender: "male" });
+  assert.equal(problem("40-ms", fortyTwo), null);
+  assert.match(problem("50-ms", fortyTwo)!, /50 or older/);
+  assert.match(problem("40-ms", player({ dob: "1990-01-01", gender: "male" }))!, /40 or older/);
 });
 
-test("discounts come off entry fees only; BBQ is full price per person per event", () => {
-  const entry = (category: string, bbqVeg = 0) => ({ category, bbqVeg, bbqNonVeg: 0 });
-  assert.deepEqual(quote([entry("50-ms", 1)], fees), { entryFees: 1_000_00, discountPercent: 0, discount: 0, codeDiscount: 0, bbqPlates: 1, bbq: 1_200_00, total: 2_200_00 });
-  assert.equal(quote([entry("50-ms", 1), entry("50-md", 2)], fees)!.total, 2_700_00 + 3_600_00);
-  assert.equal(quote([entry("50-ms"), entry("50-md"), entry("open-b", 1)], fees)!.total, 4_000_00 + 1_200_00);
-  assert.equal(quote([entry("50-ms")], { singles: null, doubles: null }), null);
-});
-
-test("the shipped fees: 800 a singles player, 1,500 a doubles team", () => {
-  const entry = (category: string, bbqVeg = 0) => ({ category, bbqVeg, bbqNonVeg: 0 });
-  assert.equal(quote([entry("50-ms")])!.total, 800_00);
-  assert.equal(quote([entry("50-md", 2)])!.total, 1_500_00 + 2_400_00);
-  assert.equal(quote([entry("50-ms"), entry("50-md", 1)])!.total, 2_070_00 + 1_200_00);
-  assert.equal(quote([entry("50-ms"), entry("50-md"), entry("open-b")])!.total, 3_040_00);
+test("₹1,200 a person per event, BBQ included; 0/5/10/15/20% for 1 to 5 events, singles and doubles alike", () => {
+  const singles = ["40-ms", "50-ms", "55-ms", "60-ms"], doubles = ["40-md", "50-md", "55-md", "60-md", "100-md"];
+  const expected = [0, 5, 10, 15, 20];
+  for (let n = 1; n <= 5; n++) {
+    const pct = expected[n - 1];
+    const d = quote(doubles.slice(0, n).map(category => ({ category })))!;
+    assert.deepEqual([d.entryFees, d.people, d.discountPercent, d.total], [n * 2_400_00, n * 2, pct, n * 2_400_00 * (100 - pct) / 100], `doubles × ${n}`);
+    // Singles exist in four groups, so the fifth event is a doubles one.
+    const m = quote([...singles, "100-md"].slice(0, n).map(category => ({ category })))!;
+    const fee = n * 1_200_00 + (n === 5 ? 1_200_00 : 0);
+    assert.deepEqual([m.entryFees, m.discountPercent, m.total], [fee, pct, fee * (100 - pct) / 100], `singles × ${n}`);
+  }
+  assert.equal(quote([{ category: "50-ms" }])!.total, 1_200_00, "one singles event: ₹1,200");
+  assert.equal(quote([{ category: "50-md" }])!.total, 2_400_00, "one doubles event: ₹1,200 + ₹1,200");
+  assert.equal(quote([{ category: "50-ms" }, { category: "50-md" }])!.total, 3_420_00, "₹3,600 less 5%");
+  assert.equal(quote(["40-ms", "50-ms", "55-ms", "60-ms", "40-md", "50-md"].map(category => ({ category })))!.discountPercent, 20, "six or more stay at 20%");
+  assert.equal(quote([{ category: "nope" }]), null);
+  assert.equal(quote([{ category: "50-ms" }], { singles: null, doubles: null }), null);
 });
 
 test("registration stays closed until both fees are set, and closes on time", () => {
@@ -130,12 +140,12 @@ test("the picker only hides a category when no partner could make it work", () =
 test("a registration is saved unpaid with a private ID photo, then PayU's own record marks it paid once", async () => {
   const form = await start();
   const id = form.fields.udf1;
-  assert.equal(form.fields.amount, "4400.00");
+  assert.equal(form.fields.amount, "2400.00");
   assert.match(id, /^wr2_[a-f0-9]{24}$/);
   assert.equal(onlyRow().status, "pending");
   assert.deepEqual([...objects.keys()], [`private/tournament-ids/${id}`]);
   const { txnid } = form.fields;
-  transactions.set(txnid, { status: "success", unmappedstatus: "captured", mihpayid: "77", amt: "4400.00", udf1: id, udf2: "asha", udf5: "v2" });
+  transactions.set(txnid, { status: "success", unmappedstatus: "captured", mihpayid: "77", amt: "2400.00", udf1: id, udf2: "asha", udf5: "v2" });
   assert.deepEqual(await payments.settlePayuTransaction(txnid), { outcome: "paid", eventId: id });
   assert.deepEqual(await payments.settlePayuTransaction(txnid), { outcome: "paid", eventId: id }, "return page and webhook both settle");
   assert.equal(onlyRow().paymentRef, `payu:${txnid}:77`);
@@ -150,17 +160,20 @@ test("a payment that doesn't match, or a missed one, is handled", async () => {
   transactions.set(fields.txnid, { status: "success", mihpayid: "1", amt: "1.00", udf1: fields.udf1, udf2: "asha", udf5: "v2" });
   assert.equal((await payments.settlePayuTransaction(fields.txnid)).outcome, "refund");
   assert.equal(onlyRow().status, "pending");
-  transactions.set(fields.txnid, { status: "success", mihpayid: "1", amt: "4400.00", udf1: fields.udf1, udf2: "asha", udf5: "v2" });
+  transactions.set(fields.txnid, { status: "success", mihpayid: "1", amt: "2400.00", udf1: fields.udf1, udf2: "asha", udf5: "v2" });
   assert.equal((await payments.reconcilePayuPayments()).settled, 1);
 });
 
 test("the server refuses a changed price, ineligible players, bad IDs and missing guardians, and saves nothing", async () => {
   await assert.rejects(start(input({ amount: 100 })), code("PRICE_CHANGED"));
-  await assert.rejects(start(input({ entries: [{ category: "60-wd", partner: partner(), bbqVeg: 1, bbqNonVeg: 1 }] })), code("NOT_ELIGIBLE"));
+  await assert.rejects(start(input({ entries: [{ category: "60-wd", partner: partner() }] })), code("NOT_ELIGIBLE"));
   await assert.rejects(start(input({ entries: [input().entries[0], input().entries[0]] })), code("CATEGORY_INVALID"));
   await assert.rejects(start(input(), null), code("ID_REQUIRED"));
+  const twice = input({ entries: [{ category: "50-wd", partner: partner() }, { category: "open-b", partner: partner({ bbq: "veg" }) }], amount: 4_560_00 });
+  await assert.rejects(start(twice), code("BBQ_MISMATCH"), "one BBQ choice a person");
+  await assert.rejects(start({ ...twice, entries: twice.entries.map(entry => ({ ...entry, partner: partner() })), amount: 4_800_00 }), code("PRICE_CHANGED"), "the 5% is the server's to apply");
   await assert.rejects(start(input(), new Blob(["<svg onload=x>"], { type: "image/jpeg" })), code("ID_TYPE"));
-  const junior = input({ entries: [{ category: "junior", partner: partner({ dob: "2014-01-01" }), bbqVeg: 1, bbqNonVeg: 1 }] });
+  const junior = input({ entries: [{ category: "junior", partner: partner({ dob: "2014-01-01" }) }] });
   assert.equal(needsGuardian(junior.lead, junior.entries), true);
   await assert.rejects(start(junior), code("GUARDIAN_REQUIRED"));
   assert.equal(rows.size + objects.size, 0);
@@ -176,7 +189,7 @@ test("with the shipped fees unset nobody can register", { skip: Boolean(ENTRY_FE
 test("only the owner can resume a payment, and only with a saved ID photo", async () => {
   const { fields } = await start();
   await assert.rejects(service.resumePayment({ ...member, id: "ravi" }, fields.udf1, "https://noida.fit"), code("REGISTRATION_NOT_FOUND"));
-  assert.equal(paid(await service.resumePayment(member, fields.udf1, "https://noida.fit")).fields.amount, "4400.00");
+  assert.equal(paid(await service.resumePayment(member, fields.udf1, "https://noida.fit")).fields.amount, "2400.00");
   objects.clear();
   await assert.rejects(service.resumePayment(member, fields.udf1, "https://noida.fit"), code("ID_REQUIRED"));
 });
@@ -212,7 +225,7 @@ async function addEvent(codes: { code: string; kind: "percent" | "flat"; value: 
     id: "winter-rally-2", slug: "winter-rally-2", title: "Winter Rally 2.0", status: "published", demo: false, featured: false, attendeesCount: 0, category: "sports", activityId: "pb", communitySlug: "rr", communityName: "Rally & Roast",
     venueSlug: "rally-roast-sector-141", venueName: "Rally & Roast", sector: "Sector 141", description: "Two days of pickleball at Rally & Roast.", date: "2027-01-09", startTime: "07:00 AM", endTime: "08:00 PM",
     startsAt: "2027-01-09T01:30:00.000Z", endsAt: "2027-01-10T14:30:00.000Z", bookingClosesAt: "2027-01-08T12:30:00.000Z", capacity: 500, price: "₹1,000",
-    tiers: [{ id: "single", name: "Singles", price: 1000 }, { id: "double", name: "Doubles team", price: 2000 }], organizerUserIds: ["venue"], coupons: sealCoupons(codes), ...change,
+    tiers: [{ id: "single", name: "Singles", price: 1200 }, { id: "double", name: "Doubles team", price: 2400 }], organizerUserIds: ["venue"], coupons: sealCoupons(codes), ...change,
   };
   const { organizerUserIds: _ids, coupons: _coupons, tiers: _tiers, ...columns } = record; void _ids; void _coupons; void _tiers;
   rows.set(EVENT, { ...columns, organizerUserId: "venue", $id: "winter-rally-2", $updatedAt: "v1", payload: JSON.stringify(record) });
@@ -225,18 +238,17 @@ async function pay(form: Awaited<ReturnType<typeof register>>, who = member.id, 
   return payments.settlePayuTransaction(txnid);
 }
 
-test("a code comes off entry fees after the category discount, never off BBQ, and its limit holds", async () => {
-  const entry = (category: string, bbqVeg = 0) => ({ category, bbqVeg, bbqNonVeg: 0 });
-  const both = quote([entry("50-ms", 1), entry("50-md")], fees, { kind: "percent", value: 50 })!;
-  assert.deepEqual([both.discount, both.codeDiscount, both.total], [300_00, 1_350_00, 1_350_00 + 1_200_00]);
-  assert.equal(quote([entry("50-ms", 1)], fees, { kind: "flat", value: 5000 })!.total, 1_200_00, "never below the BBQ");
-  const once = input({ coupon: "rally20", amount: 4_000_00 });
+test("a code comes off entry fees after the multi-event discount, and its limit holds", async () => {
+  const both = quote([{ category: "50-ms" }, { category: "50-md" }], fees, { kind: "percent", value: 50 })!;
+  assert.deepEqual([both.discount, both.codeDiscount, both.total], [180_00, 1_710_00, 1_710_00]);
+  assert.equal(quote([{ category: "50-ms" }], fees, { kind: "flat", value: 5000 })!.total, 0, "never below nothing");
+  const once = input({ coupon: "rally20", amount: 1_920_00 });
   await assert.rejects(register(once), code("COUPON_INVALID"), "no event, no codes");
   await addEvent([{ code: "RALLY20", kind: "percent", value: 20, maxUses: 1 }]);
   assert.deepEqual(await service.quoteRegistrationCode("asha", "rally20"), { code: "RALLY20", kind: "percent", value: 20, label: "20% off" });
   await assert.rejects(register(input({ coupon: "RALLY20" })), code("PRICE_CHANGED"));
   const form = await register(once);
-  assert.equal(paid(form).fields.amount, "4000.00");
+  assert.equal(paid(form).fields.amount, "1920.00");
   await assert.rejects(register(once, { ...member, id: "ravi" }), code("COUPON_USED_UP"), "held while Asha pays");
   await register(once);
   assert.equal((await pay(form)).outcome, "paid");
@@ -245,10 +257,11 @@ test("a code comes off entry fees after the category discount, never off BBQ, an
   assert.equal((await listEventCoupons(organizer, "winter-rally-2"))[0].uses, 2, "one paid, one still being paid");
 });
 
-test("fees, closing time and status come from the event the organizer edits", async () => {
-  await addEvent([], { tiers: [{ id: "single", name: "Singles", price: 900 }, { id: "double", name: "Doubles team", price: 1700 }] });
+test("fees stay ₹1,200 a person whatever the event's ticket types say; closing time and status come from the event", async () => {
+  await addEvent([], { tiers: [{ id: "single", name: "Singles", price: 800 }, { id: "double", name: "Doubles team", price: 1500 }] });
   const { getTournamentSetup } = await import("../lib/tournament/event");
-  assert.deepEqual((await getTournamentSetup()).fees, { singles: 900_00, doubles: 1_700_00 });
+  assert.deepEqual((await getTournamentSetup()).fees, { singles: 1_200_00, doubles: 2_400_00 });
+  await assert.rejects(register(input({ amount: 1_500_00 })), code("PRICE_CHANGED"), "an old price is refused");
   assert.equal((await getTournamentSetup(Date.parse("2027-01-08T12:30:00Z"))).state, "closed");
   await addEvent([], { bookingClosesAt: "2026-01-01T00:00:00.000Z" });
   await assert.rejects(register(input()), code("REGISTRATION_CLOSED"));
@@ -261,13 +274,13 @@ test("paying seats every player once; the organizer sees entries; adding categor
   const form = await register(input());
   assert.equal((await pay(form)).outcome, "paid");
   assert.equal((await payments.settlePayuTransaction(paid(form).fields.txnid)).outcome, "paid", "return page and webhook both settle");
-  assert.deepEqual(seats().map(row => [row.userId === "asha", row.status, row.amount ?? null]), [[true, "confirmed", 4_400_00], [false, "confirmed", null]]);
+  assert.deepEqual(seats().map(row => [row.userId === "asha", row.status, row.amount ?? null]), [[true, "confirmed", 2_400_00], [false, "confirmed", null]]);
   assert.deepEqual(passes().map(row => [row.name, row.phone, row.linkId]), [["Meera S", "9876543211", "buddy:asha"]]);
   // More categories later, same partner: no new seats.
-  const more = await register(input({ entries: [{ category: "open-b", partner: partner({ rating: null }), bbqVeg: 0, bbqNonVeg: 0 }], amount: 2_000_00 }));
+  const more = await register(input({ entries: [{ category: "open-b", partner: partner({ rating: null }) }], amount: 2_400_00 }));
   await pay(more, "asha", "10");
   // A different player, registered from the same account, gets a pass of their own.
-  const child = await register(input({ lead: player({ name: "Ravi K", phone: "9876543212", gender: "male" }), entries: [{ category: "50-ms", bbqVeg: 0, bbqNonVeg: 0 }], amount: 1_000_00 }));
+  const child = await register(input({ lead: player({ name: "Ravi K", phone: "9876543212", gender: "male" }), entries: [{ category: "50-ms" }], amount: 1_200_00 }));
   await pay(child, "asha", "11");
   assert.equal(seats().length, 3); assert.equal(passes().length, 2);
   assert.deepEqual(await service.syncPaidSeats(), { issued: 0, failed: 0 }, "nothing left to do");
@@ -275,9 +288,10 @@ test("paying seats every player once; the organizer sees entries; adding categor
   const { getOrganizerEventSummary } = await import("../lib/services/organizer");
   const { guestListCsv } = await import("../lib/guest-csv");
   const summary = await getOrganizerEventSummary(organizer, { ...JSON.parse(String(rows.get(EVENT)!.payload)) });
-  assert.equal(summary.revenue, 7_400_00);
+  assert.equal(summary.revenue, 6_000_00);
   const of = (name: string) => summary.attendees.find(attendee => attendee.displayName === name)!;
-  assert.deepEqual(of("Asha K").registration!.entries, [{ category: "50+ Women’s Doubles", partner: "Meera S", bbqVeg: 1, bbqNonVeg: 1 }, { category: "Open + DUPR Beginners", partner: "Meera S" }]);
+  assert.deepEqual(of("Asha K").registration!.entries, [{ category: "50+ Women’s Doubles", partner: "Meera S" }, { category: "Open + DUPR Beginners", partner: "Meera S" }]);
+  assert.deepEqual([of("Asha K").registration!.bbq, of("Meera S").registration!.bbq], ["veg", "non-veg"], "each player's BBQ, once");
   assert.deepEqual(of("Meera S").registration!.entries.map(entry => entry.partner), ["Asha K", "Asha K"]);
   assert.equal(of("Meera S").registration!.checkRating, true); assert.equal(of("Asha K").registration!.checkRating, false);
   assert.match(guestListCsv(summary.attendees), /Meera S,\d,Covered by partner’s entry,,9876543211,/);
@@ -305,7 +319,7 @@ test("a partner's pass checks in at the desk, on either day, once", async contex
 
 test("a code that covers everything registers without PayU, and the organizer can take it back", async () => {
   await addEvent([{ code: "FREE", kind: "percent", value: 100 }]);
-  const free = input({ coupon: "FREE", entries: [{ category: "50-wd", partner: partner(), bbqVeg: 0, bbqNonVeg: 0 }], amount: 0 });
+  const free = input({ coupon: "FREE", entries: [{ category: "50-wd", partner: partner() }], amount: 0 });
   await assert.rejects(register({ ...free, coupon: undefined }), code("PRICE_CHANGED"));
   assert.deepEqual(await register(free), { free: true });
   assert.equal((await service.myRegistrations("asha"))[0].amount, 0);
@@ -330,7 +344,7 @@ test("nobody can buy a plain ticket or cancel a paid seat around the tournament 
 });
 
 test("two different players can't share a number, as their passes go by it", async () => {
-  await assert.rejects(start(input({ entries: [{ category: "50-wd", partner: partner({ phone: "9876543210" }), bbqVeg: 1, bbqNonVeg: 1 }] })), code("PHONE_REPEATED"));
+  await assert.rejects(start(input({ entries: [{ category: "50-wd", partner: partner({ phone: "9876543210" }) }] })), code("PHONE_REPEATED"));
 });
 
 test("editing the event keeps both days", async () => {
@@ -352,4 +366,62 @@ test("the event an admin creates is valid, spans both days and carries the shipp
   const setup = await getTournamentSetup();
   assert.deepEqual([setup.fees, setup.state, setup.hasEvent], [ENTRY_FEES, registrationState(), true]);
   await assert.rejects(createTournamentEvent({ id: "admin" }, value), code("EVENT_EXISTS"));
+});
+
+// ---- The court game's leaderboard ----
+
+test("game rules: points, the fastest real run and what the server refuses", async () => {
+  const rules = await import("../lib/tournament/game-rules");
+  assert.equal(rules.scoreOf({ hits: 20, perfects: 6, golds: 2 }), 20 + 6 + 10);
+  assert.equal(rules.fastestRun(1), 2 * 1150);
+  assert.equal(rules.runProblem({ hits: 10, perfects: 11, golds: 0 }, 60_000), "That run doesn’t add up");
+  assert.equal(rules.runProblem({ hits: 16, perfects: 0, golds: 4 }, 60_000), "That run doesn’t add up", "at most one golden ball every eighth return");
+  assert.match(rules.runProblem({ hits: 50, perfects: 0, golds: 0 }, 10_000)!, /quicker than the ball/);
+  assert.equal(rules.runProblem({ hits: 50, perfects: 50, golds: 6 }, rules.fastestRun(50)), null);
+  assert.equal(rules.boardName("Asha Kumari Singh"), "Asha S.");
+  assert.equal(rules.leaderboardOpen(Date.parse("2027-01-10T18:29:58Z")), true);
+  assert.equal(rules.leaderboardOpen(Date.parse("2027-01-10T18:30:00Z")), false, "closes 10 Jan, 11:59:59 PM IST");
+});
+
+test("only paid players get on the board; runs are signed, timed, counted once; the top three's refunds are worked out", async () => {
+  const game = await import("../lib/tournament/game");
+  const rules = await import("../lib/tournament/game-rules");
+  const t0 = Date.parse("2027-01-02T10:00:00Z");
+  assert.equal(await game.startRun("asha", t0), null, "not registered yet: plays for fun");
+  await addEvent();
+  await pay(await register(input()));
+  const { ticket } = (await game.startRun("asha", t0))!;
+  const stats = { hits: 30, perfects: 10, golds: 3 };
+  const end = t0 + rules.fastestRun(30) + 5_000;
+  await assert.rejects(game.finishRun({ id: "ravi", email: "r@example.test" }, { ticket, ...stats }, end), code("RUN_INVALID"), "someone else's ticket");
+  await assert.rejects(game.finishRun(member, { ticket: ticket.replace(/.$/, "x"), ...stats }, end), code("RUN_INVALID"), "a changed ticket");
+  await assert.rejects(game.finishRun(member, { ticket, ...stats }, t0 + 20_000), code("RUN_INVALID"), "too quick for 30 returns");
+  assert.deepEqual(await game.finishRun(member, { ticket, ...stats }, end), { score: 30 + 10 + 15, best: 55, rank: 1 });
+  await assert.rejects(game.finishRun(member, { ticket, ...stats }, end + 1), code("RUN_USED"), "each run counts once");
+  // A worse run keeps the best.
+  const second = (await game.startRun("asha", end + 10))!.ticket;
+  assert.equal((await game.finishRun(member, { ticket: second, hits: 2, perfects: 0, golds: 0 }, end + 60_000)).best, 55);
+
+  // Two more players: Ravi beats Asha, Meera ties Asha later and so ranks below her.
+  const ravi = { id: "ravi", name: "Ravi K", email: "ravi@example.test" }, meera = { id: "meera", name: "Meera S", email: "meera@example.test" };
+  await pay(await register(input({ lead: player({ name: "Ravi Kumar", phone: "9876543220", gender: "male" }), entries: [{ category: "50-ms" }], amount: 1_200_00 }), ravi), "ravi", "21");
+  await pay(await register(input({ lead: player({ name: "Meera Singh", phone: "9876543221" }), entries: [{ category: "50-wd", partner: partner({ name: "Lata P", phone: "9876543222" }) }, { category: "open-b", partner: partner({ name: "Lata P", phone: "9876543222" }) }], amount: 4_560_00 }), meera), "meera", "22");
+  const run = async (who: typeof member, hits: number, perfects: number, golds: number, at: number) => game.finishRun(who, { ticket: (await game.startRun(who.id, at))!.ticket, hits, perfects, golds }, at + rules.fastestRun(hits) + 1_000);
+  await run(ravi, 40, 20, 5, end + 100_000);
+  await run(meera, 30, 10, 3, end + 200_000);
+  const board = await game.leaderboard("meera", end + 300_000);
+  assert.deepEqual(board.top.map(row => [row.rank, row.name, row.score]), [[1, "Ravi K.", 85], [2, "Asha K.", 55], [3, "Meera S.", 55]]);
+  assert.deepEqual([board.me?.rank, board.eligible, board.open], [3, true, true]);
+  assert.equal(JSON.stringify(board).includes("@"), false, "no emails on the public board");
+  assert.deepEqual((await game.refundsDue()).map(item => [item.name, item.paid, item.share, item.refund]), [
+    ["Ravi Kumar", 1_200_00, 100, 1_200_00], ["Asha K", 2_400_00, 75, 1_800_00], ["Meera Singh", 4_560_00, 50, 2_280_00],
+  ]);
+  // Score rows never show up as registrations.
+  assert.equal((await service.listRegistrations()).length, 3);
+  assert.equal((await service.myRegistrations("asha")).length, 1);
+
+  const frozen = Date.parse("2027-01-10T18:30:00Z");
+  assert.equal(await game.startRun("asha", frozen), null);
+  await assert.rejects(game.finishRun(member, { ticket: (await game.startRun("asha", frozen - 60_000))!.ticket, hits: 1, perfects: 0, golds: 0 }, frozen + 1), code("LEADERBOARD_FROZEN"));
+  assert.equal((await game.leaderboard(undefined, frozen)).open, false);
 });

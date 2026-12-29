@@ -11,7 +11,9 @@ export interface OrganizerRegistration {
   dupr: number | null;
   /** Entered a rated category without a rating: the venue decides before play. */
   checkRating: boolean;
-  entries: { category: string; partner?: string; bbqVeg?: number; bbqNonVeg?: number }[];
+  /** Unlimited BBQ comes with every entry; older registrations counted plates instead. */
+  bbq?: "veg" | "non-veg";
+  entries: { category: string; partner?: string }[];
 }
 
 export interface OrganizerAttendee {
