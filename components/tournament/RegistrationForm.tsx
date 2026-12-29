@@ -61,7 +61,7 @@ const TOURNAMENT_DAY = { 1: "Saturday 9 January", 2: "Sunday 10 January" } as co
 const DAYS = [{ day: 1, short: "Sat 9 Jan", title: "Age divisions" }, { day: 2, short: "Sun 10 Jan", title: "Open + DUPR" }] as const;
 
 /** Pick categories: one day at a time, and only those the player can enter once their details are in. */
-function CategoryPicker({ lead, chosen, fees, onToggle }: { lead: PlayerDraft; chosen: ReadonlySet<string>; fees: EntryFees; onToggle: (id: string, on: boolean) => void }) {
+function CategoryPicker({ lead, chosen, onToggle }: { lead: PlayerDraft; chosen: ReadonlySet<string>; onToggle: (id: string, on: boolean) => void }) {
   const [day, setDay] = useState<1 | 2>(1);
   const [showAll, setShowAll] = useState(false);
   const known = leadSoFar(lead);
@@ -75,7 +75,7 @@ function CategoryPicker({ lead, chosen, fees, onToggle }: { lead: PlayerDraft; c
   const nudge = discountNudge(count);
 
   return <fieldset><legend>Choose your categories</legend>
-    <p className="wr-hint" style={{ margin: "0 0 16px" }}>{formatInr(PER_PERSON_FEE)} a person for each event, unlimited BBQ included: singles {formatInr(fees.singles ?? 0)}, doubles {formatInr(fees.doubles ?? 0)} a team. {ready ? "Pick as many as you like." : "Fill in the date of birth and gender above to see only the ones that fit."}</p>
+    <p className="wr-hint" style={{ margin: "0 0 16px" }}>{formatInr(PER_PERSON_FEE)} a person for each event, unlimited BBQ included. In doubles you pay for yourself and your partner. {ready ? "Pick as many as you like." : "Fill in the date of birth and gender above to see only the ones that fit."}</p>
     <div className="wr-tabs" role="group" aria-label="Day">{DAYS.map(item => {
       const picked = CATEGORIES.filter(category => category.day === item.day && chosen.has(category.id)).length;
       const open = CATEGORIES.filter(category => category.day === item.day && fits(category)).length;
@@ -193,7 +193,7 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
   return <form className="wr-form" onSubmit={submit}>
     <fieldset><legend>Player</legend><PlayerFields own value={lead} onChange={setLead} /></fieldset>
 
-    <CategoryPicker lead={lead} chosen={new Set(chosen.map(category => category.id))} fees={fees} onToggle={toggle} />
+    <CategoryPicker lead={lead} chosen={new Set(chosen.map(category => category.id))} onToggle={toggle} />
 
     {chosen.length > 0 && <section className="wr-entries" aria-labelledby="entries"><h3 id="entries">Your {chosen.length === 1 ? "entry" : `${chosen.length} entries`}</h3>
       {chosen.map(category => {
@@ -204,7 +204,7 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
           .filter((partner, index, list) => toPlayer(partner) && list.findIndex(item => item.name === partner.name && item.phone === partner.phone) === index);
         const empty = !draft.partner.name && !draft.partner.phone;
         return <div key={category.id} className="wr-entry">
-          <div className="wr-entry-head"><div><h4>{category.group} {category.name}</h4><p>{TOURNAMENT_DAY[category.day]}, {formatInr(fees[category.format] ?? 0)}{category.format === "doubles" ? ` for both of you (${formatInr(PER_PERSON_FEE)} each)` : ""}. {category.rule}.</p></div>
+          <div className="wr-entry-head"><div><h4>{category.group} {category.name}</h4><p>{TOURNAMENT_DAY[category.day]}, {formatInr(PER_PERSON_FEE)}{category.format === "doubles" ? " each, for you and your partner" : ""}. {category.rule}.</p></div>
             <button type="button" className="wr-remove" aria-label={`Remove ${category.group} ${category.name}`} onClick={() => toggle(category.id, false)}><X size={20} aria-hidden="true" /></button></div>
           {category.format === "doubles" && <><h5>Partner</h5>
             {empty && others.length > 0 && <div className="wr-reuse">{others.map(partner => <button key={`${partner.name}${partner.phone}`} type="button" onClick={() => edit(category.id, { partner: { ...partner } })}>Play with {partner.name.trim()} again</button>)}</div>}

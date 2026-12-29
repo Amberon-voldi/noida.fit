@@ -89,7 +89,7 @@ export default async function WinterRallyPage({ searchParams }: { searchParams: 
         <div><h2>Prizes</h2><table><thead><tr><td /><th scope="col">Winner</th><th scope="col">Runner-up</th></tr></thead><tbody><tr><th scope="row">Singles</th><td>₹3,000</td><td>₹2,000</td></tr><tr><th scope="row">Doubles</th><td>₹6,000</td><td>₹4,000</td></tr></tbody></table>
           <p>Paid by Rally & Roast. Full prizes need at least 12 teams in the category; a category needs 6–8 teams to run.</p></div>
         <div><h2>Good to know</h2><ul>
-          <li>{formatInr(PER_PERSON_FEE)} a person for each event, with unlimited BBQ, veg or non-veg, included. A doubles team pays {formatInr(2 * PER_PERSON_FEE)}.</li>
+          <li>{formatInr(PER_PERSON_FEE)} a person for each event, with unlimited BBQ, veg or non-veg, included. In doubles, whoever registers pays for both players.</li>
           <li>Enter more events, pay less: {MULTI_EVENT_DISCOUNT.slice(2).map((percent, index) => `${index + 2} events ${percent}% off`).join(", ")}{MULTI_EVENT_DISCOUNT.length - 1 === 5 ? " or more" : ""}. Singles and doubles both count.</li>
           <li>Rally & Roast checks DUPR ratings before play.</li>
           <li>Every player brings their original photo ID.</li>

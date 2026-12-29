@@ -17,7 +17,7 @@ import { friendRef, isGuestHolder, putTournamentSeat } from "@/lib/services/part
 import { tiersOf } from "@/lib/ticket-tiers";
 import type { Community } from "@/types/community";
 import type { Place } from "@/types/place";
-import { ENTRY_FEES, registrationState, TOURNAMENT, TOURNAMENT_ID, type EntryFees, type Player, type RegistrationEntry, type RegistrationState } from "./winter-rally";
+import { ENTRY_FEES, PER_PERSON_FEE, registrationState, TOURNAMENT, TOURNAMENT_ID, type EntryFees, type Player, type RegistrationEntry, type RegistrationState } from "./winter-rally";
 
 /**
  * Winter Rally as an ordinary event (its ID is TOURNAMENT_ID), so the organizer workspace, discount codes, guest
@@ -26,7 +26,7 @@ import { ENTRY_FEES, registrationState, TOURNAMENT, TOURNAMENT_ID, type EntryFee
  */
 
 /** Its ticket types mirror the fixed entry fees (₹1,200 a person, BBQ included), for the organizer's views. */
-const TIERS = { singles: "single", doubles: "double" } as const;
+const PER_PERSON_TIER = "person";
 
 export interface TournamentSetup { hasEvent: boolean; fees: EntryFees; state: RegistrationState; coupons: StoredCoupon[] }
 
@@ -36,7 +36,7 @@ export async function getTournamentSetup(now = Date.now()): Promise<TournamentSe
   if (!record) return { hasEvent: false, fees: ENTRY_FEES, state: registrationState(now), coupons: [] };
   // The fee is fixed per person, whatever the event's ticket types say; the event still needs them to open.
   const tiers = tiersOf(record);
-  const fees = [TIERS.singles, TIERS.doubles].every(id => tiers.some(tier => tier.id === id)) ? ENTRY_FEES : { singles: null, doubles: null };
+  const fees = tiers.length ? ENTRY_FEES : { singles: null, doubles: null };
   const closesAt = String(record.bookingClosesAt ?? record.startsAt);
   const state = record.status === "published" ? registrationState(now, fees, closesAt) : record.status === "cancelled" ? "closed" : "soon";
   return { hasEvent: true, fees, state, coupons: storedCouponsOf(record) };
@@ -64,7 +64,7 @@ export async function createTournamentEvent(user: Pick<AuthUser, "id">, input: z
 
 export function tournamentEventRecord(organizerId: string, club: Pick<Community, "slug" | "name" | "category" | "crestUrl"> & { activityId: string }, place: Pick<Place, "slug" | "name" | "sector">, input: Pick<z.infer<typeof createEventSchema>, "startTime" | "endTime">) {
   const startTime = clockLabel(input.startTime), endTime = clockLabel(input.endTime);
-  const singles = ENTRY_FEES.singles! / 100, doubles = ENTRY_FEES.doubles! / 100;
+  const perPerson = PER_PERSON_FEE / 100;
   return {
     id: TOURNAMENT_ID, slug: TOURNAMENT_ID, title: TOURNAMENT.name, demo: false, featured: false, attendeesCount: 0, status: "published",
     description: "Two days of pickleball at Rally & Roast, Sector 141, Noida. Saturday 9 January is for the age divisions; Sunday 10 January is Open + DUPR doubles and the new Boys/Girls pair category. Pick your categories and register on the tournament page.",
@@ -72,8 +72,9 @@ export function tournamentEventRecord(organizerId: string, club: Pick<Community,
     venueSlug: place.slug, venueName: place.name, sector: place.sector,
     date: TOURNAMENT.days[1], startTime, endTime,
     startsAt: indiaDateTime(TOURNAMENT.days[1], startTime).toISOString(), endsAt: indiaDateTime(TOURNAMENT.days[2], endTime).toISOString(),
-    bookingClosesAt: new Date(TOURNAMENT.closesAt).toISOString(), capacity: 500, price: paidPrice(Math.min(singles, doubles)),
-    tiers: [{ id: TIERS.singles, name: "Singles, BBQ included", price: singles }, { id: TIERS.doubles, name: "Doubles team (2 people), BBQ included", price: doubles }],
+    bookingClosesAt: new Date(TOURNAMENT.closesAt).toISOString(), capacity: 500, price: paidPrice(perPerson),
+    // One price: a doubles registration pays it for both players.
+    tiers: [{ id: PER_PERSON_TIER, name: "Per person, per event, BBQ included", price: perPerson }],
     whatToBring: ["Original photo ID", "Pickleball paddle"], organizerUserIds: [organizerId],
   };
 }
