@@ -43,7 +43,7 @@ async function shrink(file: File): Promise<Blob> {
 
 /** Take or choose an ID photo. */
 function IdPhotoField({ photo, label, onChoose }: { photo: File | undefined | null; label: string; onChoose: (file: File | null) => void }) {
-  return <label className="wr-photo" data-done={photo ? "" : undefined}><input type="file" accept="image/*" aria-label={label} onChange={event => onChoose(event.target.files?.[0] ?? null)} />{photo ? <Check size={24} aria-hidden="true" /> : <Camera size={24} aria-hidden="true" />}<span><strong>{photo ? "ID photo added" : label}</strong><small>{photo ? "Tap to change" : "We read the date of birth from it"}</small></span></label>;
+  return <label className="wr-photo" data-done={photo ? "" : undefined}><input type="file" accept="image/*" aria-label={label} onChange={event => onChoose(event.target.files?.[0] ?? null)} />{photo ? <Check size={24} aria-hidden="true" /> : <Camera size={24} aria-hidden="true" />}<span><strong>{photo ? "ID photo added" : label}</strong><small>{photo ? "Tap to change" : "We read the name and date of birth from it"}</small></span></label>;
 }
 
 /** A row of big tap targets for one choice. */
@@ -185,10 +185,15 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
       setPartners([{ ...blank(), gender: categoryById(id)?.gender ?? "" }]); setPick(map => ({ ...map, [id]: 0 })); setEditing(0);
     }
   }
+  /** Swaps this event's one partner for a new, empty one; an empty form no event uses is reused, not stacked. */
   function newPartner(categoryId: string) {
-    setPartners(list => [...list, { ...blank(), gender: categoryById(categoryId)?.gender ?? "" }]);
-    setPick(map => ({ ...map, [categoryId]: partners.length }));
-    setEditing(partners.length);
+    const used = new Set(Object.entries(pick).filter(([id]) => id !== categoryId).map(([, at]) => at));
+    const spare = partners.findIndex((person, at) => !used.has(at) && !person.name.trim() && !person.phone.trim() && !person.dob && !partnerPhotos[at]);
+    const gender = categoryById(categoryId)?.gender ?? "";
+    const at = spare >= 0 ? spare : partners.length;
+    setPartners(list => spare >= 0 ? list.map((person, i) => i === spare ? { ...person, gender } : person) : [...list, { ...blank(), gender }]);
+    setPick(map => ({ ...map, [categoryId]: at }));
+    setEditing(at);
   }
 
   /** Why this step can't move on yet, or null. */
@@ -302,10 +307,20 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
         return <div key={category.id} className="wr-entry">
           <h4>{category.group} {category.name}</h4>
           <p className="wr-hint">{category.rule}</p>
-          <div className="wr-reuse" role="group" aria-label={`Partner for ${category.group} ${category.name}`}>
-            {partners.map((person, at) => person.name.trim().length >= 2 && (!category.gender || !person.gender || person.gender === category.gender) && <button key={at} type="button" aria-pressed={index === at} onClick={() => { setPick(map => ({ ...map, [category.id]: at })); setEditing(toPlayer(person) ? null : at); }}>{index === at && <Check size={16} strokeWidth={3} aria-hidden="true" />}{person.name.trim()}</button>)}
-            <button type="button" className="wr-new" onClick={() => newPartner(category.id)}><Plus size={16} aria-hidden="true" /> New partner</button>
-          </div>
+          {(() => {
+            // One partner per event. The chips switch between people already entered; "Someone else" starts a new one,
+            // and is hidden while this event's partner is a new form still being filled in.
+            const fits = (person: PlayerDraft) => !category.gender || !person.gender || person.gender === category.gender;
+            const choices = partners.map((person, at) => ({ person, at })).filter(({ person, at }) => at !== index && person.name.trim().length >= 2 && toPlayer(person) && partnerPhotos[at] && fits(person));
+            const filling = Boolean(draft && (!ready || !partnerPhotos[index]) && editing === index);
+            if (!choices.length && filling) return null;
+            return <div className="wr-reuse" role="radiogroup" aria-label={`Partner for ${category.group} ${category.name}`}>
+              <span className="wr-reuse-label">{filling ? "Adding someone new below. Or play with:" : draft ? "Partner (one per event)" : choices.length ? "Pick your partner, or add someone" : "Who are you playing with?"}</span>
+              {draft && draft.name.trim().length >= 2 && <button type="button" role="radio" aria-checked="true" data-on><Check size={16} strokeWidth={3} aria-hidden="true" />{draft.name.trim()}</button>}
+              {choices.map(({ person, at }) => <button key={at} type="button" role="radio" aria-checked="false" onClick={() => { setPick(map => ({ ...map, [category.id]: at })); setEditing(null); }}>{person.name.trim()}</button>)}
+              {!filling && <button type="button" className="wr-new" onClick={() => newPartner(category.id)}><Plus size={16} aria-hidden="true" /> {draft ? "Someone else" : "Add a partner"}</button>}
+            </div>;
+          })()}
           {open ? <div className="wr-step">
             <IdPhotoField photo={partnerPhotos[index]} label={draft.name.trim().length >= 2 ? `Photo of ${draft.name.trim()}’s ID` : "Photo of your partner’s ID"} onChoose={file => choosePartnerPhoto(index, file)} />
             <IdCheck scan={partnerScans[index] ?? null} whose={draft.name.trim().length >= 2 ? `${draft.name.trim().split(/\s+/)[0]}’s` : "Your partner’s"} typedDob={draft.dob} known={leadSoFar(draft)} chosen={[]} onUseDob={dob => setPartners(list => list.map((person, at) => at === index ? { ...person, dob } : person))} />

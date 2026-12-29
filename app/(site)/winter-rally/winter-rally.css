@@ -250,8 +250,9 @@ p.wr-idcheck { display: flex; align-items: center; gap: 8px; }
 .wr-inline { display: inline; min-height: 0; margin: 0; padding: 0; font: inherit; font-weight: 800; }
 .wr-entry .wr-hint { margin: 2px 0 14px; }
 .wr-reuse button { display: inline-flex; align-items: center; gap: 6px; }
-.wr-reuse button[aria-pressed=true] { background: var(--ball); color: var(--ink); }
+.wr-reuse button[aria-pressed=true], .wr-reuse button[aria-checked=true] { background: var(--ball); color: var(--ink); }
 .wr-reuse .wr-new { border-style: dashed; border-color: var(--soft); color: #fff; }
+.wr-reuse-label { flex-basis: 100%; color: var(--soft); font-size: .85rem; font-weight: 700; }
 .wr-picked { margin: 0; font-weight: 700; }
 .wr-summary { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .wr-summary li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--navy-2); }
