@@ -6,14 +6,14 @@ import { after } from "next/server";
 import { z } from "@/lib/zod";
 import type { AuthUser } from "@/lib/auth";
 import { configuredId } from "@/lib/appwrite/config";
-import { createAppwriteDocument, getAppwriteDocument, listAppwriteDocuments, Query, updateAppwriteDocument, type AppwriteDocument } from "@/lib/appwrite/database";
+import { createAppwriteDocument, deleteAppwriteDocument, getAppwriteDocument, listAppwriteDocuments, Query, updateAppwriteDocument, type AppwriteDocument } from "@/lib/appwrite/database";
 import { appwriteErrorCause } from "@/lib/appwrite/errors";
 import { getAdminClient } from "@/lib/appwrite/server";
 import { csvLine } from "@/lib/guest-csv";
 import { couponIdOf, couponTag, couponUses, quoteCoupon, type StoredCoupon } from "@/lib/coupons";
 import { HttpError } from "@/lib/http";
 import { sniffImageType } from "@/lib/media";
-import { deleteS3PrivateStrict, getS3Private, isS3Media, putS3Private } from "@/lib/media-s3";
+import { deleteS3Private, deleteS3PrivateStrict, getS3Private, isS3Media, putS3Private } from "@/lib/media-s3";
 import { claimOnce } from "@/lib/metrics";
 import { assertPayableEmail, assertPayuConfigured, isPayuConfigured, newTxnId, payuCheckoutForm, type PayuCheckoutForm } from "@/lib/payments/payu";
 import { normalizeIndianMobile } from "@/lib/phone";
@@ -143,17 +143,38 @@ export async function quoteRegistrationCode(userId: string, typed: string) {
 export interface FreeRegistration { free: true }
 
 /** Saves the registration (unpaid) with its ID photo, and returns PayU's signed form. Only PayU's record marks it paid, unless a discount code left nothing to pay. */
+const STEP_FAILED = {
+  setup: "We couldn’t load the tournament details",
+  row: "We couldn’t save your registration",
+  photo: "We couldn’t store the ID photos",
+  payment: "We couldn’t start the payment",
+} as const;
+
+/**
+ * Runs one step of saving a registration. A failure that isn't already a message for the player is logged by step and
+ * cause (an error type such as "document_invalid_structure" or "AccessDenied": never its text or the player's details)
+ * and told to the player with that step and cause, so a screenshot says what broke.
+ */
+async function step<T>(name: keyof typeof STEP_FAILED, run: () => Promise<T>): Promise<T> {
+  try { return await run(); } catch (error) {
+    if (error instanceof HttpError) throw error;
+    const cause = appwriteErrorCause(error).replace(/[^\w .-]/g, "").slice(0, 60);
+    console.error("[Tournament] Registration step failed", { step: name, cause });
+    throw new HttpError(503, "REGISTRATION_STEP_FAILED", `${STEP_FAILED[name]}. Nothing was charged; please try again in a minute. (${name}: ${cause})`);
+  }
+}
+
 export async function startRegistration(user: Member, input: RegistrationInput, photos: IdPhotos, origin: string, given?: EntryFees): Promise<PayuCheckoutForm | FreeRegistration> {
-  const setup = await getTournamentSetup();
+  const setup = await step("setup", getTournamentSetup);
   assertOpen(setup);
   if (!isS3Media()) throw NOT_READY();
-  const coupon = input.coupon ? await findCode(user.id, input.coupon, setup) : null;
+  const coupon = input.coupon ? await step("setup", () => findCode(user.id, input.coupon!, setup)) : null;
   const { amount, ...checked } = checkRegistration(input, given ?? setup.fees, coupon);
   const free = amount === 0;
   if (!free) { assertPayuConfigured(); assertPayableEmail(user.email); }
   const photo = await readIdPhoto(photos.lead);
   const partners = partnersOf(checked.entries);
-  const partnerPhotos = [];
+  const partnerPhotos: { bytes: Uint8Array; type: string }[] = [];
   for (const [index, partner] of partners.entries()) partnerPhotos.push(await readIdPhoto(photos.partners?.[index], `${partner.name}’s`));
   const collection = table();
   const id = `wr2_${randomBytes(12).toString("hex")}`;
@@ -161,14 +182,23 @@ export async function startRegistration(user: Member, input: RegistrationInput, 
   const partnerIdFiles = partners.map((_, index) => `${idFile}-p${index}`);
   const details: Details = { ...checked, ...(partnerIdFiles.length ? { partnerIdFiles } : {}), ...(free ? { free } : {}) };
   // The row goes first and names the photo, so no ID photo can ever be stored without a row the cleanup job will find.
-  await withTable(() => createAppwriteDocument<Row>(collection, {
+  await step("row", () => withTable(() => createAppwriteDocument<Row>(collection, {
     tournament: TOURNAMENT_ID, userId: user.id, status: "pending", name: details.lead.name, phone: details.lead.phone, email: user.email,
     amount: amount || 1, ...(coupon ? { paymentRef: couponTag(coupon.id) } : {}), idFile, payload: JSON.stringify(details), createdAt: new Date().toISOString(),
-  } as Row, id));
-  await putS3Private(idFile, photo.bytes, photo.type);
-  for (const [index, file] of partnerIdFiles.entries()) await putS3Private(file, partnerPhotos[index].bytes, partnerPhotos[index].type);
-  if (free) return confirmFree(id);
-  return checkoutFor(id, user, amount, details.lead.phone, origin);
+  } as Row, id)));
+  try {
+    await step("photo", async () => {
+      await putS3Private(idFile, photo.bytes, photo.type);
+      for (const [index, file] of partnerIdFiles.entries()) await putS3Private(file, partnerPhotos[index].bytes, partnerPhotos[index].type);
+    });
+  } catch (error) {
+    // Nothing half-saved is left behind: the photos that did store, then the row (it holds a seat and a code use).
+    await Promise.all([idFile, ...partnerIdFiles].map(file => deleteS3Private(file)));
+    await deleteAppwriteDocument(collection, id).catch(() => undefined);
+    throw error;
+  }
+  if (free) return step("payment", () => confirmFree(id));
+  return step("payment", async () => checkoutFor(id, user, amount, details.lead.phone, origin));
 }
 
 /** Pays for a registration the member saved but didn't finish paying for. */

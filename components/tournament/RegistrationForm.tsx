@@ -80,7 +80,10 @@ function EventPicker({ lead, chosen, onToggle, onGender }: { lead: PlayerDraft; 
   const known = leadSoFar(lead);
   const today = CATEGORIES.filter(category => category.day === day);
   const fits = (category: Category) => !leadProblem(category, known);
-  const hidden = today.filter(category => !fits(category) && !chosen.has(category.id));
+  // Only events for the other gender are hidden. The rest show, greyed out with the reason when your age or rating
+  // doesn't fit, so every division on the poster is always there to see.
+  const otherGender = (category: Category) => Boolean(category.gender && known.gender && category.gender !== known.gender);
+  const hidden = today.filter(category => otherGender(category) && !fits(category) && !chosen.has(category.id));
   const shown = showAll ? today : today.filter(category => !hidden.includes(category));
   const groups = [...new Set(shown.map(category => category.group))];
   const who = known.gender === "female" ? "women" : known.gender === "male" ? "men" : known.gender ? "you" : null;
@@ -100,13 +103,13 @@ function EventPicker({ lead, chosen, onToggle, onGender }: { lead: PlayerDraft; 
           return <label key={category.id} className="wr-chip" data-off={problem && !on ? "" : undefined}>
             <input type="checkbox" checked={on} disabled={Boolean(problem) && !on} onChange={event => onToggle(category.id, event.target.checked)} />
             <span className="wr-tick" aria-hidden="true">{on && <Check size={16} strokeWidth={3.5} />}</span>
-            <span>{category.name}{(day === 2 || problem) && <small>{problem ?? category.rule}</small>}</span>
+            <span>{category.name}{(day === 2 || problem) && <small>{problem && category.minAge && known.dob && problem.endsWith("or older only") ? `${problem}; you’re ${ageOn(known.dob, TOURNAMENT.days[category.day])}` : problem ?? category.rule}</small>}</span>
           </label>;
         })}</div></div>;
       })}
       {!groups.length && <p>No events on this day fit you.</p>}
     </div>
-    {hidden.length > 0 && <p className="wr-hint">{showAll ? "Greyed-out events don’t fit your age or gender." : `${hidden.length} more ${hidden.length === 1 ? "event doesn’t" : "events don’t"} fit you${known.dob ? ` (you’re ${ageOn(known.dob, TOURNAMENT.days[day])} on ${DAYS[day - 1].short})` : ""}.`} <button type="button" className="wr-link wr-inline" onClick={() => setShowAll(!showAll)}>{showAll ? "Hide them" : "Show why"}</button></p>}
+    {hidden.length > 0 && <p className="wr-hint">{showAll ? "Greyed-out events are for another gender, age or rating." : `${hidden.length} ${who === "women" ? "men’s" : who === "men" ? "women’s" : "single-gender"} ${hidden.length === 1 ? "event is" : "events are"} hidden.`} <button type="button" className="wr-link wr-inline" onClick={() => setShowAll(!showAll)}>{showAll ? "Hide them" : "Show them"}</button></p>}
     </>}
   </div>;
 }
