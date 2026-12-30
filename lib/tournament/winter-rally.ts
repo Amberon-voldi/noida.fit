@@ -62,8 +62,10 @@ function ageGroup(age: 40 | 50 | 55 | 60, kinds: Kind[]): Category[] {
   return kinds.map(kind => {
     const singles = kind === "ms" || kind === "ws";
     return {
-      id: `${age}-${kind}`, day: 1, group: `${age}+`, name: KIND_NAME[kind], format: singles ? "singles" : "doubles", minAge: age,
-      rule: singles ? `${age} or older` : kind === "xd" ? `Both players ${age} or older, any gender` : `Both players ${age} or older`,
+      // Singles: the player's own age. Doubles: the pair's ages added together.
+      id: `${age}-${kind}`, day: 1, group: `${age}+`, name: KIND_NAME[kind], format: singles ? "singles" : "doubles",
+      ...(singles ? { minAge: age } : { minCombinedAge: age }),
+      rule: singles ? `${age} or older` : kind === "xd" ? `Ages add up to ${age} or more, any gender` : `Ages add up to ${age} or more`,
       ...(KIND_GENDER[kind] ? { gender: KIND_GENDER[kind] } : {}),
     };
   });

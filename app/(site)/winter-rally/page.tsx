@@ -71,7 +71,7 @@ export default async function WinterRallyPage({ searchParams }: { searchParams: 
             <dl>{[...new Set(list.map(category => category.group))].map(group => {
               // The age divisions share one rule, said once; Sunday's categories each have their own.
               const items = list.filter(category => category.group === group);
-              return day === 1 ? <div key={group}><dt>{group}<span>{items[0].minCombinedAge ? "Both ages add up to 100 or more" : `Every player ${items[0].minAge} or older`}</span></dt>
+              return day === 1 ? <div key={group}><dt>{group}<span>{items.some(category => category.minAge) ? `Singles: ${items[0].minAge}+. Doubles: the pair’s ages add up to ${items.find(category => category.minCombinedAge)?.minCombinedAge ?? items[0].minAge}+` : `The pair’s ages add up to ${items[0].minCombinedAge}+`}</span></dt>
                 <dd className="wr-names">{items.map(category => <span key={category.id}>{category.name}</span>)}</dd></div>
                 : <div key={group}><dt>{group}</dt>{items.map(category => <dd key={category.id}><strong>{category.name}</strong><span>{category.rule}</span></dd>)}</div>;
             })}</dl></div>;

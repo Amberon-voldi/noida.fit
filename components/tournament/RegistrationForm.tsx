@@ -103,7 +103,7 @@ function EventPicker({ lead, chosen, onToggle, onGender }: { lead: PlayerDraft; 
           return <label key={category.id} className="wr-chip" data-off={problem && !on ? "" : undefined}>
             <input type="checkbox" checked={on} disabled={Boolean(problem) && !on} onChange={event => onToggle(category.id, event.target.checked)} />
             <span className="wr-tick" aria-hidden="true">{on && <Check size={16} strokeWidth={3.5} />}</span>
-            <span>{category.name}{(day === 2 || problem) && <small>{problem && category.minAge && known.dob && problem.endsWith("or older only") ? `${problem}; you’re ${ageOn(known.dob, TOURNAMENT.days[category.day])}` : problem ?? category.rule}</small>}</span>
+            <span>{category.name}{(day === 2 || problem || (category.minCombinedAge && !list[0].minCombinedAge)) && <small>{problem && category.minAge && known.dob && problem.endsWith("or older only") ? `${problem}; you’re ${ageOn(known.dob, TOURNAMENT.days[category.day])}` : problem ?? category.rule}</small>}</span>
           </label>;
         })}</div></div>;
       })}

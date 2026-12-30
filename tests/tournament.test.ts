@@ -84,7 +84,10 @@ test("25 categories: Saturday has singles for both, men’s, women’s and Mixed
   assert.equal(problem("40-xd", man, woman), null);
   assert.equal(problem("40-xd", man, partner({ dob: "1985-02-01", gender: "male" })), null, "two men");
   assert.equal(problem("40-xd", woman, player({ dob: "1980-02-01", gender: "other" })), null, "any gender");
-  assert.match(problem("40-xd", man, partner({ dob: "1990-02-01", gender: "female" }))!, /40 or older/);
+  // Doubles go by the pair's ages added together; singles by the player's own.
+  assert.equal(problem("40-xd", man, partner({ dob: "1990-02-01", gender: "female" })), null, "42 + 36");
+  assert.equal(leadProblem(categoryById("60-wd")!, { dob: "2000-01-01", gender: "female" }), null, "a young lead can still pair up");
+  assert.match(problem("60-md", player({ name: "Kabir T", dob: "2000-01-01", gender: "male" }), partner({ dob: "2001-01-01", gender: "male" }))!, /add up to 60/);
   assert.equal(leadProblem(categoryById("40-xd")!, { gender: "other" }), null);
   assert.match(problem("50-ms", man)!, /50 or older/);
 });
@@ -199,7 +202,7 @@ test("a payment that doesn't match, or a missed one, is handled", async () => {
 
 test("the server refuses a changed price, ineligible players, bad IDs and missing guardians, and saves nothing", async () => {
   await assert.rejects(start(input({ amount: 100 })), code("PRICE_CHANGED"));
-  await assert.rejects(start(input({ entries: [{ category: "60-wd", partner: partner() }] })), code("NOT_ELIGIBLE"));
+  await assert.rejects(start(input({ entries: [{ category: "60-ws" }], amount: 1_200_00 })), code("NOT_ELIGIBLE"));
   await assert.rejects(start(input({ entries: [input().entries[0], input().entries[0]] })), code("CATEGORY_INVALID"));
   await assert.rejects(start(input(), null), code("ID_REQUIRED"));
   const twice = input({ entries: [{ category: "50-wd", partner: partner() }, { category: "open-b", partner: partner({ bbq: "veg" }) }], amount: 4_320_00 });
