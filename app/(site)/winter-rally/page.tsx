@@ -48,12 +48,13 @@ export default async function WinterRallyPage({ searchParams }: { searchParams: 
         <h1><span><b>Winter </b></span><span><b>Rally 2.0</b></span></h1>
         <p className="wr-date">9–10 January 2027</p>
         <p className="wr-place"><Link href={TOURNAMENT.placePath}>{TOURNAMENT.venue}, {TOURNAMENT.sector}</Link></p>
-        <a className="wr-button" href="#register">{ready ? "Register" : "How to enter"}</a>
+        {/* Back from paying: the result is the first thing on the page. */}
+        {notice ? <><p className="wr-notice" role="status">{notice}</p>{mine.length > 0 && <a className="wr-button" href="#mine">See your registration</a>}</>
+          : <a className="wr-button" href="#register">{ready ? "Register" : "How to enter"}</a>}
       </div>
     </header>
 
     <div className="wr-wrap wr-body">
-      {notice && <p className="wr-notice" role="status">{notice}</p>}
       {mine.length > 0 && <section aria-labelledby="mine"><h2 id="mine">Your registrations</h2>
         <ul className="wr-mine">{mine.map(item => <li key={item.id}>
           <div><strong>{item.name}</strong><p>{item.categories.join(", ")}</p></div>
