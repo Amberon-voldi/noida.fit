@@ -20,6 +20,8 @@ export interface Place {
   parkingInfo?: string;
   priceIndicator?: string;
   website?: string;
+  /** Hiring its turf by the slot. */
+  turf?: import("@/lib/turf").TurfHire;
   featured?: boolean;
   status?: "published" | "cancelled" | "draft";
   demo?: boolean;

@@ -85,6 +85,7 @@ export async function ensureSessionPost(event: Event, now = Date.now()): Promise
 export async function buildDueSessionPosts(events?: Event[], now = Date.now()): Promise<number> {
   if (!isFeatureOn("posts")) return 0;
   const recent = (events ?? await getEvents()).filter(event => {
+    if (event.rental) return false;
     const ready = postReadyAt(event);
     return ready <= now && ready > now - 14 * DAY;
   });

@@ -190,16 +190,21 @@ export async function getOrganizerEvents(userId: string, admin = false): Promise
   return loadOrganizerEvents(userId, admin);
 }
 
+/** Upcoming published events, including turf slots; listings use getDirectory or drop `rental` ones. */
 export async function getUpcomingEvents(): Promise<Event[]> {
   return (await loadEvents()).filter((event) => Date.parse(event.endsAt ?? `${event.date}T23:59:59+05:30`) > Date.now() && event.status === "published");
 }
 
 export async function getFeaturedEvents(): Promise<Event[]> {
-  return (await getUpcomingEvents()).filter((event) => event.featured);
+  return (await getUpcomingEvents()).filter((event) => event.featured && !event.rental);
 }
 
 export async function getEventBySlug(slug: string): Promise<Event | undefined> {
-  return (await loadEvents()).find((event) => event.slug === slug);
+  const listed = (await loadEvents()).find((event) => event.slug === slug);
+  // A turf slot is opened and shown seconds later, often by an instance whose shared listing doesn't have it yet.
+  if (listed || !/-\d{4}-\d{2}-\d{2}-\d{4}$/.test(slug)) return listed;
+  const [document] = await listAppwriteDocuments<ContentDocument>(appwriteCollections.events, [Query.equal("slug", slug), Query.equal("status", "published")]);
+  return document ? { ...decodeEvent(document), attendeesCount: 0 } : undefined;
 }
 
 export async function getEventById(id: string): Promise<Event | undefined> {
@@ -242,7 +247,7 @@ export async function getDirectory(): Promise<Directory> {
   const [directoryActivities, directoryCommunities, directoryEvents, directoryPlaces] = await Promise.all([
     loadActivities(), loadCommunities(), loadEvents(), loadPlaces(),
   ]);
-  return { activities: directoryActivities, communities: directoryCommunities, events: directoryEvents, places: directoryPlaces };
+  return { activities: directoryActivities, communities: directoryCommunities, events: directoryEvents.filter(event => !event.rental), places: directoryPlaces };
 }
 
 export async function searchDirectory(query: string): Promise<DirectorySearchResults> {

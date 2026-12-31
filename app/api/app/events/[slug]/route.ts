@@ -20,10 +20,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
     const ended = Date.parse(event.endsAt ?? event.startsAt ?? `${event.date}T23:59:59+05:30`) < Date.now();
     const user = await getCurrentAppwriteUser();
     const [going, rsvp, sessionPostId] = await Promise.all([
-      getGoingSnapshot(event, { ended }).catch(() => null),
+      // Who hired a turf is between them and the venue.
+      event.rental ? null : getGoingSnapshot(event, { ended }).catch(() => null),
       user ? getUserRsvp(event.id, user.$id).catch(() => null) : null,
       // The session's recap (lib/community/session-posts.ts), once it's built.
-      ended ? sessionPostIdFor(event).catch(() => undefined) : undefined,
+      ended && !event.rental ? sessionPostIdFor(event).catch(() => undefined) : undefined,
     ]);
     return jsonOk({ event, ended, going, rsvp, ...(sessionPostId ? { sessionPostId } : {}) });
   } catch (error) {

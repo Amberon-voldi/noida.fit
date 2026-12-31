@@ -20,6 +20,8 @@ export interface EventBookingInput {
   payOnline?: boolean;
   /** Online payment is off: a paid event's spot is booked with a WhatsApp number, and the payment link is sent there. */
   payOnWhatsapp?: boolean;
+  /** A turf slot: one booking covers the group, so no friends are added. */
+  rental?: boolean;
   /** When booking closes (ISO): the end for a session taking late sign-ups. Default: the start. */
   signupClosesAt?: string;
   /** Ticket types, each with its own price. */
@@ -97,7 +99,7 @@ function postToGateway(action: string, fields: Record<string, string>): void {
 export const CHOOSE_TIER_EVENT = "noida:choose-tier";
 
 /** RSVP (free) or ticket (paid) state and actions for one event, shared by the action panel and the mobile bar. */
-export function useEventBooking({ eventId, date, startTime, price, payOnline = false, payOnWhatsapp = false, signupClosesAt, tiers = [] }: EventBookingInput) {
+export function useEventBooking({ eventId, date, startTime, price, payOnline = false, payOnWhatsapp = false, rental = false, signupClosesAt, tiers = [] }: EventBookingInput) {
   const router = useRouter();
   const state = useParticipation();
   const pricing = parseEventPrice(price);
@@ -430,7 +432,7 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
       /** The same, in paise, for the total with friends. */
       amount: ownAmount,
       /** Friends paid for in the same checkout: online only, and not for a ticket already issued with a price due. */
-      friends: payOnline && !payOnWhatsapp && !due ? { price: fullPrice, max: MAX_FRIENDS } : undefined,
+      friends: payOnline && !payOnWhatsapp && !due && !rental ? { price: fullPrice, max: MAX_FRIENDS } : undefined,
       /** The name and number from the details step, when the member has just joined. */
       contact: quickContact ?? undefined,
       /** Before any discount: the price a new ticket of this type costs. */

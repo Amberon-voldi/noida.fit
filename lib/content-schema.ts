@@ -57,6 +57,14 @@ export function routeLength(polyline: string): number {
   return Math.round(total);
 }
 
+const clock24 = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+/** Hiring the venue's turf by the slot (lib/turf.ts). */
+const turfSchema = z.object({
+  open: z.boolean(), dayPrice: z.number().int().min(1).max(100_000), nightPrice: z.number().int().min(1).max(100_000),
+  nightFrom: clock24, nightTo: clock24, turfs: z.number().int().min(1).max(20),
+  // "00:00" as the end means midnight that night.
+  blocked: z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), days: z.array(z.number().int().min(0).max(6)).max(7), from: clock24, to: clock24 }).strict().refine(block => block.to === "00:00" || block.from < block.to, "End after the start; split a time that passes midnight in two").refine(block => block.date || block.days.length, "Pick a date or at least one weekday")).max(100),
+}).strict();
 const placeFields = {
   ...common,
   name: plainText(128, 2),
@@ -78,6 +86,7 @@ const placeFields = {
   /** The venue's own logo, shown beside its name on its page and cards. */
   logoUrl: optionalImage,
   website: optionalUrl,
+  turf: turfSchema.optional(),
 };
 const captain = z.object({ name: plainText(100, 1), role: plainText(100, 1), avatarUrl: optionalImage, bio: plainText(500).optional() }).strict();
 const weekday = z.enum(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]);
@@ -148,6 +157,8 @@ const eventFields = {
   meetingPoint: meetingPointSchema.optional(),
   /** The organizer's planned route, shown on the event and the map, and as its session post's routePreview. */
   route: eventRouteSchema.optional(),
+  /** A turf slot (lib/services/turf.ts): booked from its venue's page and kept out of the listings. */
+  rental: z.object({ placeId: id, start: clock24 }).strict().optional(),
 };
 
 const withId = <T extends z.ZodRawShape>(fields: T) => z.object({ id, ...fields }).strict();

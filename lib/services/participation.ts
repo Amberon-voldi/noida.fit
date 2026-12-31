@@ -9,7 +9,8 @@ import {
   type AppwriteDocument,
 } from "@/lib/appwrite/database";
 import { HttpError } from "@/lib/http";
-import { formatInr, MAX_TICKET_RUPEES, parseEventPrice, ticketHoldEndsAt } from "@/lib/pricing";
+import { MAX_TICKET_RUPEES, formatInr, paidPrice, parseEventPrice, ticketHoldEndsAt } from "@/lib/pricing";
+import { turfSlots, type TurfHire } from "@/lib/turf";
 import { bookingCloseTime } from "@/lib/booking-window";
 import { couponIdOf, couponTag, couponUses, discountedPrice, quoteCoupon, storedCouponsOf, type CouponQuote } from "@/lib/coupons";
 import { FREE_COUPON_REF, ticketRefTags, tierIdOf, tiersOf, tierTag } from "@/lib/ticket-tiers";
@@ -135,6 +136,17 @@ const allowsLateSignup = (event: EventRecord & { $id?: string }) => event.$id !=
 /** The tournament is entered by category on its own page: a plain ticket would take money for no category. */
 function assertPlainTickets(eventId: string): void {
   if (eventId === TOURNAMENT_ID) throw new HttpError(409, "REGISTER_ON_PAGE", `Choose your categories and register for ${TOURNAMENT.name} at noida.fit${TOURNAMENT_PATH}`);
+}
+
+/** A turf slot sells only while its venue still offers it, at the price it has now. */
+async function assertSlotOpen(event: EventRecord): Promise<void> {
+  const payload = eventPayload(event) as { rental?: { placeId: string; start: string }; date?: string; price?: string };
+  if (!payload.rental) return;
+  const place = await getAppwriteDocument<{ status: string; payload?: string }>(collections.places, payload.rental.placeId);
+  const hire = place?.status === "published" ? (JSON.parse(place.payload ?? "{}") as { turf?: TurfHire }).turf : undefined;
+  const slot = hire?.open ? turfSlots(hire, String(payload.date)).find(item => item.start === payload.rental!.start) : undefined;
+  if (!slot || slot.blocked) throw new HttpError(409, "SLOT_CLOSED", "This slot isn’t available any more. Pick another one on the venue’s page.");
+  if (payload.price !== paidPrice(slot.price)) throw new HttpError(409, "PRICE_CHANGED", "This slot’s price has changed. Open it again from the venue’s page.");
 }
 
 /** When sign-ups and gift claims close: the organizer's closing time, else the start (the end with late sign-ups). */
@@ -345,6 +357,7 @@ export async function holdTicket(userId: string, eventId: string, expectedAmount
   if (existing?.status === "confirmed") return held(existing);
   /** The price the member confirmed, and the paymentRef that records its type and coupon (null: neither). */
   const price = async (): Promise<{ amount: number; paymentRef: string | null }> => {
+    await assertSlotOpen(event);
     if (!couponCode) {
       const full = confirmedTicketPrice(event, expectedAmount, tierId);
       return { amount: full.amount, paymentRef: full.tierId ? tierTag(full.tierId) : null };
@@ -433,6 +446,7 @@ export async function reserveTicket(userId: string, eventId: string, expectedAmo
       // Released to someone else a moment ago: take a new seat below.
     }
   }
+  await assertSlotOpen(event);
   const { amount } = confirmedTicketPrice(event, expectedAmount);
   return allocateSeat(event, eventId, userId, { ...fields, amount }, closes);
 }

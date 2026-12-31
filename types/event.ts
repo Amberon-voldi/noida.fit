@@ -46,6 +46,8 @@ export interface Event {
   meetingPoint?: { lat: number; lng: number; note?: string };
   /** The organizer's planned route (encoded polyline, precision 5). */
   route?: { polyline: string; distanceM: number };
+  /** A turf slot booked from its venue's page, not a listed session. */
+  rental?: { placeId: string; start: string };
   demo?: boolean;
   tags?: string[];
 }

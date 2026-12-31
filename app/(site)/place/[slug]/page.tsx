@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDirectory, getPlaceBySlug } from "@/lib/data";
 import { SessionTimetable } from "@/components/discovery/SessionTimetable";
+import { TurfBooking } from "@/components/discovery/TurfBooking";
+import { getTurfDays } from "@/lib/services/turf";
 import { timetable } from "@/lib/timetable";
 import { SaveButton } from "@/components/participation/SaveButton";
 import { ShareButton } from "@/components/ui/ShareButton";
@@ -29,6 +31,8 @@ export default async function PlacePage({ params }: Props) {
   // The page is rendered per request (its data reads are), so "now" is the visitor's.
   // eslint-disable-next-line react-hooks/purity
   const days = timetable(events, Date.now());
+  // The rest of the page still works if the slots can't be read.
+  const turf = await getTurfDays(place).catch(() => null);
   const communities = directory.communities.filter((community) => community.primaryVenueSlug === place.slug || venueEvents.some((event) => event.communitySlug === community.slug));
   const activities = directory.activities.filter((activity) => place.activities?.some((value) => value === activity.slug || value === activity.id));
   const jsonLd = { "@context": "https://schema.org", "@type": "SportsActivityLocation", name: place.name, description: place.description, url: `${SITE_CONFIG.url}/place/${place.slug}`, address: { "@type": "PostalAddress", streetAddress: place.address, addressLocality: place.sector.includes("Greater Noida") ? "Greater Noida" : "Noida", addressRegion: "Uttar Pradesh", addressCountry: "IN" }, geo: { "@type": "GeoCoordinates", latitude: place.coordinates.lat, longitude: place.coordinates.lng } };
@@ -40,14 +44,19 @@ export default async function PlacePage({ params }: Props) {
           <p className="eyebrow">{place.category}{place.demo ? " · Demo listing" : ""}</p>
           <p className="mt-2 text-sm text-text-secondary">{place.address}</p>
           <div className="mt-6 flex flex-wrap gap-2">
-            {!!events.length && <a href="#book" className="button-primary">Book a session</a>}
-            {!place.demo && <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${place.name}, ${place.address}`)}`} target="_blank" rel="noopener noreferrer" className={events.length ? "button-secondary" : "button-primary"}>Get directions ↗</a>}
+            {turf && <a href="#turf" className="button-primary">Book the turf</a>}
+            {!!events.length && <a href="#book" className={turf ? "button-secondary" : "button-primary"}>Book a session</a>}
+            {!place.demo && <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${place.name}, ${place.address}`)}`} target="_blank" rel="noopener noreferrer" className={events.length || turf ? "button-secondary" : "button-primary"}>Get directions ↗</a>}
             <SaveButton itemType="place" itemId={place.id} /><ShareButton title={place.name} text={`${place.name}, ${place.sector}`} />
             <Link href={`/places?sector=${encodeURIComponent(place.sector)}`} className="button-secondary">More in {place.sector}</Link>
           </div>
       </DetailHero>
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-[minmax(0,1fr)_350px] lg:px-8">
         <div className="min-w-0 space-y-10">
+          {turf && <section id="turf" aria-labelledby="turf-heading" className="scroll-mt-24">
+            <h2 id="turf-heading" className="mb-4 text-2xl font-bold">Book the turf</h2>
+            <TurfBooking placeSlug={place.slug} days={turf} />
+          </section>}
           <section id="book" aria-labelledby="book-heading" className="scroll-mt-24">
             <h2 id="book-heading" className="mb-4 text-2xl font-bold">{events.length ? "Book a session" : "Sessions"}</h2>
             {events.length ? <SessionTimetable days={days} /> : <p className="rounded-xl border border-dashed border-border-strong p-6 text-sm text-text-secondary">No sessions are open for booking here yet.{communities[0] ? <> Follow <Link href={`/community/${communities[0].slug}`} className="font-semibold text-velocity">{communities[0].name}</Link> to hear when the next one goes live.</> : null}</p>}

@@ -211,7 +211,7 @@ export function pickNudgeEvents(
   const clubs = new Set(options.clubSlugs ?? []);
   const going = new Set(options.goingIds ?? []);
   const upcoming = events
-    .filter(event => (event.status ?? "published") === "published" && !event.demo)
+    .filter(event => (event.status ?? "published") === "published" && !event.demo && !event.rental)
     .map(event => ({ event, start: eventTimestamp(event) }))
     .filter(({ start }) => Number.isFinite(start) && start > now);
   const inWindow = options.before === undefined ? upcoming : upcoming.filter(({ start }) => start <= options.before!);

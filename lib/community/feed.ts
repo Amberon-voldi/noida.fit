@@ -123,7 +123,7 @@ async function candidatesFor(viewer: Viewer, now = Date.now()): Promise<Sources>
     const perDay = new Map<string, number>();
     for (const doc of sortBy(docs.filter(doc => doc.$createdAt >= cutoffIso), doc => doc.$createdAt, doc => doc.$id)) {
       const event = byId.get(doc.$id);
-      if (!event) continue;
+      if (!event || event.rental) continue;
       const key = `${doc.communitySlug}:${istDay(Date.parse(doc.$createdAt))}`;
       if ((perDay.get(key) ?? 0) >= 3) continue;
       perDay.set(key, (perDay.get(key) ?? 0) + 1);

@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContentKind } from "@/lib/content-schema";
+import { TurfFields } from "./TurfFields";
+import type { TurfHire } from "@/lib/turf";
 import { isMediaPath, MEDIA_ACCEPT, MEDIA_MAX_BYTES } from "@/lib/media";
 
 type Entry = { id: string; updatedAt: string; record: Record<string, unknown> };
@@ -348,6 +350,7 @@ export function AdminContentManager({ kind, initialRecords, initialError = "", t
           return <label className="admin-checkbox" key={item.id}><input type="checkbox" checked={selected.includes(slug)} disabled={busy || !draft} onChange={event => patch("activities", event.target.checked ? [...selected, slug] : selected.filter(value => value !== slug))} /><span>{nameOf("activities", item.record)}{statusNote(item.record)}</span></label>;
         })}{!refs.activities.length && <p className="admin-note">No activities yet.</p>}</div> : <p className="admin-note">Loading activities…</p>}
       </fieldset>}
+      {kind === "places" && <TurfFields value={draft?.turf as TurfHire | undefined} disabled={busy || !draft} onChange={value => patch("turf", value)} />}
       {refsError && <p className="admin-error mt-3" role="alert">{refsError}</p>}
       {kind === "communities" && organizersField("Club organizers", "Club owners and organizers. They can schedule sessions for this club and run all of its sessions in their organizer panel: guests, check-in, gift links and edits. Not admin rights.")}
       {kind === "events" && <>

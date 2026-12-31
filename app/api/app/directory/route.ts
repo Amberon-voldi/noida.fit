@@ -17,7 +17,7 @@ export async function GET() {
       activities: directory.activities,
       communities: directory.communities,
       places: directory.places,
-      events,
+      events: events.filter(event => !event.rental),
       paidBooking: PAID_TICKET_BOOKING,
       // Online checkout is offered only when PayU is set up on the server.
       payOnline: isPayuConfigured(),

@@ -46,6 +46,7 @@ export async function mapView(params: URLSearchParams, now = Date.now()): Promis
   const placeBySlug = new Map(directory.places.map(place => [place.slug, place]));
   const places = directory.places.filter(place => inside(place.coordinates) && (!category || place.category === category));
   const events = upcoming.filter(event => {
+    if (event.rental) return false;
     const starts = Date.parse(event.startsAt ?? `${event.date}T00:00:00+05:30`);
     if (!(starts >= from - DAY && starts <= to) || (category && event.category !== category)) return false;
     return inside(event.meetingPoint ?? placeBySlug.get(event.venueSlug)?.coordinates);
