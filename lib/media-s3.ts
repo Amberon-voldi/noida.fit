@@ -75,9 +75,21 @@ export async function deleteS3Private(name: string): Promise<void> {
   await s3().send(new DeleteObjectCommand({ Bucket: s3Bucket()!, Key: privateKey(name) })).catch(() => undefined);
 }
 
-/** Deletes a private object and throws if it couldn't be: for photos we promise to delete. */
-export async function deleteS3PrivateStrict(name: string): Promise<void> {
-  await s3().send(new DeleteObjectCommand({ Bucket: s3Bucket()!, Key: privateKey(name) }));
+// ---- Tournament ID photos ----
+// Kept under media/ids/, beside the site's images, because the hosting role may write there. They are still private:
+// /media/<id> only serves names without a slash (isMediaFileId), so no public address reaches them. Only the admin
+// route reads them.
+
+const idPhotoKey = (name: string) => `media/ids/${name}`;
+
+export async function putS3IdPhoto(name: string, bytes: Uint8Array, type: string): Promise<void> {
+  await s3().send(new PutObjectCommand({ Bucket: s3Bucket()!, Key: idPhotoKey(name), Body: bytes, ContentType: type, CacheControl: "private, no-store" }));
+}
+export const getS3IdPhoto = (name: string) => getS3Object(idPhotoKey(name));
+/** Removes the photo, and throws if it couldn't. If the role may not delete, the photo is overwritten with nothing. */
+export async function deleteS3IdPhoto(name: string): Promise<void> {
+  const target = { Bucket: s3Bucket()!, Key: idPhotoKey(name) };
+  try { await s3().send(new DeleteObjectCommand(target)); } catch { await s3().send(new PutObjectCommand({ ...target, Body: new Uint8Array(0) })); }
 }
 
 /** The image's bytes, or null if the bucket has no such image. */

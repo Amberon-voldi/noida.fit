@@ -13,7 +13,7 @@ import { csvLine } from "@/lib/guest-csv";
 import { couponIdOf, couponTag, couponUses, quoteCoupon, type StoredCoupon } from "@/lib/coupons";
 import { HttpError } from "@/lib/http";
 import { sniffImageType } from "@/lib/media";
-import { deleteS3Private, deleteS3PrivateStrict, getS3Private, isS3Media, putS3Private } from "@/lib/media-s3";
+import { deleteS3IdPhoto, getS3IdPhoto, isS3Media, putS3IdPhoto } from "@/lib/media-s3";
 import { claimOnce } from "@/lib/metrics";
 import { assertPayableEmail, assertPayuConfigured, isPayuConfigured, newTxnId, payuCheckoutForm, type PayuCheckoutForm } from "@/lib/payments/payu";
 import { normalizeIndianMobile } from "@/lib/phone";
@@ -186,7 +186,7 @@ export async function startRegistration(user: Member, input: RegistrationInput, 
   for (const [index, partner] of partners.entries()) partnerPhotos.push(await readIdPhoto(photos.partners?.[index], `${partner.name}’s`));
   const collection = table();
   const id = `wr2_${randomBytes(12).toString("hex")}`;
-  const idFile = `tournament-ids/${id}`;
+  const idFile = id;
   const partnerIdFiles = partners.map((_, index) => `${idFile}-p${index}`);
   const details: Details = { ...checked, ...(partnerIdFiles.length ? { partnerIdFiles } : {}), ...(free ? { free } : {}) };
   // The row goes first and names the photo, so no ID photo can ever be stored without a row the cleanup job will find.
@@ -196,12 +196,12 @@ export async function startRegistration(user: Member, input: RegistrationInput, 
   } as Row, id)));
   try {
     await step("photo", async () => {
-      await putS3Private(idFile, photo.bytes, photo.type);
-      for (const [index, file] of partnerIdFiles.entries()) await putS3Private(file, partnerPhotos[index].bytes, partnerPhotos[index].type);
+      await putS3IdPhoto(idFile, photo.bytes, photo.type);
+      for (const [index, file] of partnerIdFiles.entries()) await putS3IdPhoto(file, partnerPhotos[index].bytes, partnerPhotos[index].type);
     });
   } catch (error) {
     // Nothing half-saved is left behind: the photos that did store, then the row (it holds a seat and a code use).
-    await Promise.all([idFile, ...partnerIdFiles].map(file => deleteS3Private(file)));
+    await Promise.all([idFile, ...partnerIdFiles].map(file => deleteS3IdPhoto(file).catch(() => undefined)));
     await deleteAppwriteDocument(collection, id).catch(() => undefined);
     throw error;
   }
@@ -218,7 +218,7 @@ export async function resumePayment(user: Member, id: string, origin: string): P
   if (row.status === "paid") throw new HttpError(409, "ALREADY_PAID", "This registration is already paid for");
   if (row.status !== "pending") throw new HttpError(409, "REGISTRATION_CANCELLED", "This registration was cancelled. Please register again.");
   // The ID photo may have failed to save after the row did: such a registration can't be paid for.
-  if (!row.idFile || !await getS3Private(row.idFile)) throw new HttpError(409, "ID_REQUIRED", "The ID photo didn’t save. Please register again.");
+  if (!row.idFile || !await getS3IdPhoto(row.idFile)) throw new HttpError(409, "ID_REQUIRED", "The ID photo didn’t save. Please register again.");
   // Its code must still be good once the first try has run out: limits and expiry apply to late payers too.
   const couponId = couponIdOf(row.paymentRef);
   if (couponId && !liveUse(row)) {
@@ -368,7 +368,7 @@ export async function listRegistrations(): Promise<AdminRegistration[]> {
 export async function readRegistrationId(id: string, partner?: number): Promise<{ bytes: ArrayBuffer; type: string } | null> {
   const row = await withTable(collection => getAppwriteDocument<Row>(collection, id));
   const file = !row ? undefined : partner === undefined ? row.idFile : details(row).partnerIdFiles?.[partner];
-  const bytes = file ? await getS3Private(file) : null;
+  const bytes = file ? await getS3IdPhoto(file) : null;
   const type = bytes && sniffImageType(new Uint8Array(bytes));
   return bytes && type ? { bytes, type } : null;
 }
@@ -398,8 +398,8 @@ export async function purgeRegistrationIds(now = Date.now()): Promise<{ deleted:
     const partnerFiles = (data.partnerIdFiles ?? []).filter(Boolean);
     if (!row.idFile && !partnerFiles.length) continue;
     try {
-      for (const file of partnerFiles) await deleteS3PrivateStrict(file);
-      if (row.idFile) await deleteS3PrivateStrict(row.idFile);
+      for (const file of partnerFiles) await deleteS3IdPhoto(file);
+      if (row.idFile) await deleteS3IdPhoto(row.idFile);
       await updateAppwriteDocument<Partial<Row>>(table(), row.$id, { idFile: "", ...(partnerFiles.length ? { payload: JSON.stringify({ ...data, partnerIdFiles: (data.partnerIdFiles ?? []).map(() => "") }) } : {}) });
       result.deleted += 1 + partnerFiles.length;
     } catch { result.failed += 1; }
