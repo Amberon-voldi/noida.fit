@@ -7,6 +7,7 @@ import { ArrowLeft, ImagePlus, LoaderCircle, Plus, Trash2 } from "lucide-react";
 import { isMediaPath, MEDIA_ACCEPT, MEDIA_MAX_BYTES } from "@/lib/media";
 import { indiaLocalToIso, isoToIndiaLocal } from "@/lib/booking-window";
 import { MAX_TICKET_RUPEES, paidPrice, parseEventPrice } from "@/lib/pricing";
+import { MAX_REPEAT_SESSIONS, MAX_REPEAT_WEEKS, repeatDates, WEEKDAYS } from "@/lib/repeat";
 import { MAX_TICKET_TIERS, type TicketTier } from "@/lib/ticket-tier-labels";
 
 export interface EditorOption { slug: string; name: string; detail?: string; /** A club still in review: its sessions stay drafts until the team approves it. */ inReview?: boolean; }
@@ -81,6 +82,11 @@ export function EventEditor({ mode, clubs, venues, initial, eventId, expectedUpd
   const [tiers, setTiers] = useState<TierRow[]>(() => (initial.tiers ?? []).map(tier => ({ key: tierKey++, id: tier.id, name: tier.name, price: String(tier.price), description: tier.description ?? "" })));
   const setTier = (key: number, changes: Partial<TierRow>) => setTiers(rows => rows.map(row => row.key === key ? { ...row, ...changes } : row));
   const [openEnded, setOpenEnded] = useState(initial.openEnded === true);
+  const [repeating, setRepeating] = useState(false);
+  const [repeatDays, setRepeatDays] = useState<number[]>([]);
+  const [repeatWeeks, setRepeatWeeks] = useState(4);
+  const batch = mode === "create" && repeating ? repeatDates(values.date, repeatDays, repeatWeeks) : [];
+  const dayName = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
   const [uploading, setUploading] = useState(false);
   const [bannerError, setBannerError] = useState("");
   const set = <K extends keyof typeof values>(key: K, value: (typeof values)[K]) => setValues(current => ({ ...current, [key]: value }));
@@ -116,6 +122,8 @@ export function EventEditor({ mode, clubs, venues, initial, eventId, expectedUpd
     const tierList = values.paid ? tiers.map(row => ({ ...(row.id ? { id: row.id } : {}), name: row.name.trim(), price: Number(row.price), ...(row.description.trim() ? { description: row.description.trim() } : {}) })) : [];
     const badTier = tierList.find(tier => tier.name.length < 2 || !Number.isInteger(tier.price) || tier.price < 1 || tier.price > MAX_TICKET_RUPEES);
     if (badTier) { setError(`Ticket type “${badTier.name || "untitled"}”: add a name and a price of ₹1–₹${MAX_TICKET_RUPEES}.`); return; }
+    if (mode === "create" && repeating && !batch.length) { setError("Pick the days this session repeats on."); return; }
+    if (batch.length > MAX_REPEAT_SESSIONS) { setError(`That makes ${batch.length} sessions. Pick fewer days or weeks: up to ${MAX_REPEAT_SESSIONS} at a time.`); return; }
     const cheapest = tierList.length ? Math.min(...tierList.map(tier => tier.price)) : Number(values.amount);
     setPending(true); setError("");
     const event = {
@@ -134,11 +142,13 @@ export function EventEditor({ mode, clubs, venues, initial, eventId, expectedUpd
     try {
       const response = await fetch(mode === "create" ? "/api/organizer/events" : `/api/organizer/events/${encodeURIComponent(eventId ?? "")}`, {
         method: mode === "create" ? "POST" : "PATCH", credentials: "include", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(mode === "create" ? { event } : { event, expectedUpdatedAt }),
+        body: JSON.stringify(mode === "create" ? { event, ...(repeating ? { repeat: { days: repeatDays, weeks: repeatWeeks } } : {}) } : { event, expectedUpdatedAt }),
       });
       if (response.status === 401) { router.push(`/login?callbackUrl=${encodeURIComponent(location.pathname)}`); return; }
-      const data = await response.json().catch(() => null) as { id?: string; error?: string } | null;
+      const data = await response.json().catch(() => null) as { id?: string; error?: string; failedDates?: string[] } | null;
       if (!response.ok || !data?.id) throw new Error(data?.error || "The event could not be saved. Try again.");
+      if (data.failedDates?.length) window.alert(`These dates could not be saved, so add them again: ${data.failedDates.map(dayName).join(", ")}.`);
+      if (repeating) { router.push("/organizer"); router.refresh(); return; }
       router.push(`/organizer/events/${encodeURIComponent(data.id)}`);
       router.refresh();
     } catch (reason) {
@@ -190,6 +200,14 @@ export function EventEditor({ mode, clubs, venues, initial, eventId, expectedUpd
         </div>
         <label className="flex items-center gap-3 text-sm font-semibold text-white"><input type="checkbox" checked={openEnded} onChange={change => setOpenEnded(change.target.checked)} className="size-5 accent-velocity" />No end time</label>
         <p className={hint}>Times are India time (IST). Check-in opens 90 minutes before the start.</p>
+        {mode === "create" && <div className="space-y-4 rounded-lg border border-border-subtle p-3">
+          <label className="flex items-center gap-3 text-sm font-semibold text-white"><input type="checkbox" checked={repeating} onChange={change => { setRepeating(change.target.checked); const day = new Date(`${values.date}T00:00:00Z`).getUTCDay(); if (change.target.checked && !repeatDays.length && Number.isInteger(day)) setRepeatDays([day]); }} className="size-5 accent-velocity" />Repeat every week</label>
+          {repeating && <>
+            <div role="group" aria-label="Days" className="grid grid-cols-7 gap-1.5">{[1, 2, 3, 4, 5, 6, 0].map(day => { const on = repeatDays.includes(day); return <button key={day} type="button" aria-pressed={on} onClick={() => setRepeatDays(days => on ? days.filter(item => item !== day) : [...days, day])} className={`min-h-11 rounded-lg border text-xs font-semibold ${on ? "border-velocity bg-velocity text-black" : "border-border-strong text-white"}`}>{WEEKDAYS[day]}</button>; })}</div>
+            <label className={labelClass}>For how many weeks<select value={repeatWeeks} onChange={change => setRepeatWeeks(Number(change.target.value))} className={field}>{Array.from({ length: MAX_REPEAT_WEEKS }, (_, index) => index + 1).map(weeks => <option key={weeks} value={weeks}>{weeks} {weeks === 1 ? "week" : "weeks"}</option>)}</select></label>
+            <p className={hint} role="status">{batch.length ? `${batch.length} session${batch.length === 1 ? "" : "s"}, ${dayName(batch[0])} to ${dayName(batch[batch.length - 1])}. Each is booked and managed on its own.` : "Pick at least one day."}</p>
+          </>}
+        </div>}
         <label className={labelClass}>Venue<select required value={values.venueSlug} onChange={change => set("venueSlug", change.target.value)} className={field}><option value="" disabled>Choose a venue</option>{venues.map(place => <option key={place.slug} value={place.slug}>{place.name}{place.detail ? ` · ${place.detail}` : ""}</option>)}</select><span className={hint}>Missing a venue? Ask the NOIDA.FIT team to add it.</span></label>
       </fieldset>
 
@@ -242,7 +260,7 @@ export function EventEditor({ mode, clubs, venues, initial, eventId, expectedUpd
 
       {error && <p className="rounded-lg border border-rose-400/60 bg-rose-400/10 p-3 text-sm text-rose-200" role="alert">{error}</p>}
       <div className="flex flex-wrap gap-3">
-        <button type="submit" disabled={pending || uploading} className="button-primary inline-flex min-h-11 items-center gap-2 px-5">{pending && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}{mode === "create" ? "Create session" : "Save changes"}</button>
+        <button type="submit" disabled={pending || uploading} className="button-primary inline-flex min-h-11 items-center gap-2 px-5">{pending && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}{mode === "create" ? (batch.length > 1 ? `Create ${batch.length} sessions` : "Create session") : "Save changes"}</button>
         <Link href={eventId ? `/organizer/events/${encodeURIComponent(eventId)}` : "/organizer"} className="inline-flex min-h-11 items-center rounded-lg px-4 text-sm font-semibold text-text-secondary hover:text-white">Cancel</Link>
       </div>
     </form>

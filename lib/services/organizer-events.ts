@@ -11,6 +11,7 @@ import { HttpError } from "@/lib/http";
 import { isMediaPath } from "@/lib/media";
 import { eventRouteSchema, meetingPointSchema, routeLength } from "@/lib/content-schema";
 import { paidPrice, parseEventPrice } from "@/lib/pricing";
+import { MAX_REPEAT_SESSIONS, MAX_REPEAT_WEEKS, repeatDates, shiftInstant } from "@/lib/repeat";
 import { assignTierIds, MAX_TICKET_TIERS, ticketTierInputSchema } from "@/lib/ticket-tiers";
 import { allClubOrganizers, organizerIdsOf } from "@/lib/services/organizers";
 import { isAdminUser, managesEvent } from "@/lib/services/participation";
@@ -54,6 +55,11 @@ export const organizerEventInputSchema = z.object({
   route: eventRouteSchema.transform(route => ({ polyline: route.polyline, distanceM: routeLength(route.polyline) })).nullable().optional(),
 }).strict();
 export const organizerEventCreateSchema = organizerEventInputSchema.extend({ communitySlug: text(120, 1) }).strict();
+/** Repeat a new session weekly: on these weekdays (0 is Sunday), for this many weeks from its date. */
+export const repeatSchema = z.object({
+  days: z.array(z.number().int().min(0).max(6)).min(1, "Pick at least one day").max(7),
+  weeks: z.number().int().min(1).max(MAX_REPEAT_WEEKS),
+}).strict();
 export type OrganizerEventInput = z.infer<typeof organizerEventInputSchema>;
 
 const published = <T extends { status?: string }>(item: T) => (item.status ?? "published") === "published";
@@ -133,32 +139,56 @@ async function readable<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-export function createOrganizerEvent(user: Actor, value: unknown): Promise<{ id: string; slug: string }> {
-  return readable(() => create(user, value));
+export interface CreatedEvents { id: string; slug: string; created: number; /** Dates of a weekly batch that could not be saved. */ failedDates: string[] }
+
+export function createOrganizerEvent(user: Actor, value: unknown, repeat?: unknown): Promise<CreatedEvents> {
+  return readable(() => create(user, value, repeat));
 }
 
-async function create(user: Actor, value: unknown): Promise<{ id: string; slug: string }> {
+async function create(user: Actor, value: unknown, repeat?: unknown): Promise<CreatedEvents> {
   const input = organizerEventCreateSchema.parse(value);
+  const weekly = repeat === undefined || repeat === null ? null : repeatSchema.parse(repeat);
+  const dates = weekly ? repeatDates(input.date, weekly.days, weekly.weeks) : [input.date];
+  if (!dates.length) throw new HttpError(400, "INVALID_EVENT", "Pick a valid date and days");
+  if (dates.length > MAX_REPEAT_SESSIONS) throw new HttpError(400, "INVALID_EVENT", `That makes ${dates.length} sessions. Pick fewer days or weeks: up to ${MAX_REPEAT_SESSIONS} at a time`);
   const club = (await organizerClubs(user)).find(community => community.slug === input.communitySlug);
   if (!club) throw new HttpError(403, "ORGANIZER_REQUIRED", "You can only schedule sessions for clubs you organize");
   if (input.status === "published" && clubInReview(club)) throw new HttpError(409, "CLUB_IN_REVIEW", IN_REVIEW_MESSAGE);
   const [place, activities] = await Promise.all([venue(input.venueSlug), getActivities()]);
   const activityId = club.activityId ?? activities.find(activity => activity.slug === club.category)?.id;
   if (!activityId) throw new HttpError(409, "INVALID_EVENT", "This club has no activity set. Ask the NOIDA.FIT team to fix it.");
-  let slug = slugify(input.title, input.date);
-  if (await eventSlugTaken(slug)) slug = `${slug}-${randomBytes(2).toString("hex")}`;
-  const saved = await saveScopedEvent({
-    id: ID.unique(), slug, demo: false, featured: false, attendeesCount: 0,
-    category: club.category, activityId, communitySlug: club.slug, communityName: club.name,
-    ...(club.crestUrl ? { communityCrestUrl: club.crestUrl } : {}),
-    venueSlug: place.slug, venueName: place.name, sector: place.sector,
-    ...clean(input), ...schedule(input),
-    ...(input.coverImageUrl ? { coverImageUrl: input.coverImageUrl } : {}),
-    ...(input.meetingPoint ? { meetingPoint: input.meetingPoint } : {}),
-    ...(input.route ? { route: input.route } : {}),
-    organizerUserIds: [user.id],
-  });
-  return { id: saved.id, slug: String(saved.record.slug) };
+
+  const save = async (date: string) => {
+    const session = { ...input, date, ...(input.bookingClosesAt ? { bookingClosesAt: shiftInstant(input.bookingClosesAt, input.date, date) } : {}) };
+    let slug = slugify(session.title, date);
+    if (await eventSlugTaken(slug)) slug = `${slug}-${randomBytes(2).toString("hex")}`;
+    const saved = await saveScopedEvent({
+      id: ID.unique(), slug, demo: false, featured: false, attendeesCount: 0,
+      category: club.category, activityId, communitySlug: club.slug, communityName: club.name,
+      ...(club.crestUrl ? { communityCrestUrl: club.crestUrl } : {}),
+      venueSlug: place.slug, venueName: place.name, sector: place.sector,
+      ...clean(session), ...schedule(session),
+      ...(session.coverImageUrl ? { coverImageUrl: session.coverImageUrl } : {}),
+      ...(session.meetingPoint ? { meetingPoint: session.meetingPoint } : {}),
+      ...(session.route ? { route: session.route } : {}),
+      organizerUserIds: [user.id],
+    });
+    return { id: saved.id, slug: String(saved.record.slug) };
+  };
+
+  // The first one alone: if the details are wrong it fails here, before anything is saved.
+  const first = await save(dates[0]);
+  const rest = dates.slice(1), failedDates: string[] = [];
+  for (let index = 0; index < rest.length; index += 5) {
+    const batch = rest.slice(index, index + 5);
+    const results = await Promise.allSettled(batch.map(save));
+    results.forEach((result, position) => {
+      if (result.status === "fulfilled") return;
+      failedDates.push(batch[position]);
+      console.error("A weekly session could not be saved", batch[position], result.reason instanceof Error ? result.reason.message : "unknown error");
+    });
+  }
+  return { ...first, created: dates.length - failedDates.length, failedDates };
 }
 
 /** An event banner from the organizer form. Only people who run a club, or admins, may upload. */

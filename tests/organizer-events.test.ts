@@ -98,6 +98,27 @@ test("an organizer schedules a session for their own club and is assigned to it"
   assert.equal(record.endsAt, new Date(`${futureDate}T01:45:00Z`).toISOString());
 });
 
+test("a weekly batch saves one session per chosen day, each with its own closing time", async () => {
+  const day = new Date(`${futureDate}T00:00:00Z`).getUTCDay();
+  const closes = new Date(`${futureDate}T00:00:00Z`).toISOString();
+  const before = rows.get("events")!.length;
+  const result = await service.createOrganizerEvent(organizer, { ...form({ title: "Morning batch", bookingClosesAt: closes }), communitySlug: "dawn-runners" }, { days: [day, (day + 2) % 7], weeks: 3 });
+  assert.equal(result.created, 6);
+  assert.deepEqual(result.failedDates, []);
+  assert.equal(rows.get("events")!.length, before + 6);
+  const saved = rows.get("events")!.map(row => JSON.parse(String(row.payload))).filter(record => record.title === "Morning batch").sort((a, b) => a.date.localeCompare(b.date));
+  assert.equal(saved[0].date, futureDate);
+  assert.equal(new Set(saved.map(record => record.slug)).size, 6);
+  for (const record of saved) {
+    assert.ok([day, (day + 2) % 7].includes(new Date(`${record.date}T00:00:00Z`).getUTCDay()));
+    assert.equal(record.bookingClosesAt, new Date(`${record.date}T00:00:00Z`).toISOString());
+    assert.equal(record.startsAt, new Date(`${record.date}T00:30:00Z`).toISOString());
+  }
+  await assert.rejects(service.createOrganizerEvent(organizer, { ...form(), communitySlug: "dawn-runners" }, { days: [0, 1, 2, 3, 4, 5, 6], weeks: 12 }), { message: /84 sessions/ });
+  await assert.rejects(service.createOrganizerEvent(organizer, { ...form(), communitySlug: "dawn-runners" }, { days: [], weeks: 2 }), { code: "INVALID_EVENT" });
+  assert.equal(rows.get("events")!.length, before + 6, "a refused batch saves nothing");
+});
+
 test("organizers cannot schedule for clubs they do not run, or with bad times or venues", async () => {
   await assert.rejects(service.createOrganizerEvent(organizer, { ...form(), communitySlug: "other-club" }), { code: "ORGANIZER_REQUIRED" });
   await assert.rejects(service.createOrganizerEvent(stranger, { ...form(), communitySlug: "dawn-runners" }), { code: "ORGANIZER_REQUIRED" });

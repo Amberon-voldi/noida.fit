@@ -10,7 +10,7 @@ import { isPayuConfigured } from "@/lib/payments/payu";
 
 export const metadata: Metadata = { title: "New session", robots: { index: false, follow: false } };
 
-type Props = { searchParams: Promise<{ from?: string | string[] }> };
+type Props = { searchParams: Promise<{ from?: string | string[]; club?: string | string[]; venue?: string | string[] }> };
 
 /** Tomorrow's date in India, as the form's default. */
 function tomorrowInIndia(): string {
@@ -44,9 +44,10 @@ async function copyOf(user: Parameters<typeof getManagedEventRecord>[0], eventId
 }
 
 export default async function NewEventPage({ searchParams }: Props) {
-  const { from } = await searchParams;
+  const { from, club: askedClub, venue: askedVenue } = await searchParams;
+  const query = new URLSearchParams(Object.entries({ from, club: askedClub, venue: askedVenue }).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
   const session = await auth();
-  if (!session) redirect(`/login?callbackUrl=${encodeURIComponent(`/organizer/events/new${typeof from === "string" ? `?from=${from}` : ""}`)}`);
+  if (!session) redirect(`/login?callbackUrl=${encodeURIComponent(`/organizer/events/new${query.size ? `?${query}` : ""}`)}`);
   const [clubs, venues] = await Promise.all([organizerClubs(session.user), organizerVenues()]);
   if (!clubs.length) redirect("/organizer");
   const tomorrow = tomorrowInIndia();
@@ -58,7 +59,10 @@ export default async function NewEventPage({ searchParams }: Props) {
   if (copy && !venueOptions.some(place => place.slug === copy.values.venueSlug)) copy.values.venueSlug = "";
   // A club still in review cannot have public sessions yet: start as a draft.
   if (copy && clubOptions.find(club => club.slug === copy.values.communitySlug)?.inReview) copy.values.status = "draft";
-  const onlyClubInReview = clubOptions.length === 1 && clubOptions[0].inReview === true;
+  // A link can open the form with a club and venue already chosen.
+  const club = clubOptions.find(item => item.slug === askedClub) ?? (clubOptions.length === 1 ? clubOptions[0] : undefined);
+  const venueSlug = venueOptions.find(place => place.slug === askedVenue)?.slug ?? "";
+  const startInReview = club?.inReview === true;
   return <EventEditor mode="create" payOnline={isPayuConfigured()} clubs={clubOptions} venues={venueOptions} copiedFrom={copy?.title}
-    initial={copy?.values ?? { communitySlug: clubs.length === 1 ? clubs[0].slug : "", title: "", description: "", date: tomorrow, startTime: "06:00 AM", endTime: "07:00 AM", venueSlug: "", capacity: 20, price: "FREE", status: onlyClubInReview ? "draft" : "published", whatToBring: ["Water bottle"] }} />;
+    initial={copy?.values ?? { communitySlug: club?.slug ?? "", title: "", description: "", date: tomorrow, startTime: "06:00 AM", endTime: "07:00 AM", venueSlug, capacity: 20, price: "FREE", status: startInReview ? "draft" : "published", whatToBring: ["Water bottle"] }} />;
 }
