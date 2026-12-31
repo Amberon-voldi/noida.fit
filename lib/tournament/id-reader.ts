@@ -77,7 +77,12 @@ function asName(line: string): string | null {
   // OCR noise: single letters are fine as initials, but not a line made mostly of them.
   if (words.filter(word => word.replace(/\./g, "").length === 1).length > words.length / 2) return null;
   if (words.some(word => NOT_NAME.has(word.toLowerCase().replace(/[.']/g, "")))) return null;
-  return titleCase(cleaned);
+  // Specks at a card's edge read as one- or two-letter "words" at the ends ("O Ambuj Pandey La Eo"). Drop them while
+  // two real words remain.
+  const long = (word: string) => word.replace(/[^A-Za-z]/g, "").length >= 3;
+  while (words.length > 2 && !long(words[0]) && words.filter(long).length >= 2) words.shift();
+  while (words.length > 2 && !long(words[words.length - 1]) && words.filter(long).length >= 2) words.pop();
+  return titleCase(words.join(" "));
 }
 
 // "Name", and how OCR misreads it on its own line ("Nama", "Narne", "Nane").

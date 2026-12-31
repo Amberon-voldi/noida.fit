@@ -38,6 +38,7 @@ test("reads the holder's name, not a father's or the card's wording", async () =
     // The "Name" label misread, or not read at all: never the father's name under its own label.
     ["INCOME TAX DEPARTMENT\nNama\nMEERA SHAH\nFather's Name\nRAJESH SHAH\nDate of Birth\n23/05/1966", "Meera Shah"],
     ["INCOME TAX DEPARTMENT\nMEERA SHAH\nFathers Nme\nRAJESH SHAH\nDate of Birth\n23/05/1966", "Meera Shah"],
+    ["GOVERNMENT OF INDIA\nO Ambuj Pandey La Eo\nDOB: 12/03/1985", "Ambuj Pandey"],
     ["noise ~~ 12\n= o\nsi R", null],
   ];
   for (const [text, name] of cases) assert.equal(findName(text), name, text.split("\n")[0]);
