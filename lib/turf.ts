@@ -31,6 +31,12 @@ function label(at: number): string {
   return `${pad(hour % 12 || 12)}:${pad(at % 60)} ${hour < 12 ? "AM" : "PM"}`;
 }
 
+/** "03:00 AM" and "04:30 AM" as "3:00 – 4:30 AM"; both halves of the day are named when they differ. */
+export function turfTime(start: string, end: string): string {
+  const [from, to] = [start, end].map(value => value.replace(/^0/, ""));
+  return `${from.slice(-2) === to.slice(-2) ? from.slice(0, -3) : from} – ${to}`;
+}
+
 /** The India dates that can be booked, today first. */
 export function turfDates(now: number): string[] {
   return Array.from({ length: TURF_DAYS_AHEAD }, (_, day) => new Date(now + IST + day * 86_400_000).toISOString().slice(0, 10));

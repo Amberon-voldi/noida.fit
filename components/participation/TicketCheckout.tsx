@@ -13,6 +13,9 @@ interface Props {
   when: string;
   venueName: string;
   priceLabel: string;
+  /** What is being bought. Default: "1 ticket". */
+  itemLabel?: string;
+  eyebrow?: string;
   /** The member's own ticket in paise (priceLabel's amount), for the total with friends. */
   amount?: number;
   /** Friends paid for in this checkout, each at `price` (paise, the ticket type's full price), up to `max`. */
@@ -70,7 +73,7 @@ function checkFriends(rows: FriendRow[], ownPhone: string): { rows: FriendRow[];
   return { rows: checked, ok };
 }
 
-export function TicketCheckout({ open, title, when, venueName, priceLabel, amount, friends, mode, savedPhone, savedName, accountEmail, pending, error, fullPriceLabel, coupons, tiers, onConfirm, onClose }: Props) {
+export function TicketCheckout({ open, title, when, venueName, priceLabel, itemLabel = "1 ticket", eyebrow = "Your ticket", amount, friends, mode, savedPhone, savedName, accountEmail, pending, error, fullPriceLabel, coupons, tiers, onConfirm, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const nameId = useId();
@@ -206,7 +209,7 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, amoun
       <form ref={formRef} className="filter-dialog-panel" onSubmit={event => void submit(event)} noValidate>
         <div className="mx-auto mt-3 h-1 w-9 rounded-full bg-border-strong sm:hidden" aria-hidden="true" />
         <header className="flex items-center justify-between gap-4 border-b border-border-subtle p-4 sm:p-6">
-          <div className="min-w-0"><p className="eyebrow">Your ticket</p><h2 id={titleId} className="mt-1 text-xl font-bold">{title}</h2></div>
+          <div className="min-w-0"><p className="eyebrow">{eyebrow}</p><h2 id={titleId} className="mt-1 text-xl font-bold">{title}</h2></div>
           <button type="button" aria-label="Close" onClick={onClose} className="motion-press flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border-subtle text-text-secondary"><X className="h-5 w-5" aria-hidden="true" /></button>
         </header>
         <div className="space-y-4 overflow-y-auto p-4 sm:p-6">
@@ -246,10 +249,10 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, amoun
           </fieldset>}
           <dl className="rounded-lg border border-border-subtle bg-surface-elevated">
             {applied && fullPriceLabel ? <>
-              <div className="flex items-center justify-between gap-3 px-4 pt-3"><dt className="text-sm text-text-secondary">1 ticket</dt><dd className="font-mono text-sm text-text-secondary line-through">{fullPriceLabel}</dd></div>
+              <div className="flex items-center justify-between gap-3 px-4 pt-3"><dt className="text-sm text-text-secondary">{itemLabel}</dt><dd className="font-mono text-sm text-text-secondary line-through">{fullPriceLabel}</dd></div>
               <div className="flex items-center justify-between gap-3 px-4 pt-1"><dt className="text-sm text-velocity">{applied.code} · {applied.label}</dt><dd className="font-mono text-sm text-velocity">−{formatInr(Math.max(0, (parseEventPrice(fullPriceLabel).amount || 0) - applied.amount))}</dd></div>
               <div className={`flex items-center justify-between gap-3 px-4 pt-2 ${friendCount ? "" : "pb-3"}`}><dt className="text-sm font-semibold text-white">{friendCount ? "Your ticket" : "You pay"}</dt><dd className={`font-mono font-bold text-white ${friendCount ? "text-sm" : "text-lg"}`}>{priceLabel}</dd></div>
-            </> : <div className={`flex items-center justify-between gap-3 px-4 ${friendCount ? "pt-3" : "py-3"}`}><dt className="text-sm text-text-secondary">{friendCount ? "Your ticket" : "1 ticket"}</dt><dd className={`font-mono font-bold text-white ${friendCount ? "text-sm" : "text-lg"}`}>{priceLabel}</dd></div>}
+            </> : <div className={`flex items-center justify-between gap-3 px-4 ${friendCount ? "pt-3" : "py-3"}`}><dt className="text-sm text-text-secondary">{friendCount ? "Your ticket" : itemLabel}</dt><dd className={`font-mono font-bold text-white ${friendCount ? "text-sm" : "text-lg"}`}>{priceLabel}</dd></div>}
             {friends && friendCount > 0 && <>
               <div className="flex items-center justify-between gap-3 px-4 pt-1"><dt className="text-sm text-text-secondary">{friendCount} {friendCount === 1 ? "friend" : "friends"} × {formatInr(friends.price)}</dt><dd className="font-mono text-sm text-white">{formatInr(friendCount * friends.price)}</dd></div>
               <div className="mt-2 flex items-center justify-between gap-3 border-t border-border-subtle px-4 py-3"><dt className="text-sm font-semibold text-white">Total</dt><dd className="font-mono text-lg font-bold text-white">{payLabel}</dd></div>

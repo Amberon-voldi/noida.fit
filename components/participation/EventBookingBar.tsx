@@ -11,8 +11,6 @@ import { useEventBooking } from "./useEventBooking";
 export interface EventBookingBarProps {
   /** Ticket types, each with its own price. */
   tiers?: TicketTier[];
-  /** A turf slot: one booking covers the group, so there are no friends to add. */
-  rental?: boolean;
   eventId: string;
   title: string;
   date: string;

@@ -1,3 +1,4 @@
+import { turfTime } from "@/lib/turf";
 import { indiaDateTime } from "@/lib/calendar";
 import { SITE_CONFIG } from "@/lib/config";
 import { formatIndianMobile } from "@/lib/phone";
@@ -6,7 +7,7 @@ import type { Event } from "@/types/event";
 
 /** What the spot-confirmed email shows: the session, and the spot the member booked to pay on WhatsApp. */
 export interface SpotConfirmedInput {
-  event: Pick<Event, "slug" | "title" | "date" | "startTime" | "endTime" | "venueName" | "sector" | "communityName" | "coverImageUrl" | "imageUrl" | "whatToBring" | "openEnded">;
+  event: Pick<Event, "slug" | "title" | "date" | "startTime" | "endTime" | "venueName" | "sector" | "communityName" | "coverImageUrl" | "imageUrl" | "whatToBring" | "openEnded" | "rental">;
   seatNumber?: number;
   /** The name and WhatsApp number the member booked with. */
   name: string;
@@ -121,12 +122,12 @@ export function spotConfirmedEmail({ event, seatNumber, name, phone, amount, pai
   const day = times ? new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" }).format(times.start) : event.date;
   const eventUrl = `${SITE_CONFIG.url}/event/${encodeURIComponent(event.slug)}`;
   const banner = absoluteImage(event.coverImageUrl ?? event.imageUrl);
-  const spot = seatNumber ? `Spot #${seatNumber}` : "Your spot";
+  const spot = event.rental ? "Your slot" : seatNumber ? `Spot #${seatNumber}` : "Your spot";
   const bring = (event.whatToBring ?? []).filter(Boolean).slice(0, 6);
   // Nothing left to pay: paid online, or a free (or gifted) ticket.
   const settled = paid || free;
 
-  const subject = paid ? `Ticket confirmed! ${spot} for ${event.title}` : `You’re in! ${spot} confirmed for ${event.title}`;
+  const subject = event.rental ? `Turf booked: ${day}, ${turfTime(event.startTime, event.endTime)} at ${event.venueName}` : paid ? `Ticket confirmed! ${spot} for ${event.title}` : `You’re in! ${spot} confirmed for ${event.title}`;
   const preheader = free
     ? `${day} · ${event.startTime}. Show your .fit ID at check-in.`
     : paid

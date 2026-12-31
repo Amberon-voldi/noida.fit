@@ -98,7 +98,7 @@ export function AccountWorkspace({ profile, settings, display, achievements, ema
           <p className="member-next-detail"><MapPin size={16} aria-hidden="true" />{nextEvent.venueName} · {nextEvent.sector}</p>
           {nextEvent.demo && <span className="member-demo-label">Demo listing</span>}
           <div className="member-next-actions">
-            <Link href={`/event/${nextEvent.slug}`} className="button-secondary">Open event<ArrowUpRight size={16} aria-hidden="true" /></Link>
+            <Link href={`/event/${nextEvent.slug}`} className="button-secondary">{nextEvent.rental ? "View booking" : "Open event"}<ArrowUpRight size={16} aria-hidden="true" /></Link>
             <a href="#rsvps" className="member-text-action" aria-label={`View all (${rsvps.length}) upcoming RSVPs`}>View all ({rsvps.length})</a>
           </div>
         </> : <div className="member-next-empty"><p>No upcoming plans.</p><Link href="/events" className="button-secondary">Find your next session<ArrowUpRight size={16} aria-hidden="true" /></Link></div>}

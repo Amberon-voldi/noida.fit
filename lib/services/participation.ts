@@ -663,7 +663,7 @@ async function allocateSeat(event: EventRecord, eventId: string, userId: string,
     const latest = await getAppwriteDocument<EventRecord>(collections.events, eventId).catch(() => null);
     if (!latest || typeof latest.capacity !== "number" || rsvp.seatNumber <= latest.capacity || rsvp.userId !== userId) return rsvp;
     await deleteIfPresent(collections.rsvps, rsvpDocumentId(eventId, userId));
-    throw new HttpError(409, "EVENT_FULL", "This event is currently full");
+    throw new HttpError(409, "EVENT_FULL", (eventPayload(event) as { rental?: unknown }).rental ? "Someone else has just taken this slot. Pick another one." : "This event is currently full");
   };
   for (const seatNumber of free) {
     const rsvp = await claim(seatNumber);
@@ -674,7 +674,7 @@ async function allocateSeat(event: EventRecord, eventId: string, userId: string,
     const rsvp = await claim(hold.seatNumber);
     if (rsvp) return withinCapacity(rsvp);
   }
-  throw new HttpError(409, "EVENT_FULL", "This event is currently full");
+  throw new HttpError(409, "EVENT_FULL", (eventPayload(event) as { rental?: unknown }).rental ? "Someone else has just taken this slot. Pick another one." : "This event is currently full");
 }
 
 /** Frees the seat of a hold that ran out unpaid. Re-read first: a payment may have just confirmed it.

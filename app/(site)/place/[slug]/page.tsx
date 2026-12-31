@@ -3,7 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDirectory, getPlaceBySlug } from "@/lib/data";
 import { SessionTimetable } from "@/components/discovery/SessionTimetable";
-import { TurfBooking } from "@/components/discovery/TurfBooking";
+import { TurfBooking } from "@/components/turf/TurfBooking";
+import { savedPaymentPhone } from "@/lib/appwrite/auth";
+import { getCurrentAppwriteUser } from "@/lib/appwrite/server";
+import { isPayuConfigured } from "@/lib/payments/payu";
+import { PAID_TICKET_BOOKING } from "@/lib/pricing";
 import { getTurfDays } from "@/lib/services/turf";
 import { timetable } from "@/lib/timetable";
 import { SaveButton } from "@/components/participation/SaveButton";
@@ -14,7 +18,7 @@ import { eventIsUpcoming, eventTimestamp } from "@/components/discovery/filter";
 import { listingMetadata } from "@/components/discovery/metadata";
 import { SITE_CONFIG } from "@/lib/config";
 
-type Props = { params: Promise<{ slug: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ slot?: string | string[]; payment?: string | string[]; book?: string | string[] }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const place = await getPlaceBySlug((await params).slug);
@@ -22,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return listingMetadata({ title: `${place.name} — ${place.sector}`, description: `${place.category} in ${place.sector}. ${place.description}`, path: `/place/${place.slug}`, image: place.coverImageUrl ?? place.imageUrl, demo: place.demo });
 }
 
-export default async function PlacePage({ params }: Props) {
+export default async function PlacePage({ params, searchParams }: Props) {
   const place = await getPlaceBySlug((await params).slug);
   if (!place) notFound();
   const directory = await getDirectory();
@@ -33,6 +37,9 @@ export default async function PlacePage({ params }: Props) {
   const days = timetable(events, Date.now());
   // The rest of the page still works if the slots can't be read.
   const turf = await getTurfDays(place).catch(() => null);
+  const viewer = turf ? await getCurrentAppwriteUser() : null;
+  const query = await searchParams;
+  const only = (value?: string | string[]) => typeof value === "string" ? value : undefined;
   const communities = directory.communities.filter((community) => community.primaryVenueSlug === place.slug || venueEvents.some((event) => event.communitySlug === community.slug));
   const activities = directory.activities.filter((activity) => place.activities?.some((value) => value === activity.slug || value === activity.id));
   const jsonLd = { "@context": "https://schema.org", "@type": "SportsActivityLocation", name: place.name, description: place.description, url: `${SITE_CONFIG.url}/place/${place.slug}`, address: { "@type": "PostalAddress", streetAddress: place.address, addressLocality: place.sector.includes("Greater Noida") ? "Greater Noida" : "Noida", addressRegion: "Uttar Pradesh", addressCountry: "IN" }, geo: { "@type": "GeoCoordinates", latitude: place.coordinates.lat, longitude: place.coordinates.lng } };
@@ -55,7 +62,9 @@ export default async function PlacePage({ params }: Props) {
         <div className="min-w-0 space-y-10">
           {turf && <section id="turf" aria-labelledby="turf-heading" className="scroll-mt-24">
             <h2 id="turf-heading" className="mb-4 text-2xl font-bold">Book the turf</h2>
-            <TurfBooking placeSlug={place.slug} days={turf} />
+            <TurfBooking placeSlug={place.slug} venueName={place.name} days={turf} slot={only(query.slot)} outcome={only(query.payment)} resume={query.book === "1"}
+              payOnline={PAID_TICKET_BOOKING === "online" && isPayuConfigured()} payOnWhatsapp={PAID_TICKET_BOOKING === "whatsapp"}
+              savedPhone={savedPaymentPhone(viewer?.prefs)} savedName={viewer?.name || undefined} accountEmail={viewer?.email || undefined} />
           </section>}
           <section id="book" aria-labelledby="book-heading" className="scroll-mt-24">
             <h2 id="book-heading" className="mb-4 text-2xl font-bold">{events.length ? "Book a session" : "Sessions"}</h2>

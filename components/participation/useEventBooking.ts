@@ -22,6 +22,8 @@ export interface EventBookingInput {
   payOnWhatsapp?: boolean;
   /** A turf slot: one booking covers the group, so no friends are added. */
   rental?: boolean;
+  /** The page that shows a booking made without PayU, when it isn't this one. */
+  donePath?: string;
   /** When booking closes (ISO): the end for a session taking late sign-ups. Default: the start. */
   signupClosesAt?: string;
   /** Ticket types, each with its own price. */
@@ -99,7 +101,7 @@ function postToGateway(action: string, fields: Record<string, string>): void {
 export const CHOOSE_TIER_EVENT = "noida:choose-tier";
 
 /** RSVP (free) or ticket (paid) state and actions for one event, shared by the action panel and the mobile bar. */
-export function useEventBooking({ eventId, date, startTime, price, payOnline = false, payOnWhatsapp = false, rental = false, signupClosesAt, tiers = [] }: EventBookingInput) {
+export function useEventBooking({ eventId, date, startTime, price, payOnline = false, payOnWhatsapp = false, rental = false, donePath, signupClosesAt, tiers = [] }: EventBookingInput) {
   const router = useRouter();
   const state = useParticipation();
   const pricing = parseEventPrice(price);
@@ -228,7 +230,7 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
         startNavigation(() => {
           setCheckoutOpen(false);
           setPending(false);
-          router.replace(`${window.location.pathname}?booked=1`, { scroll: false });
+          router.replace(`${donePath ?? window.location.pathname}?booked=1`, { scroll: false });
         });
         return;
       }
@@ -274,7 +276,7 @@ export function useEventBooking({ eventId, date, startTime, price, payOnline = f
       startNavigation(() => {
         setCheckoutOpen(false);
         setPending(false);
-        router.replace(`${window.location.pathname}?booked=1`, { scroll: false });
+        router.replace(`${donePath ?? window.location.pathname}?booked=1`, { scroll: false });
       });
     } catch (error) {
       setCheckoutError(error instanceof Error ? error.message : "Could not book your spot");

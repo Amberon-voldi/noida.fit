@@ -9,7 +9,6 @@ interface Props {
   communityName: string;
   communitySlug: string;
   tiers?: TicketTier[];
-  rental?: boolean;
 }
 
 const linkClass = "font-semibold text-velocity underline hover:text-velocity-glow";
@@ -18,8 +17,8 @@ const linkClass = "font-semibold text-velocity underline hover:text-velocity-glo
  * What a paid event's buyer should know before paying: the ticket on sale and its price, who runs the
  * event and who to contact, and the terms and refund policy that apply. Shown on every paid listing.
  */
-export function EventBookingInfo({ priceLabel, capacity, communityName, communitySlug, tiers = [], rental = false }: Props) {
-  const rows = tiers.length ? tiers.map(tier => ({ key: tier.id, name: tier.name, description: tier.description, price: formatInr(tier.price * 100) })) : [{ key: "general", name: rental ? "Turf for 1.5 hours" : "General entry", description: undefined, price: priceLabel }];
+export function EventBookingInfo({ priceLabel, capacity, communityName, communitySlug, tiers = [] }: Props) {
+  const rows = tiers.length ? tiers.map(tier => ({ key: tier.id, name: tier.name, description: tier.description, price: formatInr(tier.price * 100) })) : [{ key: "general", name: "General entry", description: undefined, price: priceLabel }];
   return (
     <>
       <section aria-labelledby="tickets-heading">
@@ -37,7 +36,7 @@ export function EventBookingInfo({ priceLabel, capacity, communityName, communit
             </tbody>
           </table>
         </div>
-        {typeof capacity === "number" && !rental && <p className="mt-2 text-xs text-text-secondary">{capacity} spots</p>}
+        {typeof capacity === "number" && <p className="mt-2 text-xs text-text-secondary">{capacity} spots</p>}
       </section>
 
       <section aria-labelledby="organiser-heading">

@@ -8,7 +8,7 @@ import { getActivities, getCommunityBySlug, getEvents, getPlaceBySlug } from "@/
 import { HttpError } from "@/lib/http";
 import { paidPrice } from "@/lib/pricing";
 import { liveTicket } from "@/lib/services/participation";
-import { turfDates, turfSlots, TURF_SLOT_MINUTES, type TurfDay, type TurfHire, type TurfSlot } from "@/lib/turf";
+import { turfDates, turfSlots, turfTime, TURF_SLOT_MINUTES, type TurfDay, type TurfHire, type TurfSlot } from "@/lib/turf";
 import type { Event } from "@/types/event";
 import type { Place } from "@/types/place";
 
@@ -42,7 +42,7 @@ export async function getTurfDays(place: Place, now = Date.now()): Promise<TurfD
     slots: slots.map(slot => {
       const id = slotEventId(place.id, date, slot.start);
       const state = slot.blocked || closed.has(id) || clashes(slot, sessions) ? "closed" as const : (taken.get(id) ?? 0) >= hire.turfs ? "booked" as const : "open" as const;
-      return { start: slot.start, time: `${slot.startTime} – ${slot.endTime}`, price: slot.price, night: slot.night, state };
+      return { start: slot.start, time: turfTime(slot.startTime, slot.endTime), price: slot.price, night: slot.night, state };
     }),
   }));
 }
@@ -59,7 +59,7 @@ function slotEvent(id: string, place: Place, hire: TurfHire, date: string, slot:
 }
 
 /** Opens a slot for booking and returns its event's slug. Holds nothing: the ticket checkout does. */
-export async function openTurfSlot(placeSlug: string, date: string, start: string, now = Date.now()): Promise<{ slug: string }> {
+export async function openTurfSlot(placeSlug: string, date: string, start: string, now = Date.now()): Promise<{ id: string; slug: string }> {
   const place = await getPlaceBySlug(placeSlug);
   const hire = place?.turf;
   if (!place || !hire?.open || place.demo) throw new HttpError(404, "TURF_NOT_OPEN", "This turf isn’t open for booking");
@@ -74,7 +74,7 @@ export async function openTurfSlot(placeSlug: string, date: string, start: strin
     if (existing.record.price !== paidPrice(slot.price) || existing.record.capacity !== hire.turfs) {
       await saveScopedEvent({ ...existing.record, price: paidPrice(slot.price), capacity: hire.turfs }, { updatedAt: existing.updatedAt });
     }
-    return { slug: String(existing.record.slug) };
+    return { id, slug: String(existing.record.slug) };
   }
   // The club that shares the venue's slug is the venue's own; any other club there has no say over its bookings.
   const [club, activities] = await Promise.all([getCommunityBySlug(place.slug), getActivities()]);
@@ -86,5 +86,5 @@ export async function openTurfSlot(placeSlug: string, date: string, start: strin
     // Someone else opened it a moment ago.
     if ((error as { code?: unknown }).code !== 409) throw error;
   }
-  return { slug: event.slug };
+  return { id, slug: event.slug };
 }

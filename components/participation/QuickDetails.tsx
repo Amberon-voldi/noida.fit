@@ -21,6 +21,8 @@ interface Props {
   open: boolean;
   /** A paid session goes on to the ticket step; a free one is RSVPed at once. */
   paid: boolean;
+  /** A turf slot rather than a ticket. */
+  rental?: boolean;
   title: string;
   when: string;
   venueName: string;
@@ -43,7 +45,7 @@ const inputClass = "mt-1.5 min-h-11 w-full rounded-xl border border-border-subtl
 /** A quick check before sending; the server validates the email properly. Kept free of zod so event pages stay light. */
 const looksLikeEmail = (value: string) => value.trim().length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
-export function QuickDetails({ open, paid, title, when, venueName, pending, error, onSubmit, onClose }: Props) {
+export function QuickDetails({ open, paid, rental = false, title, when, venueName, pending, error, onSubmit, onClose }: Props) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -109,7 +111,7 @@ export function QuickDetails({ open, paid, title, when, venueName, pending, erro
       <form className="filter-dialog-panel" onSubmit={submit} noValidate aria-busy={pending}>
         <div className="mx-auto mt-3 h-1 w-9 rounded-full bg-border-strong sm:hidden" aria-hidden="true" />
         <header className="flex items-center justify-between gap-4 border-b border-border-subtle p-4 sm:p-6">
-          <div className="min-w-0"><p className="eyebrow">{paid ? "Get your ticket" : "RSVP"}</p><h2 id={titleId} className="mt-1 text-xl font-bold">{title}</h2></div>
+          <div className="min-w-0"><p className="eyebrow">{rental ? "Sign in to book" : paid ? "Get your ticket" : "RSVP"}</p><h2 id={titleId} className="mt-1 text-xl font-bold">{title}</h2></div>
           <button type="button" aria-label="Close" onClick={onClose} disabled={pending} className="motion-press flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border-subtle text-text-secondary"><X className="h-5 w-5" aria-hidden="true" /></button>
         </header>
         <div className="space-y-4 overflow-y-auto p-4 sm:p-6">
@@ -118,13 +120,13 @@ export function QuickDetails({ open, paid, title, when, venueName, pending, erro
             <button type="button" onClick={leave} disabled={pending} autoFocus className="motion-press flex min-h-12 w-full items-center justify-center gap-2.5 rounded-xl bg-white px-4 py-3 text-base font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-60">
               <ExternalLink className="h-5 w-5" aria-hidden="true" />Open in your browser
             </button>
-            <p className="text-center text-xs text-text-secondary">You’re in {inApp.app}’s browser. Google sign-in works in one tap in your phone’s own browser{paid ? ", and you’ll land right back on your ticket" : ", and you’ll be RSVPed right away"}.</p>
+            <p className="text-center text-xs text-text-secondary">You’re in {inApp.app}’s browser. Google sign-in works in one tap in your phone’s own browser{rental ? ", and you’ll come right back to your slot" : paid ? ", and you’ll land right back on your ticket" : ", and you’ll be RSVPed right away"}.</p>
             <p className="rounded-lg bg-velocity/10 px-3 py-2 text-center text-xs font-medium text-white">Didn’t open? {openOutsideHint(inApp)}</p>
           </div> : <>
           <button type="button" onClick={google} disabled={pending} autoFocus className="motion-press flex min-h-12 w-full items-center justify-center gap-3 rounded-xl bg-white px-4 py-3 text-base font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-60">
             {GOOGLE_MARK}Continue with Google
           </button>
-          <p className="text-center text-xs text-text-secondary">{paid ? "You’ll come straight back here to pick your ticket." : "You’ll come straight back here, RSVPed."}</p>
+          <p className="text-center text-xs text-text-secondary">{rental ? "You’ll come straight back here to pay." : paid ? "You’ll come straight back here to pick your ticket." : "You’ll come straight back here, RSVPed."}</p>
           {!withEmail && <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm">
             <button type="button" onClick={() => setWithEmail(true)} disabled={pending} className="min-h-11 font-semibold text-text-secondary underline underline-offset-2 hover:text-white">Use email instead</button>
             <span className="text-text-secondary">Have a .fit ID? <button type="button" onClick={() => signIn()} disabled={pending} className="min-h-11 font-semibold text-velocity underline underline-offset-2 hover:text-velocity-glow">Sign in</button></span>
