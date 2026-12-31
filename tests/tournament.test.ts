@@ -12,6 +12,7 @@ const rows = new Map<string, Record<string, unknown>>();
 const objects = new Map<string, Uint8Array>();
 const transactions = new Map<string, Record<string, unknown>>();
 let failDeletes = false;
+let failWrites = false;
 const fees = { singles: 1_200_00, doubles: 2_400_00 };
 const member = { id: "asha", name: "Asha K", email: "asha@example.test" };
 const JPEG = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10])]);
@@ -50,13 +51,14 @@ before(async () => {
   s3.setS3ClientForTests({ async send(command) {
     const input = command.input as { Key: string; Body?: Uint8Array };
     if (command.constructor.name === "DeleteObjectCommand") { if (failDeletes) throw new Error("denied"); objects.delete(input.Key); return {}; }
+    if (input.Body && failWrites) throw new Error("denied");
     if (input.Body) { objects.set(input.Key, input.Body); return {}; }
     if (!objects.has(input.Key)) throw Object.assign(new Error("absent"), { name: "NoSuchKey" });
     return { Body: { transformToByteArray: async () => objects.get(input.Key)! } };
   } });
 });
 after(() => { globalThis.fetch = originalFetch; s3.setS3ClientForTests(null); delete process.env.MEDIA_S3_BUCKET; });
-beforeEach(() => { rows.clear(); objects.clear(); transactions.clear(); failDeletes = false; });
+beforeEach(() => { rows.clear(); objects.clear(); transactions.clear(); failDeletes = false; failWrites = false; });
 
 const player = (change: Partial<Player> = {}): Player => ({ name: "Asha K", phone: "9876543210", dob: "1970-05-01", gender: "female", rating: 3, bbq: "veg", ...change });
 const partner = (change: Partial<Player> = {}) => player({ name: "Meera S", phone: "9876543211", bbq: "non-veg", ...change });
@@ -182,7 +184,7 @@ test("a registration is saved unpaid with a private ID photo, then PayU's own re
   assert.equal(form.fields.amount, "2400.00");
   assert.match(id, /^wr2_[a-f0-9]{24}$/);
   assert.equal(onlyRow().status, "pending");
-  assert.deepEqual([...objects.keys()], [`private/tournament-ids/${id}`, `private/tournament-ids/${id}-p0`], "the player’s ID and the partner’s");
+  assert.deepEqual([...objects.keys()], [`media/ids/${id}`, `media/ids/${id}-p0`], "the player’s ID and the partner’s");
   const { txnid } = form.fields;
   transactions.set(txnid, { status: "success", unmappedstatus: "captured", mihpayid: "77", amt: "2400.00", udf1: id, udf2: "asha", udf5: "v2" });
   assert.deepEqual(await payments.settlePayuTransaction(txnid), { outcome: "paid", eventId: id });
@@ -238,15 +240,25 @@ test("the CSV neutralises formulas, and ID photos are deleted a week after the e
   assert.match(service.registrationsCsv(await service.listRegistrations()), /,'=HYPERLINK\(1\),/);
   const later = Date.parse("2027-01-18T00:00:00+05:30");
   assert.deepEqual(await service.purgeRegistrationIds(Date.parse("2027-01-17T12:00:00Z")), { deleted: 0, failed: 0 });
-  failDeletes = true;
+  failDeletes = failWrites = true;
   assert.deepEqual(await service.purgeRegistrationIds(later), { deleted: 0, failed: 1 });
-  assert.equal(onlyRow().idFile, `tournament-ids/${fields.udf1}`);
-  failDeletes = false;
+  assert.equal(onlyRow().idFile, fields.udf1);
+  failDeletes = failWrites = false;
   assert.deepEqual(await service.purgeRegistrationIds(later), { deleted: 2, failed: 0 }, "the player’s and the partner’s");
   assert.equal(objects.size, 0);
   assert.equal(await service.readRegistrationId(fields.udf1), null);
   assert.equal(await service.readRegistrationId(fields.udf1, 0), null);
   assert.deepEqual((await service.listRegistrations())[0].partnerIds, []);
+});
+
+test("no public address opens an ID photo, and one that can't be deleted is blanked", async () => {
+  const { fields } = await start();
+  const { readPublicMedia } = await import("../lib/admin/media");
+  for (const id of [`ids/${fields.udf1}`, `ids%2F${fields.udf1}`, `../media/ids/${fields.udf1}`, fields.udf1]) assert.equal(await readPublicMedia(id).catch(() => null), null, id);
+  assert.equal((await service.readRegistrationId(fields.udf1))?.type, "image/jpeg", "the admin route still reads it");
+  failDeletes = true;
+  assert.deepEqual(await service.purgeRegistrationIds(Date.parse("2027-01-18T00:00:00+05:30")), { deleted: 2, failed: 0 });
+  assert.ok([...objects.values()].every(bytes => bytes.byteLength === 0));
 });
 
 test("every partner sends an ID photo, once however many events they play, and admins can open each", async () => {
