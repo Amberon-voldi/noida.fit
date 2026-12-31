@@ -38,6 +38,7 @@ export default async function EventDashboardPage({ params, searchParams }: Props
     readPageMetrics("event", eventId).catch(() => null),
   ]);
   // On the day, the desk is what an organizer opens the session for.
-  const initialTab: DashboardTab = DASHBOARD_TABS.find(item => item === tab) ?? (summary.checkInWindow === "open" ? "checkin" : "overview");
+  // A turf slot has only its booking and the desk.
+  const initialTab: DashboardTab = DASHBOARD_TABS.find(item => item === tab && (!event.rental || item === "guests" || item === "checkin")) ?? (summary.checkInWindow === "open" ? "checkin" : event.rental ? "guests" : "overview");
   return <EventDashboard summary={summary} giftLinks={giftLinks} guestPasses={isGuestPassesConfigured()} coupons={coupons} activity={activity} initialTab={initialTab} />;
 }

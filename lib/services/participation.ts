@@ -10,7 +10,7 @@ import {
 } from "@/lib/appwrite/database";
 import { HttpError } from "@/lib/http";
 import { MAX_TICKET_RUPEES, formatInr, paidPrice, parseEventPrice, ticketHoldEndsAt } from "@/lib/pricing";
-import { turfSlots, type TurfHire } from "@/lib/turf";
+import { turfSlots, TURF_SLOT_MINUTES, type TurfHire } from "@/lib/turf";
 import { bookingCloseTime } from "@/lib/booking-window";
 import { couponIdOf, couponTag, couponUses, discountedPrice, quoteCoupon, storedCouponsOf, type CouponQuote } from "@/lib/coupons";
 import { FREE_COUPON_REF, ticketRefTags, tierIdOf, tiersOf, tierTag } from "@/lib/ticket-tiers";
@@ -183,6 +183,11 @@ export function eventWindow(event: { startsAt: string; endsAt: string }) {
 }
 
 export type ParticipationControls = Pick<AccountParticipation, "rsvps" | "savedItems" | "memberships">;
+
+/** When a member was checked in to an event, if they were. */
+export async function getCheckInTime(eventId: string, userId: string): Promise<string | undefined> {
+  return (await getAppwriteDocument<Row<CheckIn>>(collections.checkins, checkInDocumentId(eventId, userId)))?.timestamp;
+}
 
 /** Internal server DAL: callers must authenticate userId or explicitly enforce profile visibility.
  * Buttons need current intent, not the member's entire attendance history. No persistent cache. */
@@ -1069,6 +1074,23 @@ function requirePaid(rsvp: Pick<RSVP, "amount" | "paymentStatus">, who: string):
   }
 }
 
+const isRental = (event: EventRecord) => Boolean((eventPayload(event) as { rental?: unknown }).rental);
+const slotTime = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
+
+/**
+ * A turf slot is sold online to one group, so its desk never adds anyone: no walk-ins, gifts or lapsed payments,
+ * which could let two groups in. Someone booked on another slot there is told which one (slots run back to back,
+ * and several desks are open at once). Slot ids are turf-<venue>-YYYYMMDD-HHMM (lib/services/turf.ts).
+ */
+async function refuseWithoutSlot(event: AppwriteDocument<EventRecord>, userId: string, who: string): Promise<never> {
+  const venue = event.$id.slice(0, event.$id.indexOf("-", 5) + 1);
+  const rows = await listAppwriteDocuments<TicketRow>(collections.rsvps, [Query.equal("userId", userId), Query.equal("status", "confirmed")]);
+  const other = rows.map(row => row.eventId.startsWith(venue) ? /-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})$/.exec(row.eventId) : null)
+    .map(part => part ? Date.parse(`${part[1]}-${part[2]}-${part[3]}T${part[4]}:${part[5]}:00+05:30`) : NaN)
+    .filter(start => start + TURF_SLOT_MINUTES * 60_000 > Date.now()).sort((a, b) => a - b)[0];
+  throw new HttpError(403, "SLOT_NOT_BOOKED", other ? `${who} is booked for ${slotTime.format(other)}. Check them in on that slot.` : `${who} hasn’t booked this slot.`);
+}
+
 /** A ticket the desk was paid for in hand. Like the guest list's Mark paid, only its payment status changes. */
 async function collectAtDesk(ticket: RSVP, collected: number): Promise<RSVP> {
   if (collected !== ticket.amount) {
@@ -1151,6 +1173,7 @@ async function checkInResolvedMember(organizer: Pick<AuthUser, "id" | "labels">,
   // What this scan actually did, so the desk never reports a payment or registration that didn't happen here.
   const did = { registered: false, gifted: false, collected: undefined as number | undefined };
   let ticket = rsvp?.status === "confirmed" ? rsvp : null;
+  if (!ticket && isRental(event)) return refuseWithoutSlot(event, userId, displayName);
   if (rsvp?.status === "pending") {
     // A seat held while they paid online, never confirmed: take the price in hand, or let them in as a gift.
     if (!desk.register || (!desk.gift && desk.collected === undefined)) {
@@ -1287,6 +1310,7 @@ export async function offlineCheckIn(
   const short = (price: number, collected: number) => { if (price - collected > 0) amountDue = price - collected; };
   try {
     let ticket = rsvp?.status === "confirmed" ? rsvp : null;
+    if (!ticket && isRental(event)) return { status: "rejected", code: "SLOT_NOT_BOOKED" };
     if (rsvp?.status === "pending") {
       if (!desk.gift && desk.collected === undefined) return { status: "needs_review", code: "PAYMENT_DUE", amountDue: rsvp.amount ?? 0 };
       ticket = await confirmHoldAtDesk(operator, event.$id, holderId, desk.gift ? undefined : rsvp.amount);

@@ -47,6 +47,7 @@ function failureFor(code: string | undefined, message: string, details: { amount
     // Not on the guest list: let them in free as a gift (any session), or, on a session taking late sign-ups,
     // register them paid in hand.
     case "RSVP_REQUIRED": return { outcome: "not-on-list", title: "Not on the guest list", detail: message, ...(gift ? { action: gift } : {}) };
+    case "SLOT_NOT_BOOKED": return { outcome: "not-on-list", title: "Not booked for this slot", detail: message };
     case "NOT_REGISTERED": {
       const price = details?.price ?? 0;
       const register: DeskAction = price > 0

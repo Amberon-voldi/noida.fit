@@ -28,6 +28,7 @@ before(async () => {
   });
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input)); assert.equal(url.origin, "https://appwrite.test");
+    if (url.pathname.startsWith("/v1/users/")) return Response.json({ $id: url.pathname.split("/").pop(), status: true });
     const match = /collections\/([^/]+)\/documents(?:\/([^/]+))?$/.exec(url.pathname); assert.ok(match, url.pathname);
     const [, collection, id] = match, method = init?.method ?? "GET", body = init?.body ? JSON.parse(String(init.body)) : {};
     const key = `${collection}/${id ?? body.documentId}`;
@@ -111,4 +112,30 @@ test("only slots on offer open: no odd times, past or far dates; a listed sessio
   assert.equal((await slotOf("16:30")).state, "closed");
   await assert.rejects(turf.openTurfSlot("ground", date, "16:30"), code("SLOT_CLOSED"));
   assert.equal((await slotOf("18:00")).state, "open");
+});
+
+test("a booked slot checks in with a .fit QR; anyone else is refused, and pointed to their own slot", async () => {
+  const staff = { id: "academy", labels: ["admin"] };
+  const make = async (start: string, minutesAway: number) => {
+    const { id } = await turf.openTurfSlot("ground", date, start);
+    const startsAt = new Date(Date.now() + minutesAway * 60_000).toISOString(), endsAt = new Date(Date.now() + (minutesAway + 90) * 60_000).toISOString();
+    Object.assign(rows.get(`events/${id}`)!, { startsAt, endsAt });
+    return id;
+  };
+  const slot = await make("09:00", 30), next = await make("10:30", 80);
+  const member = (userId: string, serial: string) => { rows.set(`fitness_ids/${userId}`, { $id: userId, userId, publicId: `NF-0123456789ABCDE${serial}`, status: "active" }); rows.set(`profiles/${userId}`, { $id: userId, userId, displayName: userId }); };
+  member("anna", "1"); member("ben", "2"); member("cara", "3");
+  const scan = async (eventId: string, userId: string, desk = {}) => tickets.checkInParticipant(staff, eventId, (await tickets.createParticipantCheckInToken(userId)).token, desk);
+  assert.deepEqual((await data.getOrganizerEvents("academy", true)).map(event => event.id), [], "slots nobody booked stay out of the desk's list");
+  for (const [userId, id] of [["anna", slot], ["ben", next]] as const) { await tickets.holdTicket(userId, id, 1_200_00); await tickets.confirmTicketPayment(id, userId, 1_200_00, `payu:${userId}`); }
+  assert.deepEqual((await data.getOrganizerEvents("academy", true)).map(event => event.id).sort(), [slot, next].sort());
+
+  const refused = (message: RegExp) => (error: { code: string; message: string; details?: unknown }) => { assert.equal(error.code, "SLOT_NOT_BOOKED"); assert.match(error.message, message); assert.equal(error.details, undefined, "the desk offers no gift or walk-in"); return true; };
+  await assert.rejects(scan(slot, "ben"), refused(/ben is booked for .*10:30/));
+  await assert.rejects(scan(slot, "cara", { register: true, gift: true }), refused(/cara hasn’t booked this slot/));
+  assert.equal((await scan(slot, "anna")).alreadyCheckedIn, false);
+  assert.equal((await scan(slot, "anna")).alreadyCheckedIn, true);
+  assert.ok(await tickets.getCheckInTime(slot, "anna"));
+  const { event, window } = await tickets.getOperatedEventForBatch(staff, slot);
+  assert.deepEqual(await tickets.offlineCheckIn(staff, event, window, "cara", Date.now(), { register: true, gift: true }, "offline"), { status: "rejected", code: "SLOT_NOT_BOOKED" });
 });

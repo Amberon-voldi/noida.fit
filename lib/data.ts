@@ -183,6 +183,8 @@ const loadOrganizerEvents = cache(async (userId: string, admin: boolean): Promis
   const counts = new Map<string, number>();
   for (const rsvp of rsvps) if (rsvp.status === "confirmed") counts.set(rsvp.eventId, (counts.get(rsvp.eventId) ?? 0) + 1);
   return documents.map(document => ({ ...decodeEvent(document), organizerUserIds: organizerIdsOf(document), attendeesCount: counts.get(document.$id) ?? 0 }))
+    // A turf slot is recorded as soon as someone opens it; it's the venue's to run once it's booked.
+    .filter(event => !event.rental || event.attendeesCount > 0)
     .sort((a, b) => (a.startsAt ?? a.date).localeCompare(b.startsAt ?? b.date));
 });
 

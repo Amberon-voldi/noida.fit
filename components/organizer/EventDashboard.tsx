@@ -208,14 +208,14 @@ export function EventDashboard({ summary, giftLinks, guestPasses, coupons, activ
         <p className="mt-2 text-sm text-text-secondary">{formatDate(event.date)}{lastDay && lastDay > event.date ? ` to ${formatDate(lastDay)}` : ""} · {event.startTime}–{event.endTime} · {event.venueName}, {event.sector} · {pricing.label}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Link href={`/organizer/events/${encodeURIComponent(event.id)}/edit`} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border-strong px-4 text-sm font-semibold text-white hover:bg-surface-hover"><Pencil size={14} aria-hidden="true" />Edit</Link>
-        <Link href={`/organizer/events/new?from=${encodeURIComponent(event.id)}`} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border-strong px-4 text-sm font-semibold text-white hover:bg-surface-hover"><CopyPlus size={14} aria-hidden="true" />Duplicate</Link>
-        {published && <Link href={`/event/${event.slug}`} className="inline-flex min-h-11 items-center gap-1 px-2 text-sm font-semibold text-velocity">Public page <ArrowUpRight size={15} aria-hidden="true" /></Link>}
+        {!event.rental && <><Link href={`/organizer/events/${encodeURIComponent(event.id)}/edit`} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border-strong px-4 text-sm font-semibold text-white hover:bg-surface-hover"><Pencil size={14} aria-hidden="true" />Edit</Link>
+        <Link href={`/organizer/events/new?from=${encodeURIComponent(event.id)}`} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border-strong px-4 text-sm font-semibold text-white hover:bg-surface-hover"><CopyPlus size={14} aria-hidden="true" />Duplicate</Link></>}
+        {published && !event.rental && <Link href={`/event/${event.slug}`} className="inline-flex min-h-11 items-center gap-1 px-2 text-sm font-semibold text-velocity">Public page <ArrowUpRight size={15} aria-hidden="true" /></Link>}
       </div>
     </header>
 
     <div role="tablist" aria-label="Session dashboard" className="organizer-tabs mt-6 flex gap-1 overflow-x-auto border-b border-border-subtle">
-      {tabs.map(({ id, label, Icon }) => <button key={id} id={`tab-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls={`panel-${id}`} onClick={() => choose(id)}
+      {tabs.filter(({ id }) => !event.rental || id === "guests" || id === "checkin").map(({ id, label, Icon }) => <button key={id} id={`tab-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls={`panel-${id}`} onClick={() => choose(id)}
         className={`-mb-px inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-semibold transition-colors sm:px-4 ${tab === id ? "border-velocity text-white" : "border-transparent text-text-secondary hover:text-white"}`}>
         <Icon size={16} className="hidden sm:block" aria-hidden="true" />{label}
         {id === "guests" && <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs">{summary.confirmedRsvps}</span>}

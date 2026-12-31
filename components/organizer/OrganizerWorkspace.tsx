@@ -74,10 +74,10 @@ function SessionCard({ summary, live = false }: { summary: OrganizerEventSummary
         ? <Link href={`/organizer/events/${id}?tab=checkin`} className="button-primary inline-flex min-h-11 items-center gap-2 px-4"><ScanLine size={16} aria-hidden="true" />Open check-in desk</Link>
         : <Link href={`/organizer/events/${id}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-strong px-4 text-sm font-semibold text-white hover:bg-surface-hover">Manage</Link>}
       <Link href={`/organizer/events/${id}?tab=guests`} className={quiet}><UsersRound size={14} aria-hidden="true" />Guests</Link>
-      {upcoming && <Link href={`/organizer/events/${id}?tab=gifts`} className={quiet}><Gift size={14} aria-hidden="true" />Gift links</Link>}
-      <Link href={`/organizer/events/${id}/edit`} className={quiet}><Pencil size={14} aria-hidden="true" />Edit</Link>
-      <Link href={`/organizer/events/new?from=${id}`} className={quiet}><CopyPlus size={14} aria-hidden="true" />Duplicate</Link>
-      {event.status === "published" && <Link href={`/event/${event.slug}`} className={quiet}>Event page <ArrowUpRight size={15} aria-hidden="true" /></Link>}
+      {upcoming && !event.rental && <Link href={`/organizer/events/${id}?tab=gifts`} className={quiet}><Gift size={14} aria-hidden="true" />Gift links</Link>}
+      {!event.rental && <><Link href={`/organizer/events/${id}/edit`} className={quiet}><Pencil size={14} aria-hidden="true" />Edit</Link>
+      <Link href={`/organizer/events/new?from=${id}`} className={quiet}><CopyPlus size={14} aria-hidden="true" />Duplicate</Link></>}
+      {event.status === "published" && !event.rental && <Link href={`/event/${event.slug}`} className={quiet}>Event page <ArrowUpRight size={15} aria-hidden="true" /></Link>}
     </div>
   </article>;
 }
