@@ -31,6 +31,8 @@ export const ENTRY_FEES: EntryFees = { singles: PER_PERSON_FEE, doubles: 2 * PER
 /** Percent off the whole entry fee by how many events one registration enters; five or more get the last. */
 export const MULTI_EVENT_DISCOUNT = [0, 0, 10, 15, 20, 25] as const;
 export type DiscountPercent = (typeof MULTI_EVENT_DISCOUNT)[number];
+/** Early bird: an extra 10% off, after the multi-event discount, until this many registrations are paid. */
+export const EARLY_BIRD = { percent: 10, places: 20 } as const;
 export const discountFor = (events: number): DiscountPercent => MULTI_EVENT_DISCOUNT[Math.min(Math.max(events, 0), MULTI_EVENT_DISCOUNT.length - 1)];
 export type Bbq = "veg" | "non-veg";
 
@@ -218,7 +220,7 @@ export function needsGuardian(lead: Player, entries: RegistrationEntry[]): boole
   return [lead, ...entries.map(entry => entry.partner)].some(player => player && ageOn(player.dob, TOURNAMENT.days[1]) < 18);
 }
 
-export interface Quote { entryFees: number; /** Players paid for, one per event each: BBQ included. */ people: number; discountPercent: DiscountPercent; discount: number; codeDiscount: number; total: number }
+export interface Quote { entryFees: number; /** Players paid for, one per event each: BBQ included. */ people: number; discountPercent: DiscountPercent; discount: number; /** The early-bird saving, 0 when it doesn't apply. */ earlyBird: number; codeDiscount: number; total: number }
 
 /** A discount code's terms: percent off, or whole rupees off. */
 export interface CodeTerms { kind: "percent" | "flat"; value: number }
@@ -227,7 +229,7 @@ export interface CodeTerms { kind: "percent" | "flat"; value: number }
  * Fees include unlimited BBQ. Entering more events takes 10% off for two, up to 25% for five or more, singles and
  * doubles alike; a code then comes off what is left. Null until fees are set, or for a category that doesn't exist.
  */
-export function quote(entries: Pick<RegistrationEntry, "category">[], fees: EntryFees = ENTRY_FEES, code?: CodeTerms | null): Quote | null {
+export function quote(entries: Pick<RegistrationEntry, "category">[], fees: EntryFees = ENTRY_FEES, code?: CodeTerms | null, early = false): Quote | null {
   if (!fees.singles || !fees.doubles) return null;
   let entryFees = 0, people = 0;
   for (const entry of entries) {
@@ -238,10 +240,12 @@ export function quote(entries: Pick<RegistrationEntry, "category">[], fees: Entr
   }
   const discountPercent = discountFor(entries.length);
   const discount = Math.round(entryFees * discountPercent / 100);
-  const net = entryFees - discount;
+  // Whole rupees, on what's left after the multi-event discount.
+  const earlyBird = early ? Math.round((entryFees - discount) * EARLY_BIRD.percent / 10000) * 100 : 0;
+  const net = entryFees - discount - earlyBird;
   // Rounded as event tickets are (discountedPrice in lib/coupons.ts).
   const codeDiscount = !code ? 0 : Math.min(net, code.kind === "percent" ? Math.round(net * code.value / 10000) * 100 : code.value * 100);
-  return { entryFees, people, discountPercent, discount, codeDiscount, total: net - codeDiscount };
+  return { entryFees, people, discountPercent, discount, earlyBird, codeDiscount, total: net - codeDiscount };
 }
 
 export type RegistrationState = "soon" | "open" | "closed";

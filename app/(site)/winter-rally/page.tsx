@@ -8,8 +8,8 @@ import { ResumePayment } from "@/components/tournament/ResumePayment";
 import { formatInr } from "@/lib/pricing";
 import { SITE_CONFIG } from "@/lib/config";
 import { getTournamentSetup, type TournamentSetup } from "@/lib/tournament/event";
-import { isRegistrationReady, myPasses, myRegistrations } from "@/lib/tournament/service";
-import { CATEGORIES, ENTRY_FEES, MULTI_EVENT_DISCOUNT, PER_PERSON_FEE, TOURNAMENT, TOURNAMENT_PATH } from "@/lib/tournament/winter-rally";
+import { earlyBirdLeft, isRegistrationReady, myPasses, myRegistrations } from "@/lib/tournament/service";
+import { CATEGORIES, EARLY_BIRD, ENTRY_FEES, MULTI_EVENT_DISCOUNT, PER_PERSON_FEE, TOURNAMENT, TOURNAMENT_PATH } from "@/lib/tournament/winter-rally";
 import "./winter-rally.css";
 
 const description = "Pickleball at Rally & Roast, Sector 141, Noida, on 9–10 January 2027: open age divisions on Saturday, DUPR-rated doubles on Sunday, and a new junior pair category.";
@@ -33,7 +33,7 @@ const days = [{ day: 1, date: "Saturday 9 January", title: "Open age divisions" 
 
 export default async function WinterRallyPage({ searchParams }: { searchParams: Promise<{ payment?: string | string[] }> }) {
   const [{ payment }, session, setup] = await Promise.all([searchParams, auth(), getTournamentSetup().catch(() => CLOSED)]);
-  const [ready, mine] = await Promise.all([isRegistrationReady(setup), session ? myRegistrations(session.user.id) : []]);
+  const [ready, mine, early] = await Promise.all([isRegistrationReady(setup), session ? myRegistrations(session.user.id) : [], earlyBirdLeft().catch(() => 0)]);
   const seated = setup.hasEvent && mine.some(item => item.status === "paid");
   const passes = session && seated ? await myPasses(session.user.id, SITE_CONFIG.url) : [];
   const notice = typeof payment === "string" && Object.hasOwn(NOTICES, payment) ? NOTICES[payment] : null;
@@ -71,7 +71,7 @@ export default async function WinterRallyPage({ searchParams }: { searchParams: 
             <dl>{[...new Set(list.map(category => category.group))].map(group => {
               // The age divisions share one rule, said once; Sunday's categories each have their own.
               const items = list.filter(category => category.group === group);
-              return day === 1 ? <div key={group}><dt>{group}<span>{items.some(category => category.minAge) ? `Singles: ${items[0].minAge}+. Doubles: the pair’s ages add up to ${items.find(category => category.minCombinedAge)?.minCombinedAge ?? items[0].minAge}+` : `The pair’s ages add up to ${items[0].minCombinedAge}+`}</span></dt>
+              return day === 1 ? <div key={group}><dt>{group}</dt>
                 <dd className="wr-names">{items.map(category => <span key={category.id}>{category.name}</span>)}</dd></div>
                 : <div key={group}><dt>{group}</dt>{items.map(category => <dd key={category.id}><strong>{category.name}</strong><span>{category.rule}</span></dd>)}</div>;
             })}</dl></div>;
@@ -86,6 +86,7 @@ export default async function WinterRallyPage({ searchParams }: { searchParams: 
         <div><h2>Good to know</h2><ul>
           <li>{formatInr(PER_PERSON_FEE)} a person for each event, with unlimited BBQ, veg or non-veg, included. In doubles, whoever registers pays for both players.</li>
           <li>Enter more events, pay less: {MULTI_EVENT_DISCOUNT.slice(2).map((percent, index) => `${index + 2} events ${percent}% off`).join(", ")}{MULTI_EVENT_DISCOUNT.length - 1 === 5 ? " or more" : ""}. Singles and doubles both count.</li>
+          <li>Early bird: an extra {EARLY_BIRD.percent}% off for the first {EARLY_BIRD.places} registrations.</li>
           <li>Rally & Roast checks DUPR ratings before play.</li>
           <li>Every player brings their original photo ID.</li>
           <li><strong>No refunds for backing out on the day:</strong> if you or your partner pull out on the day of the tournament, the registration fee isn’t refunded.</li>
@@ -93,11 +94,12 @@ export default async function WinterRallyPage({ searchParams }: { searchParams: 
       </section>
 
       <section id="register" aria-labelledby="register-title"><h2 id="register-title">Register</h2>
+        {ready && early > 0 && <p className="wr-early"><strong>Early bird: extra {EARLY_BIRD.percent}% off</strong> for the first {EARLY_BIRD.places} registrations. {early} {early === 1 ? "place" : "places"} left.</p>}
         {!ready ? <div className="wr-panel"><p>{closed ? "Online registration has closed. Call Rally & Roast to ask about late entries." : "Online registration opens soon. Until then, send your nomination to Rally & Roast."}</p>
           <p className="wr-phones">{TOURNAMENT.phones.map(phone => <a key={phone} href={`tel:+91${phone}`}>{phone.replace(/^(\d{5})/, "$1 ")}</a>)}</p></div>
           : !session ? <div className="wr-panel"><p>Sign in first, so your registration and payment stay on your account.</p>
             <p className="wr-actions"><Link className="wr-button" href={`/login?callbackUrl=${TOURNAMENT_PATH}`}>Sign in</Link><Link className="wr-link" href={`/signup?callbackUrl=${TOURNAMENT_PATH}`}>Create an account</Link></p></div>
-          : <RegistrationForm name={session.user.name} fees={setup.fees} codes={setup.hasEvent} />}
+          : <RegistrationForm name={session.user.name} fees={setup.fees} codes={setup.hasEvent} earlyBird={early > 0} />}
       </section>
     </div>
   </div>;

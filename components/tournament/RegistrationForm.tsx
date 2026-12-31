@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Camera, Check, Plus } from "lucide-react";
 import { formatInr } from "@/lib/pricing";
-import { ageOn, CATEGORIES, categoryById, discountFor, entryProblem, leadProblem, leadSoFar, needsGuardian, partnersOf, PER_PERSON_FEE, playerKey, playerSchema, quote, TOURNAMENT, TOURNAMENT_PATH, type Bbq, type Category, type CodeTerms, type EntryFees, type Gender, type Player, type RegistrationEntry, type RegistrationInput } from "@/lib/tournament/winter-rally";
+import { ageOn, CATEGORIES, categoryById, discountFor, EARLY_BIRD, entryProblem, leadProblem, leadSoFar, needsGuardian, partnersOf, PER_PERSON_FEE, playerKey, playerSchema, quote, TOURNAMENT, TOURNAMENT_PATH, type Bbq, type Category, type CodeTerms, type EntryFees, type Gender, type Player, type RegistrationEntry, type RegistrationInput } from "@/lib/tournament/winter-rally";
 import { openGateway, send } from "./gateway";
 import { IdCheck, scanId, type IdReading, type IdScan } from "./IdCheck";
 
@@ -98,12 +98,12 @@ function EventPicker({ lead, chosen, onToggle, onGender }: { lead: PlayerDraft; 
     <div key={day} className="wr-groups">
       {groups.map(group => {
         const list = shown.filter(category => category.group === group);
-        return <div key={group} className="wr-group"><h3>{group}{list[0].minCombinedAge ? <small> · your ages add up to {list[0].minCombinedAge}+</small> : null}</h3><div className="wr-chips" data-rules={day === 2 || undefined}>{list.map(category => {
+        return <div key={group} className="wr-group"><h3>{group}</h3><div className="wr-chips" data-rules={day === 2 || undefined}>{list.map(category => {
           const on = chosen.has(category.id), problem = leadProblem(category, known);
           return <label key={category.id} className="wr-chip" data-off={problem && !on ? "" : undefined}>
             <input type="checkbox" checked={on} disabled={Boolean(problem) && !on} onChange={event => onToggle(category.id, event.target.checked)} />
             <span className="wr-tick" aria-hidden="true">{on && <Check size={16} strokeWidth={3.5} />}</span>
-            <span>{category.name}{(day === 2 || problem || (category.minCombinedAge && !list[0].minCombinedAge)) && <small>{problem && category.minAge && known.dob && problem.endsWith("or older only") ? `${problem}; you’re ${ageOn(known.dob, TOURNAMENT.days[category.day])}` : problem ?? category.rule}</small>}</span>
+            <span>{category.name}{(day === 2 || problem) && <small>{problem && category.minAge && known.dob && problem.endsWith("or older only") ? `${problem}; you’re ${ageOn(known.dob, TOURNAMENT.days[category.day])}` : problem ?? category.rule}</small>}</span>
           </label>;
         })}</div></div>;
       })}
@@ -114,7 +114,7 @@ function EventPicker({ lead, chosen, onToggle, onGender }: { lead: PlayerDraft; 
   </div>;
 }
 
-export function RegistrationForm({ name, fees, codes }: { name: string; fees: EntryFees; /** The event takes discount codes. */ codes: boolean }) {
+export function RegistrationForm({ name, fees, codes, earlyBird = false }: { name: string; fees: EntryFees; /** The event takes discount codes. */ codes: boolean; /** Early-bird places are left: the server checks again at payment. */ earlyBird?: boolean }) {
   const router = useRouter();
   const top = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(0);
@@ -176,7 +176,7 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
     const draft = partnerOf(category), partner = draft && toPlayer(draft);
     return { category: category.id, ...(partner ? { partner } : {}) };
   });
-  const price = quote(built, fees, coupon);
+  const price = quote(built, fees, coupon, earlyBird);
   const guarded = leadPlayer ? needsGuardian(leadPlayer, built) : false;
   const rated = chosen.some(category => category.rating);
   const steps = STEPS.filter(item => item !== "Partners" || doubles.length > 0);
@@ -289,7 +289,7 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
     </div>}
 
     {current === "Events" && <div className="wr-step">
-      <header className="wr-step-head"><h3 className="wr-step-title">Pick events</h3><p>{formatInr(PER_PERSON_FEE)} each, BBQ included. Up to 25% off.</p></header>
+      <header className="wr-step-head"><h3 className="wr-step-title">Pick events</h3><p>{formatInr(PER_PERSON_FEE)} each, BBQ included. Up to 25% off{earlyBird ? `, plus ${EARLY_BIRD.percent}% early bird` : ""}.</p></header>
       <EventPicker lead={lead} chosen={new Set(chosenIds)} onToggle={toggle} onGender={gender => {
         setLead(value => ({ ...value, gender })); setError(null);
         // Events for the other gender come off; the list below now hides them.
@@ -347,6 +347,7 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
       {price && <div className="wr-total" aria-live="polite">
         <div><span>{price.people} × {formatInr(PER_PERSON_FEE)}, BBQ included</span><span>{formatInr(price.entryFees)}</span></div>
         {price.discount > 0 && <div><span>{price.discountPercent}% off for {built.length} events</span><span>−{formatInr(price.discount)}</span></div>}
+        {price.earlyBird > 0 && <div><span>Early bird, extra {EARLY_BIRD.percent}% off</span><span>−{formatInr(price.earlyBird)}</span></div>}
         {coupon && price.codeDiscount > 0 && <div><span>Code {coupon.code}</span><span>−{formatInr(price.codeDiscount)}</span></div>}
         <div className="wr-sum"><span>Total</span><span>{formatInr(price.total)}</span></div>
       </div>}
@@ -359,7 +360,7 @@ export function RegistrationForm({ name, fees, codes }: { name: string; fees: En
       {nudge && current === "Events" && !error && <p className="wr-nudge">{nudge}</p>}
       <div className="wr-bar-row">
         {step > 0 ? <button type="button" className="wr-back" onClick={() => go(step - 1)} aria-label="Back"><ArrowLeft size={20} aria-hidden="true" /></button> : null}
-        <p className="wr-bar-total">{price && chosen.length ? <><strong>{formatInr(price.total)}</strong><span>{chosen.length} {chosen.length === 1 ? "event" : "events"}{price.discountPercent ? `, ${price.discountPercent}% off` : ""}</span></> : <span>Step {step + 1} of {steps.length}</span>}</p>
+        <p className="wr-bar-total">{price && chosen.length ? <><strong>{formatInr(price.total)}</strong><span>{chosen.length} {chosen.length === 1 ? "event" : "events"}{price.discountPercent ? `, ${price.discountPercent}% off` : ""}{price.earlyBird ? ", early bird" : ""}</span></> : <span>Step {step + 1} of {steps.length}</span>}</p>
         <button className="wr-button" disabled={pending}>{pending ? "Saving…" : current === "Pay" ? price?.total === 0 ? "Register" : `Pay ${price ? formatInr(price.total) : ""}` : "Next"}</button>
       </div>
     </div>

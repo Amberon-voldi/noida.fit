@@ -65,7 +65,7 @@ const input = (change: Partial<RegistrationInput> = {}): RegistrationInput => ({
 const code = (expected: string) => (error: unknown) => (error as { code?: string }).code === expected;
 const paid = (result: Awaited<ReturnType<typeof service.startRegistration>>) => { assert.ok("fields" in result, "goes to PayU"); return result; };
 const photos = (lead: unknown = JPEG) => ({ lead, partners: Array(6).fill(JPEG) });
-const start = async (value = input(), photo: unknown = JPEG) => paid(await service.startRegistration(member, value, photos(photo), "https://noida.fit", fees));
+const start = async (value = input(), photo: unknown = JPEG) => paid(await service.startRegistration(member, value, photos(photo), "https://noida.fit", fees, false));
 const onlyRow = () => [...rows].find(([key]) => key.startsWith("entries/"))![1];
 
 test("25 categories: Saturday has singles for both, men’s, women’s and Mixed Doubles, no Gender Neutral; 40+ is singles and Mixed", () => {
@@ -129,6 +129,9 @@ test("₹1,200 a person per event, BBQ included; 0/10/15/20/25% for 1 to 5 event
   assert.equal(quote([{ category: "50-ms" }])!.total, 1_200_00, "one singles event: ₹1,200");
   assert.equal(quote([{ category: "50-md" }])!.total, 2_400_00, "one doubles event: ₹1,200 + ₹1,200");
   assert.equal(quote([{ category: "50-ms" }, { category: "50-md" }])!.total, 3_240_00, "₹3,600 less 10%");
+  // Early bird: a further 10% on what's left, in whole rupees.
+  assert.equal(quote([{ category: "50-ms" }], ENTRY_FEES, null, true)!.total, 1_080_00);
+  assert.equal(quote([{ category: "50-ms" }, { category: "50-md" }], ENTRY_FEES, null, true)!.total, 2_916_00, "₹3,240 less 10%");
   assert.equal(quote(["50-ms", "55-ms", "60-ms", "40-xd", "50-md", "55-md"].map(category => ({ category })))!.discountPercent, 25, "six or more stay at 25%");
   assert.equal(quote([{ category: "nope" }]), null);
   assert.equal(quote([{ category: "50-ms" }], { singles: null, doubles: null }), null);
@@ -250,10 +253,10 @@ test("every partner sends an ID photo, once however many events they play, and a
   const kim = partner({ name: "Kim L", phone: "9876543212", dob: "1960-03-03" });
   const two = input({ entries: [{ category: "50-wd", partner: partner() }, { category: "open-b", partner: partner() }, { category: "100-xd", partner: kim }], amount: 7_200_00 * 85 / 100,
     partnerIdReads: [{ dob: "1970-05-01", year: 1970 }, null] });
-  await assert.rejects(service.startRegistration(member, two, { lead: JPEG, partners: [JPEG] }, "https://noida.fit", fees), (error: { code: string; message: string }) => error.code === "ID_REQUIRED" && /Kim L’s ID/.test(error.message));
+  await assert.rejects(service.startRegistration(member, two, { lead: JPEG, partners: [JPEG] }, "https://noida.fit", fees, false), (error: { code: string; message: string }) => error.code === "ID_REQUIRED" && /Kim L’s ID/.test(error.message));
   assert.equal(rows.size + objects.size, 0, "nothing saved without every photo");
   const png = new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])]);
-  const { fields } = paid(await service.startRegistration(member, two, { lead: JPEG, partners: [JPEG, png] }, "https://noida.fit", fees));
+  const { fields } = paid(await service.startRegistration(member, two, { lead: JPEG, partners: [JPEG, png] }, "https://noida.fit", fees, false));
   assert.equal(objects.size, 3, "Meera once, Kim once");
   assert.equal((await service.readRegistrationId(fields.udf1, 1))?.type, "image/png");
   assert.equal(await service.readRegistrationId(fields.udf1, 2), null);
@@ -284,7 +287,7 @@ async function addEvent(codes: { code: string; kind: "percent" | "flat"; value: 
   rows.set(EVENT, { ...columns, organizerUserId: "venue", $id: "winter-rally-2", $updatedAt: "v1", payload: JSON.stringify(record) });
   for (const [collection, slug] of [["communities", "rr"], ["places", "rally-roast-sector-141"], ["activities", "pb"]]) rows.set(`${collection}/${slug}`, { $id: slug, slug, status: "published", payload: "{}" });
 }
-const register = (value: RegistrationInput, who = member) => service.startRegistration(who, value, photos(), "https://noida.fit");
+const register = (value: RegistrationInput, who = member) => service.startRegistration(who, value, photos(), "https://noida.fit", undefined, false);
 async function pay(form: Awaited<ReturnType<typeof register>>, who = member.id, mihpayid = "9") {
   const { txnid, udf1, amount } = paid(form).fields;
   transactions.set(txnid, { status: "success", mihpayid, amt: amount, udf1, udf2: who, udf5: "v2" });
@@ -419,4 +422,17 @@ test("the event an admin creates is valid, spans both days and carries the shipp
   const setup = await getTournamentSetup();
   assert.deepEqual([setup.fees, setup.state, setup.hasEvent], [ENTRY_FEES, registrationState(), true]);
   await assert.rejects(createTournamentEvent({ id: "admin" }, value), code("EVENT_EXISTS"));
+});
+
+test("the early bird runs for the first 20 paid registrations, counted by the server", async () => {
+  const early = quote([{ category: "50-wd" }], ENTRY_FEES, null, true)!.total;
+  assert.equal(early, 2_160_00);
+  // No paid registrations yet: the early price is the price, and the full one is refused.
+  await assert.rejects(service.startRegistration(member, input(), photos(), "https://noida.fit", fees), code("PRICE_CHANGED"));
+  paid(await service.startRegistration(member, input({ amount: early }), photos(), "https://noida.fit", fees));
+  assert.equal(await service.earlyBirdLeft(), 20, "an unpaid try takes no place");
+  for (let index = 0; index < 20; index++) rows.set(`${process.env.NEXT_PUBLIC_APPWRITE_TOURNAMENT_COLLECTION_ID || "tournament_entries"}/paid${index}`, { $id: `paid${index}`, tournament: "winter-rally-2", status: "paid" });
+  assert.equal(await service.earlyBirdLeft(), 0);
+  await assert.rejects(service.startRegistration(member, input({ amount: early }), photos(), "https://noida.fit", fees), code("PRICE_CHANGED"));
+  paid(await service.startRegistration(member, input(), photos(), "https://noida.fit", fees));
 });

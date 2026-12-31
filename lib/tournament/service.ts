@@ -24,7 +24,7 @@ import { holderBySeat, removeFreeCodeTicket, releaseTournamentSeat, rsvpDocument
 import { FREE_COUPON_REF, ticketRefTags } from "@/lib/ticket-tiers";
 import type { OrganizerRegistration } from "@/types/organizer";
 import { getTournamentSetup, partnerHolder, passHolder, samePlayer, seatsFor, syncTournamentSeats, type SeatedRegistration, type TournamentSetup } from "./event";
-import { bbqProblem, categoryById, partnersOf, ENTRY_FEES, entryProblem, needsGuardian, needsRatingCheck, quote, TOURNAMENT, TOURNAMENT_ID, type CodeTerms, type EntryFees, type MyRegistration, type Player, type RegistrationInput } from "./winter-rally";
+import { bbqProblem, categoryById, partnersOf, EARLY_BIRD, ENTRY_FEES, entryProblem, needsGuardian, needsRatingCheck, quote, TOURNAMENT, TOURNAMENT_ID, type CodeTerms, type EntryFees, type MyRegistration, type Player, type RegistrationInput } from "./winter-rally";
 
 /** Amplify refuses request bodies over about 4.5 MB; the page shrinks photos well below this. */
 export const ID_PHOTO_MAX_BYTES = 4 * 1024 * 1024;
@@ -68,7 +68,7 @@ function normalizePlayer(player: Player): Player {
 }
 
 /** Rechecks every rule on the server and normalizes phone numbers. */
-export function checkRegistration(input: RegistrationInput, fees: EntryFees = ENTRY_FEES, coupon?: CodeTerms | null): Details & { amount: number } {
+export function checkRegistration(input: RegistrationInput, fees: EntryFees = ENTRY_FEES, coupon?: CodeTerms | null, early = false): Details & { amount: number } {
   const lead = normalizePlayer(input.lead);
   const seen = new Set<string>();
   const entries = input.entries.map(entry => {
@@ -91,7 +91,7 @@ export function checkRegistration(input: RegistrationInput, fees: EntryFees = EN
     if (!input.guardian || !phone) throw new HttpError(400, "GUARDIAN_REQUIRED", "A parent or guardian’s name and mobile number are needed for players under 18");
     guardian = { name: input.guardian.name, phone };
   }
-  const price = quote(entries, fees, coupon);
+  const price = quote(entries, fees, coupon, early);
   if (!price) throw NOT_READY();
   if (price.total !== input.amount) throw new HttpError(409, "PRICE_CHANGED", `The total is ${formatInr(price.total)}. Reload the page and check it before paying.`);
   return { lead, entries, ...(guardian ? { guardian } : {}), ...(input.idRead ? { idRead: input.idRead } : {}), ...(input.partnerIdReads ? { partnerIdReads: input.partnerIdReads.slice(0, partnersOf(entries).length) } : {}), amount: price.total };
@@ -118,6 +118,12 @@ function assertOpen({ state }: TournamentSetup): void {
 /** Registrations that count towards a code's limit, in the shape event tickets have: paid ones, and unpaid ones for as long as a seat hold lasts. */
 type CodeUse = { status: string; paymentRef?: string; userId: string; createdAt: string };
 const liveUse = (row: { status: string; createdAt?: string }) => row.status === "confirmed" || (row.status === "pending" && ticketHoldEndsAt(String(row.createdAt)) > Date.now());
+/** Early-bird places left: the offer runs until EARLY_BIRD.places registrations are paid. */
+export async function earlyBirdLeft(): Promise<number> {
+  const rows = await withTable(id => listAppwriteDocuments<Row>(id, [Query.equal("tournament", TOURNAMENT_ID)]));
+  return Math.max(0, EARLY_BIRD.places - rows.filter(row => row.status === "paid").length);
+}
+
 export async function registrationCodeUses(): Promise<CodeUse[]> {
   const rows = await withTable(id => listAppwriteDocuments<Row>(id, [Query.equal("tournament", TOURNAMENT_ID)]));
   return rows.map(row => ({ status: row.status === "paid" ? "confirmed" : row.status, paymentRef: row.paymentRef || undefined, userId: row.userId, createdAt: row.createdAt }));
@@ -164,12 +170,14 @@ async function step<T>(name: keyof typeof STEP_FAILED, run: () => Promise<T>): P
   }
 }
 
-export async function startRegistration(user: Member, input: RegistrationInput, photos: IdPhotos, origin: string, given?: EntryFees): Promise<PayuCheckoutForm | FreeRegistration> {
+export async function startRegistration(user: Member, input: RegistrationInput, photos: IdPhotos, origin: string, given?: EntryFees, early?: boolean): Promise<PayuCheckoutForm | FreeRegistration> {
   const setup = await step("setup", getTournamentSetup);
   assertOpen(setup);
   if (!isS3Media()) throw NOT_READY();
   const coupon = input.coupon ? await step("setup", () => findCode(user.id, input.coupon!, setup)) : null;
-  const { amount, ...checked } = checkRegistration(input, given ?? setup.fees, coupon);
+  // Counted now: someone who started while places were left but pays after they've gone still has the early price.
+  const earlyBird = early ?? await step("setup", earlyBirdLeft) > 0;
+  const { amount, ...checked } = checkRegistration(input, given ?? setup.fees, coupon, earlyBird);
   const free = amount === 0;
   if (!free) { assertPayuConfigured(); assertPayableEmail(user.email); }
   const photo = await readIdPhoto(photos.lead);
