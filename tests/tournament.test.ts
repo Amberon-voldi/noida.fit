@@ -428,9 +428,16 @@ test("the event an admin creates is valid, spans both days and carries the shipp
   await addEvent(); rows.delete(EVENT);
   const { createTournamentEvent, getTournamentSetup, tournamentEventRecord } = await import("../lib/tournament/event");
   const { saveScopedEvent } = await import("../lib/admin/content");
-  const value = { communitySlug: "rr", startTime: "07:00", endTime: "20:30" };
-  await saveScopedEvent(tournamentEventRecord("admin", { slug: "rr", name: "Rally Club", category: "sports", activityId: "pb" }, { slug: "rally-roast-sector-141", name: "Rally & Roast", sector: "Sector 141" }, value));
+  const value = { startTime: "07:00", endTime: "20:30" };
+  await saveScopedEvent(tournamentEventRecord("admin", "pb", { slug: "rally-roast-sector-141", name: "Rally & Roast", sector: "Sector 141" }, value));
   assert.equal(rows.get(EVENT)!.endsAt, "2027-01-10T15:00:00.000Z");
+  // The venue hosts it, with no club; a club that has the slug but isn't published can't.
+  assert.equal(rows.get(EVENT)!.communitySlug, "rally-roast-sector-141");
+  rows.set("communities/taken", { $id: "taken", slug: "rally-roast-sector-141", status: "draft", payload: "{}" });
+  rows.delete(EVENT);
+  await assert.rejects(saveScopedEvent(tournamentEventRecord("admin", "pb", { slug: "rally-roast-sector-141", name: "Rally & Roast", sector: "Sector 141" }, value)), code("INVALID_REFERENCE"));
+  rows.delete("communities/taken");
+  await saveScopedEvent(tournamentEventRecord("admin", "pb", { slug: "rally-roast-sector-141", name: "Rally & Roast", sector: "Sector 141" }, value));
   const setup = await getTournamentSetup();
   assert.deepEqual([setup.fees, setup.state, setup.hasEvent], [ENTRY_FEES, registrationState(), true]);
   await assert.rejects(createTournamentEvent({ id: "admin" }, value), code("EVENT_EXISTS"));

@@ -43,5 +43,5 @@ export default async function EditEventPage({ params }: Props) {
     whatToBring: Array.isArray(record.whatToBring) ? record.whatToBring.map(String) : [],
   };
   return <EventEditor mode="edit" eventId={eventId} expectedUpdatedAt={stored.updatedAt} clubs={[]} venues={venueList} initial={initial} payOnline={isPayuConfigured() && record.demo !== true}
-    clubName={String(record.communityName)} clubInReview={!publishedClub && record.status !== "published"} confirmedRsvps={rsvps.filter(rsvp => rsvp.status === "confirmed").length} />;
+    clubName={String(record.communityName)} clubInReview={!publishedClub && record.communitySlug !== record.venueSlug && record.status !== "published"} confirmedRsvps={rsvps.filter(rsvp => rsvp.status === "confirmed").length} />;
 }

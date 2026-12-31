@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { getCommunityBySlug, getDirectory } from "@/lib/data";
+import { notFound, redirect } from "next/navigation";
+import { getCommunityBySlug, getDirectory, getPlaceBySlug } from "@/lib/data";
 import { EventCard } from "@/components/cards/EventCard";
 import { FollowButton } from "@/components/participation/FollowButton";
 import { PageBeacon } from "@/components/analytics/PageBeacon";
@@ -24,15 +24,21 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
 
 type Props = { params: Promise<{ slug: string }> };
 
+/** The club; a venue that hosts its own events is linked the same way, and has its own page. */
+async function clubOr404(slug: string) {
+  const community = await getCommunityBySlug(slug);
+  if (community) return community;
+  if (await getPlaceBySlug(slug)) redirect(`/place/${encodeURIComponent(slug)}`);
+  notFound();
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const community = await getCommunityBySlug((await params).slug);
-  if (!community) notFound();
+  const community = await clubOr404((await params).slug);
   return listingMetadata({ title: `${community.name} — ${community.baseLocation}`, description: `${community.tagline} ${CATEGORY_LABELS[community.category]} schedules and local gatherings in ${community.baseLocation}.`, path: `/community/${community.slug}`, image: community.bannerUrl, demo: community.demo });
 }
 
 export default async function CommunityPage({ params }: Props) {
-  const community = await getCommunityBySlug((await params).slug);
-  if (!community) notFound();
+  const community = await clubOr404((await params).slug);
   const directory = await getDirectory();
   const events = directory.events.filter((event) => event.communitySlug === community.slug && eventIsUpcoming(event)).sort((a, b) => eventTimestamp(a) - eventTimestamp(b));
   const place = directory.places.find((item) => item.slug === community.primaryVenueSlug);

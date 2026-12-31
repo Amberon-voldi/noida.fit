@@ -8,14 +8,13 @@ import { appwriteCollections as collections } from "@/lib/appwrite/config";
 import { createAppwriteDocument, listAppwriteDocuments, Query } from "@/lib/appwrite/database";
 import { indiaDateTime } from "@/lib/calendar";
 import { storedCouponsOf, type StoredCoupon } from "@/lib/coupons";
-import { getActivities, getCommunities, getPlaces } from "@/lib/data";
+import { getActivities, getPlaces } from "@/lib/data";
 import { HttpError } from "@/lib/http";
 import { paidPrice } from "@/lib/pricing";
 import { buddyLink } from "@/lib/services/friends";
 import { guestHolderId, isGuestPassesConfigured, withGuestTable, type GuestRow } from "@/lib/services/gifts";
 import { friendRef, isGuestHolder, putTournamentSeat } from "@/lib/services/participation";
 import { tiersOf } from "@/lib/ticket-tiers";
-import type { Community } from "@/types/community";
 import type { Place } from "@/types/place";
 import { ENTRY_FEES, PER_PERSON_FEE, registrationState, TOURNAMENT, TOURNAMENT_ID, type EntryFees, type Player, type RegistrationEntry, type RegistrationState } from "./winter-rally";
 
@@ -43,32 +42,33 @@ export async function getTournamentSetup(now = Date.now()): Promise<TournamentSe
 }
 
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
-export const createEventSchema = z.object({ communitySlug: z.string().trim().min(1).max(120), startTime: clock, endTime: clock }).strict();
+export const createEventSchema = z.object({ startTime: clock, endTime: clock }).strict();
 /** "19:30" as "07:30 PM". */
 function clockLabel(value: string): string {
   const hour = Number(value.slice(0, 2));
   return `${String(hour % 12 || 12).padStart(2, "0")}${value.slice(2)} ${hour < 12 ? "AM" : "PM"}`;
 }
 
-/** Creates the event, published, under a club. Callers check that the user is an admin. */
+/** Creates the event, published, hosted by the venue itself (no club). Callers check that the user is an admin. */
 export async function createTournamentEvent(user: Pick<AuthUser, "id">, input: z.infer<typeof createEventSchema>): Promise<void> {
   if (await getEventRecord(TOURNAMENT_ID)) throw new HttpError(409, "EVENT_EXISTS", "The Winter Rally event already exists");
-  const [communities, activities, places] = await Promise.all([getCommunities(), getActivities(), getPlaces()]);
-  const club = communities.find(item => item.slug === input.communitySlug);
+  const [activities, places] = await Promise.all([getActivities(), getPlaces()]);
   const place = places.find(item => `/place/${item.slug}` === TOURNAMENT.placePath);
-  const activityId = club?.activityId ?? activities.find(item => item.slug === club?.category)?.id;
-  if (!club || !activityId) throw new HttpError(400, "INVALID_EVENT", "Pick a published club that has an activity");
+  const activityId = activities.find(item => item.slug === "pickleball")?.id;
+  if (!activityId) throw new HttpError(409, "INVALID_EVENT", "Pickleball isn’t published as an activity");
   if (!place) throw new HttpError(409, "INVALID_EVENT", "Rally & Roast isn’t published as a place");
-  await saveScopedEvent(tournamentEventRecord(user.id, { ...club, activityId }, place, input));
+  await saveScopedEvent(tournamentEventRecord(user.id, activityId, place, input));
 }
 
-export function tournamentEventRecord(organizerId: string, club: Pick<Community, "slug" | "name" | "category" | "crestUrl"> & { activityId: string }, place: Pick<Place, "slug" | "name" | "sector">, input: Pick<z.infer<typeof createEventSchema>, "startTime" | "endTime">) {
+export function tournamentEventRecord(organizerId: string, activityId: string, place: Pick<Place, "slug" | "name" | "sector" | "logoUrl">, input: Pick<z.infer<typeof createEventSchema>, "startTime" | "endTime">) {
   const startTime = clockLabel(input.startTime), endTime = clockLabel(input.endTime);
   const perPerson = PER_PERSON_FEE / 100;
   return {
     id: TOURNAMENT_ID, slug: TOURNAMENT_ID, title: TOURNAMENT.name, demo: false, featured: false, attendeesCount: 0, status: "published",
     description: "Two days of pickleball at Rally & Roast, Sector 141, Noida. Saturday 9 January is the open age divisions; Sunday 10 January is Gender Neutral Doubles by DUPR rating and the new Boys/Girls pair category. Pick your categories and register on the tournament page.",
-    category: club.category, activityId: club.activityId, communitySlug: club.slug, communityName: club.name, ...(club.crestUrl ? { communityCrestUrl: club.crestUrl } : {}),
+    category: "sports", activityId,
+    // The venue is the host: its own slug, which no club has.
+    communitySlug: place.slug, communityName: place.name, ...(place.logoUrl ? { communityCrestUrl: place.logoUrl } : {}),
     venueSlug: place.slug, venueName: place.name, sector: place.sector,
     date: TOURNAMENT.days[1], startTime, endTime,
     startsAt: indiaDateTime(TOURNAMENT.days[1], startTime).toISOString(), endsAt: indiaDateTime(TOURNAMENT.days[2], endTime).toISOString(),

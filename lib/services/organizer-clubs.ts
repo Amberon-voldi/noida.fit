@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "@/lib/zod";
 import { ID } from "node-appwrite";
 import { communitySlugTaken, createScopedCommunity } from "@/lib/admin/content";
-import { getActivities, getClubsInReview } from "@/lib/data";
+import { getActivities, getClubsInReview, getPlaces } from "@/lib/data";
 import { HttpError } from "@/lib/http";
 import type { AuthUser } from "@/lib/auth";
 
@@ -55,7 +55,8 @@ export async function registerClub(user: Actor, value: unknown): Promise<{ id: s
   const activity = activities.find(item => item.slug === input.category);
   if (!activity) throw new HttpError(400, "INVALID_CLUB", "That activity isn’t available yet. Pick another one.");
   let slug = slugify(input.name);
-  if (await communitySlugTaken(slug)) slug = `${slug}-${randomBytes(2).toString("hex")}`;
+  // Nor a place's slug: a venue hosting its own event uses that as its host, and a club with it would run the event.
+  if (await communitySlugTaken(slug) || (await getPlaces()).some(place => place.slug === slug)) slug = `${slug}-${randomBytes(2).toString("hex")}`;
   const socialLinks = Object.fromEntries((["instagram", "whatsapp", "website"] as const).filter(key => input[key]).map(key => [key, input[key]]));
   try {
     const saved = await createScopedCommunity({

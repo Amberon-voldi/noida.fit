@@ -98,7 +98,9 @@ async function validateReferences(kind: ContentKind, record: ContentRecord, prev
       const [activity, community, place] = await Promise.all([
         getRow("activities", event.activityId), findBySlug("communities", event.communitySlug), findBySlug("places", event.venueSlug),
       ]);
-      if (![activity, community, place].every(published)) throw new HttpError(400, "INVALID_REFERENCE", "Published events need published activity, community and place references");
+      // A venue can host its own event: the host's slug is then the venue's, and no club has it.
+      const hosted = published(community) || (!community && event.communitySlug === event.venueSlug);
+      if (!hosted || ![activity, place].every(published)) throw new HttpError(400, "INVALID_REFERENCE", "Published events need published activity, community and place references");
     }
   }
   if (kind === "events" || kind === "communities") {

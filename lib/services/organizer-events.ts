@@ -215,7 +215,8 @@ async function update(user: Actor, eventId: string, value: unknown, expectedUpda
   const input = organizerEventInputSchema.parse(value);
   if (typeof expectedUpdatedAt !== "string") throw new HttpError(409, "STALE_CONTENT", "Reload the event before saving");
   const stored = await getManagedEventRecord(user, eventId);
-  if (input.status === "published" && stored.record.status !== "published" && !(await getCommunities()).some(community => community.slug === stored.record.communitySlug)) {
+  // A venue hosting its own event has no club to review; saving still checks its host.
+  if (input.status === "published" && stored.record.status !== "published" && stored.record.communitySlug !== stored.record.venueSlug && !(await getCommunities()).some(community => community.slug === stored.record.communitySlug)) {
     throw new HttpError(409, "CLUB_IN_REVIEW", IN_REVIEW_MESSAGE);
   }
   const place = input.venueSlug === stored.record.venueSlug

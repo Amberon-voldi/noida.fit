@@ -335,6 +335,11 @@ test("anyone signed in can register a club: a private draft they organize", asyn
   assert.equal((await service.organizerClubs(organizer)).some(club => club.slug === created.slug), false);
 });
 
+test("a club can't take a venue's slug, which would let it run events the venue hosts", async () => {
+  const created = await clubs.registerClub(stranger, clubForm({ name: "Stadium" }));
+  assert.match(created.slug, /^stadium-[0-9a-f]{4}$/);
+});
+
 test("club registration rejects team-owned fields, bad links and unknown activities, and caps clubs in review", async () => {
   await assert.rejects(clubs.registerClub(stranger, clubForm({ verified: true })), { code: "INVALID_CLUB" });
   await assert.rejects(clubs.registerClub(stranger, clubForm({ instagram: "http://instagram.com/x" })), { code: "INVALID_CLUB" });
