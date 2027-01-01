@@ -1,15 +1,16 @@
 /* The receipt entrance (ReceiptIntro.tsx, moved by lib/receipt-intro.ts). Hidden unless data-play is set.
    Everything is placed in the flyer's own 1080 × 1350 units (--u), so the paper lands exactly on the flyer. */
 .receipt-intro {
-  --pw: min(104vw, 73.6vh); --u: calc(var(--pw) / 1080);
-  display: none; position: fixed; inset: 0; z-index: 2000; overflow: hidden; isolation: isolate; contain: strict;
+  --pw: min(132vw, 83vh); --u: calc(var(--pw) / 1080);
+  display: none; position: fixed; inset: 0 0 auto; height: 100lvh; z-index: 2000; overflow: hidden; isolation: isolate; contain: strict;
   cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
 .receipt-intro[data-play] { display: block; }
 html:has(.receipt-intro[data-play]) { overflow: hidden; }
+html:has(.receipt-intro[data-play]:not([data-clear])) body { background-color: #ff4b20; }
 .receipt-intro[data-skip] { pointer-events: none; opacity: 0; transition: opacity 220ms ease-out; }
 
-.ri-stage { position: absolute; top: 50%; left: 50%; width: var(--pw); height: calc(1350 * var(--u)); margin: calc(-675 * var(--u)) 0 0 calc(var(--pw) / -2); }
+.ri-stage { position: absolute; top: 50dvh; left: 50%; width: var(--pw); height: calc(1350 * var(--u)); margin: calc(-675 * var(--u)) 0 0 calc(var(--pw) / -2); }
 /* The flyer's stripes, in step with it: they repeat every 150 units across and 289 down, and start at its corner. */
 .ri-stripes { position: absolute; left: calc(-4500 * var(--u)); top: calc(-2890 * var(--u)); width: calc(10000 * var(--u)); height: calc(7200 * var(--u));
   background: repeating-linear-gradient(117.43deg, #f23b0f 0 calc(66.57 * var(--u)), #ff4b20 calc(66.57 * var(--u)) calc(133.14 * var(--u))); }
@@ -28,4 +29,4 @@ html:has(.receipt-intro[data-play]) { overflow: hidden; }
 
 .ri-drink { position: absolute; left: calc(876 * var(--u)); top: calc(782 * var(--u)); width: calc(195 * var(--u)); height: calc(366 * var(--u)); max-width: none; opacity: 0; transform-origin: 40% 90%; }
 .ri-flyer { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; opacity: 0; }
-.ri-skip { position: absolute; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); padding: 6px 10px; border-radius: 999px; background: rgb(0 0 0 / .45); color: #fff; font-size: 12px; }
+.ri-skip { position: absolute; right: 16px; top: calc(100dvh - 48px - env(safe-area-inset-bottom, 0px)); padding: 6px 10px; border-radius: 999px; background: rgb(0 0 0 / .45); color: #fff; font-size: 12px; }

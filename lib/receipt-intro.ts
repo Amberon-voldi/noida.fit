@@ -27,22 +27,29 @@ export function playReceiptIntro(key: string, target?: HTMLElement | null) {
   const one = (name: string) => intro.querySelector<HTMLElement>(name)!;
   const poster = one(".ri-poster"), paper = one(".ri-paper"), shadow = one(".ri-shadow"), drink = one(".ri-drink"), flyer = one(".ri-flyer") as HTMLImageElement, backdrop = one(".ri-stripes");
   const strips = [...intro.querySelectorAll<HTMLElement>(".ri-strip")], shades = [...intro.querySelectorAll<HTMLElement>(".ri-shade")];
-  const FALL = 2700, LANDED = FALL + 820, FLIGHT = 620, turn = Math.PI * 2;
+  const FALL = 1850, LANDED = FALL + 480, FLIGHT = 460, turn = Math.PI * 2;
   intro.setAttribute("data-play", "");
+  // The phone's own bars take the page's theme colour: paint them too, so the orange runs edge to edge.
+  const bars = [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')], colours = bars.map(bar => bar.content);
+  bars.forEach(bar => { bar.content = "#ff4b20"; });
+  const unpaint = () => { intro.setAttribute("data-clear", ""); bars.forEach((bar, index) => { bar.content = colours[index]; }); };
 
   let done = false;
   const finish = () => {
     if (done) return;
     done = true;
+    unpaint();
     removeEventListener("keydown", skip);
     removeEventListener("wheel", skip);
     intro.removeAttribute("data-play");
     intro.removeAttribute("data-skip");
+    intro.removeAttribute("data-clear");
     intro.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
   };
   const skip = () => {
     if (done || intro.hasAttribute("data-skip")) return;
     intro.setAttribute("data-skip", "");
+    unpaint();
     setTimeout(finish, 240);
   };
   intro.addEventListener("pointerdown", skip);
@@ -54,11 +61,11 @@ export function playReceiptIntro(key: string, target?: HTMLElement | null) {
     const steps = 72, path: Keyframe[] = [], cast: Keyframe[] = [], bends: Keyframe[][] = strips.map(() => []), tones: Keyframe[][] = strips.map(() => []);
     for (let index = 0; index <= steps; index++) {
       const t = index / steps, left = 1 - t;
-      // Two and a half swings that die away as it lands; paper hangs at the end of each swing and slips down between them.
-      const swing = Math.sin(turn * 2.5 * t) * Math.pow(left, .8), slip = Math.sin(turn * 5 * t) * .021 * Math.sqrt(left);
+      // Two swings that die away as it lands; paper hangs at the end of each swing and slips down between them.
+      const swing = Math.sin(turn * 2 * t) * Math.pow(left, .8), slip = Math.sin(turn * 4 * t) * .021 * Math.sqrt(left);
       const settle = 1 - Math.pow(left, 1.7);
       const x = swing * 130 * unit, y = -drop * (1 - Math.min(1, settle + slip * Math.min(1, left * 4)));
-      const roll = swing * 15, tilt = Math.cos(turn * 2.5 * t + .5) * 34 * Math.pow(left, .9), yaw = swing * -26;
+      const roll = swing * 15, tilt = Math.cos(turn * 2 * t + .5) * 34 * Math.pow(left, .9), yaw = swing * -26;
       path.push({ offset: t, transform: `translate3d(${x}px, ${y}px, ${90 * left * unit}px) rotateX(${tilt}deg) rotateY(${yaw}deg) rotateZ(${roll - 2.35}deg)` });
       const height = Math.pow(left, 1.1);
       cast.push({ offset: t, opacity: .34 * (1 - height * .75), transform: `translate(${x + (11 + 190 * height) * unit}px, ${y + (12 + 240 * height) * unit}px) rotate(${roll - 2.35}deg) scale(${1 - height * .1})` });
@@ -66,7 +73,7 @@ export function playReceiptIntro(key: string, target?: HTMLElement | null) {
       const live = Math.min(1, left * 3.2) * Math.min(1, .35 + left);
       let lean = 0;
       strips.forEach((_, strip) => {
-        const bend = strip ? live * (4.5 + strip * .8) * (Math.sin(turn * (2.5 * t) - strip * .52) + .35 * Math.sin(turn * 6 * t - strip * .9)) : 0;
+        const bend = strip ? live * (4.5 + strip * .8) * (Math.sin(turn * 2 * t - strip * .52) + .35 * Math.sin(turn * 5 * t - strip * .9)) : 0;
         lean += bend;
         bends[strip].push({ offset: t, transform: `translateY(${strip ? 100 : 0}%) rotateX(${bend}deg)` });
         tones[strip].push({ offset: t, opacity: Math.min(.42, Math.abs(lean) / 130) });
@@ -80,9 +87,9 @@ export function playReceiptIntro(key: string, target?: HTMLElement | null) {
     drink.animate([
       { opacity: 0, transform: "translateY(18%) scale(.3) rotate(-22deg)" }, { opacity: 1, transform: "translateY(-4%) scale(1.14) rotate(7deg)", offset: .5 },
       { opacity: 1, transform: "scale(.96) rotate(-3deg)", offset: .76 }, { opacity: 1, transform: "none" },
-    ], { duration: 420, delay: FALL - 120, fill: "both", easing: "ease-out" });
+    ], { duration: 340, delay: FALL - 140, fill: "both", easing: "ease-out" });
     // Without the flyer (not loaded yet, or failed) the receipt simply fades onto the page.
-    setTimeout(() => { if (!done && flyer.naturalWidth) flyer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, fill: "both" }); }, FALL + 320);
+    setTimeout(() => { if (!done && flyer.naturalWidth) flyer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, fill: "both" }); }, FALL + 180);
     setTimeout(land, LANDED);
     setTimeout(finish, LANDED + FLIGHT + 260);
   };
@@ -90,6 +97,7 @@ export function playReceiptIntro(key: string, target?: HTMLElement | null) {
   // The flyer on screen and the page's banner are the same picture, so it only has to move and scale onto it.
   const land = () => {
     if (done || intro.hasAttribute("data-skip")) return;
+    unpaint();
     const banner = document.querySelector<HTMLElement>("#main-content .detail-hero-header .detail-hero-media");
     const fade: KeyframeAnimationOptions = { duration: FLIGHT * .8, fill: "both", easing: "ease-in-out" };
     [backdrop, one(".ri-skip")].forEach(layer => layer.animate([{ opacity: 1 }, { opacity: 0 }], fade));
