@@ -24,6 +24,8 @@ import { ShareButton } from "@/components/ui/ShareButton";
 import { StructuredData } from "@/components/discovery/DetailPrimitives";
 import { TurfBookingPage } from "@/components/turf/TurfBookingPage";
 import { DetailHero } from "@/components/discovery/DetailHero";
+import { ReceiptIntro } from "@/components/discovery/ReceiptIntro";
+import { receiptFor } from "@/lib/receipt-intro";
 import { BioIntro } from "@/components/discovery/BioIntro";
 import { eventBookingClosesAt } from "@/lib/booking-window";
 import { eventIsUpcoming, eventTimestamp } from "@/components/discovery/filter";
@@ -57,6 +59,7 @@ export default async function EventPage({ params, searchParams }: Props) {
   if (event.rental) return <TurfBookingPage event={event} outcome={typeof payment === "string" ? payment : undefined} />;
   const pageTheme = pageThemeFor(event);
   const doom = pageTheme === "doom";
+  const receipt = receiptFor(event.slug);
   // The banner is shown whole at its own shape (a poster stays a poster); Doomverse keeps its themed crop.
   const [activities, heroRatio] = await Promise.all([getActivities(), doom ? null : heroAspectRatio(event.coverImageUrl ?? event.imageUrl)]);
   const activity = activities.find((item) => item.id === event.activityId || item.slug === event.activityId) ?? activities.find((item) => item.slug === event.category);
@@ -115,7 +118,7 @@ export default async function EventPage({ params, searchParams }: Props) {
       {!event.demo && <StructuredData data={jsonLd} />}
       {upcoming && theme && <LaserBurst theme={theme} />}
       {!event.demo && <PageBeacon kind="event" target={event.id} />}
-      {doom ? <DoomIntro id={event.slug} date={formatDate(event.date)} venue={event.venueName} /> : <BioIntro kind="event" id={event.slug} title={event.title} date={formatDate(event.date)} time={event.startTime} host={`Hosted by ${event.communityName}`} image={event.coverImageUrl ?? event.imageUrl} category={event.category} fit={Boolean(heroRatio)} />}
+      {doom ? <DoomIntro id={event.slug} date={formatDate(event.date)} venue={event.venueName} /> : receipt && event.coverImageUrl ? <ReceiptIntro id={event.slug} art={receipt} flyer={event.coverImageUrl} /> : <BioIntro kind="event" id={event.slug} title={event.title} date={formatDate(event.date)} time={event.startTime} host={`Hosted by ${event.communityName}`} image={event.coverImageUrl ?? event.imageUrl} category={event.category} fit={Boolean(heroRatio)} />}
       <DetailHero fit={Boolean(heroRatio)} image={event.coverImageUrl ?? event.imageUrl} category={event.category} title={event.title} logo={event.communityCrestUrl} logoAlt={`${event.communityName} logo`}>
         <div className="event-meta">
           <span className="event-meta-item event-meta-activity">{activity?.name ?? CATEGORY_LABELS[event.category]}</span>
