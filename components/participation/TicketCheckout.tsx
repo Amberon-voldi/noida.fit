@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { LoaderCircle, Plus, X } from "lucide-react";
 import { normalizeIndianMobile } from "@/lib/phone";
+import { GSTIN, GST_PERCENT, gstIncluded } from "@/lib/gst";
 import { formatInr, parseEventPrice } from "@/lib/pricing";
 import type { AppliedCoupon, CouponResult, FriendInput, TicketContact } from "./useEventBooking";
 import { teamGrid, type TicketTier } from "@/lib/ticket-tier-labels";
@@ -16,6 +17,8 @@ interface Props {
   /** What is being bought. Default: "1 ticket". */
   itemLabel?: string;
   eyebrow?: string;
+  /** Show the GST included in the total (event tickets). */
+  gst?: boolean;
   /** The member's own ticket in paise (priceLabel's amount), for the total with friends. */
   amount?: number;
   /** Friends paid for in this checkout, each at `price` (paise, the ticket type's full price), up to `max`. */
@@ -73,7 +76,7 @@ function checkFriends(rows: FriendRow[], ownPhone: string): { rows: FriendRow[];
   return { rows: checked, ok };
 }
 
-export function TicketCheckout({ open, title, when, venueName, priceLabel, itemLabel = "1 ticket", eyebrow = "Your ticket", amount, friends, mode, savedPhone, savedName, accountEmail, pending, error, fullPriceLabel, coupons, tiers, onConfirm, onClose }: Props) {
+export function TicketCheckout({ open, title, when, venueName, priceLabel, itemLabel = "1 ticket", eyebrow = "Your ticket", gst = false, amount, friends, mode, savedPhone, savedName, accountEmail, pending, error, fullPriceLabel, coupons, tiers, onConfirm, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const nameId = useId();
@@ -94,6 +97,7 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, itemL
   // A code that takes the whole price off (and no friends to pay for): nothing to pay, the ticket is booked.
   const free = total === 0;
   const payLabel = total === undefined ? priceLabel : free ? "Free" : formatInr(total);
+  const tax = gst && total ? gstIncluded(total) : null;
   function addFriend(): void {
     if (!friends || friendRows.length >= friends.max) return;
     nextFriendKey.current += 1;
@@ -258,6 +262,7 @@ export function TicketCheckout({ open, title, when, venueName, priceLabel, itemL
               <div className="mt-2 flex items-center justify-between gap-3 border-t border-border-subtle px-4 py-3"><dt className="text-sm font-semibold text-white">Total</dt><dd className="font-mono text-lg font-bold text-white">{payLabel}</dd></div>
             </>}
           </dl>
+          {tax && <p className="-mt-2 text-xs leading-relaxed text-text-secondary">Includes {GST_PERCENT}% GST: {formatInr(tax.net)} + {formatInr(tax.gst)}<br />GSTIN {GSTIN}</p>}
           {coupons && (applied
             ? <p className="flex items-center justify-between gap-3 text-sm text-text-secondary"><span className="font-semibold text-white">{applied.code}</span><button type="button" onClick={() => { coupons.remove(); setCouponCode(""); setCouponError(null); setShowCoupon(false); }} className="min-h-11 px-2 text-sm font-semibold text-text-secondary underline hover:text-white">Remove</button></p>
             : !showCoupon ? <button type="button" onClick={() => setShowCoupon(true)} className="min-h-11 self-start text-sm font-semibold text-text-secondary underline underline-offset-2 hover:text-white">Have a discount code?</button>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { TicketTier } from "@/lib/ticket-tier-labels";
+import { GSTIN } from "@/lib/gst";
 import { formatInr } from "@/lib/pricing";
 import { PRIVACY_CONTACT } from "@/lib/privacy";
 
@@ -36,14 +37,14 @@ export function EventBookingInfo({ priceLabel, capacity, communityName, communit
             </tbody>
           </table>
         </div>
-        {typeof capacity === "number" && <p className="mt-2 text-xs text-text-secondary">{capacity} spots</p>}
+        <p className="mt-2 text-xs text-text-secondary">{typeof capacity === "number" && `${capacity} spots · `}Prices include GST</p>
       </section>
 
       <section aria-labelledby="organiser-heading">
         <h2 id="organiser-heading" className="text-xl font-bold">Organiser &amp; contact</h2>
         <dl className="mt-3 space-y-3 text-sm leading-relaxed text-text-secondary">
           <div><dt className="font-semibold text-white">Event organiser</dt><dd><Link href={`/community/${communitySlug}`} className={linkClass}>{communityName}</Link></dd></div>
-          <div><dt className="font-semibold text-white">Sold by</dt><dd>noida.fit, Sector 75, Noida</dd></div>
+          <div><dt className="font-semibold text-white">Sold by</dt><dd>noida.fit, Sector 75, Noida<br />GSTIN {GSTIN}</dd></div>
           <div><dt className="font-semibold text-white">Contact</dt><dd><a href={`mailto:${PRIVACY_CONTACT}`} className={linkClass}>{PRIVACY_CONTACT}</a></dd></div>
         </dl>
       </section>

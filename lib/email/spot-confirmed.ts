@@ -2,6 +2,7 @@ import { turfTime } from "@/lib/turf";
 import { indiaDateTime } from "@/lib/calendar";
 import { SITE_CONFIG } from "@/lib/config";
 import { formatIndianMobile } from "@/lib/phone";
+import { GSTIN, GST_PERCENT, gstIncluded } from "@/lib/gst";
 import { formatInr } from "@/lib/pricing";
 import type { Event } from "@/types/event";
 
@@ -115,6 +116,7 @@ function friendsBlock(friends: FriendShare[]): string {
 
 export function spotConfirmedEmail({ event, seatNumber, name, phone, amount, paid = false, tierName, free = false, friends = [] }: SpotConfirmedInput): { subject: string; preheader: string; html: string } {
   const price = formatInr(amount);
+  const tax = free || event.rental || !amount ? null : gstIncluded(amount);
   const number = phone ? `+91 ${formatIndianMobile(phone)}` : "";
   const time = event.openEnded ? `${escape(event.startTime)} onwards` : `${escape(event.startTime)} – ${escape(event.endTime)}`;
   const firstName = name.trim().split(/\s+/)[0] || "there";
@@ -200,6 +202,7 @@ export function spotConfirmedEmail({ event, seatNumber, name, phone, amount, pai
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
             <tr>${detail("Date", escape(day))}${detail("Time · IST", time)}</tr>
             <tr>${detail("Where", `${escape(event.venueName)}, ${escape(event.sector)}`)}${free ? detail("Price", "Free") : paid ? detail("Paid", `${price}${tierName ? ` <span style="font-weight:500;color:${MUTED};">· ${escape(tierName)}</span>` : ""}`) : detail("To pay", `${price} <span style="font-weight:500;color:${MUTED};">· WhatsApp link</span>`)}</tr>
+            ${tax ? `<tr><td colspan="2" style="padding:0 0 16px;font-family:${SANS};font-size:12px;line-height:1.6;color:${MUTED};">Includes ${GST_PERCENT}% GST: ${formatInr(tax.net)} + ${formatInr(tax.gst)}<br>GSTIN ${GSTIN}</td></tr>` : ""}
           </table>
         </td></tr>
         <tr><td style="padding:0 22px;"><div style="border-top:2px dashed ${LINE};font-size:0;line-height:0;">&nbsp;</div></td></tr>

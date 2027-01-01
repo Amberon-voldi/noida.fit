@@ -66,7 +66,7 @@ export function EventBookingBar(props: EventBookingBarProps) {
               </button>}
         </div>
       </aside>
-      <LazyTicketCheckout open={checkout.open} title={props.title} when={props.when} venueName={props.venueName} priceLabel={checkout.priceLabel} amount={checkout.amount} friends={checkout.friends} mode={checkout.mode} savedPhone={checkout.contact?.phone ?? props.savedPhone} savedName={props.savedName ?? checkout.contact?.name} accountEmail={props.accountEmail} pending={pending} error={checkout.error} fullPriceLabel={checkout.fullPriceLabel} coupons={checkout.coupons} tiers={checkout.tiers} onConfirm={checkout.confirm} onClose={checkout.close} />
+      <LazyTicketCheckout gst open={checkout.open} title={props.title} when={props.when} venueName={props.venueName} priceLabel={checkout.priceLabel} amount={checkout.amount} friends={checkout.friends} mode={checkout.mode} savedPhone={checkout.contact?.phone ?? props.savedPhone} savedName={props.savedName ?? checkout.contact?.name} accountEmail={props.accountEmail} pending={pending} error={checkout.error} fullPriceLabel={checkout.fullPriceLabel} coupons={checkout.coupons} tiers={checkout.tiers} onConfirm={checkout.confirm} onClose={checkout.close} />
       <QuickDetails open={details.open} paid={pricing.kind === "paid"} title={props.title} when={props.when} venueName={props.venueName} pending={pending} error={details.error} onSubmit={details.submit} onClose={details.close} />
     </>
   );
