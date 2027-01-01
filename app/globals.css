@@ -240,7 +240,9 @@ html:has([data-cookie-notice]) { scroll-padding-bottom: calc(var(--dock-clearanc
 .detail-hero-backdrop { position: absolute; inset: -48px; width: calc(100% + 96px); height: calc(100% + 96px); max-width: none; object-fit: cover; filter: blur(40px) saturate(1.2); opacity: .5; }
 .detail-hero[data-fit] .detail-hero-shade { bottom: 0; height: 100%; background:
   linear-gradient(to bottom, rgb(0 0 0 / .62), rgb(0 0 0 / .2) var(--topbar-h), transparent calc(var(--topbar-h) + 12px)),
-  linear-gradient(to top, var(--background), transparent calc(var(--hero-strip) + 8px)); }
+  linear-gradient(to top, var(--background) calc(var(--hero-strip) * .45), color-mix(in srgb, var(--background) 88%, transparent) var(--hero-strip), color-mix(in srgb, var(--background) 55%, transparent) calc(var(--hero-strip) + 20px), color-mix(in srgb, var(--background) 18%, transparent) calc(var(--hero-strip) + 44px), transparent calc(var(--hero-strip) + 68px)); }
+/* The image itself melts away at the bottom too, so its edge never shows as a line above the title. */
+.detail-hero[data-fit] .detail-hero-media { -webkit-mask-image: linear-gradient(to top, transparent, rgb(0 0 0 / .5) 14px, #000 32px); mask-image: linear-gradient(to top, transparent, rgb(0 0 0 / .5) 14px, #000 32px); }
 .app-topbar:has(+ #main-content .detail-hero) nav { text-shadow: 0 1px 6px rgb(0 0 0 / .75); }
 .app-topbar:has(+ #main-content .detail-hero) nav :is(svg, .app-logo) { filter: drop-shadow(0 1px 4px rgb(0 0 0 / .6)); }
 /* Without scroll-driven animations the bar can't turn solid again, so it stays tinted to keep its links readable. */
